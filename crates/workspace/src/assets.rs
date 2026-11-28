@@ -13,16 +13,33 @@ icon_assets!(pub NucleusIcons, [
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。
 pub struct Assets;
 
+/// gpui-kit 既定の素材。ブラウザ版では、ページと同じ場所（`/assets/icons/…`）から必要なときに取ってくる。
+#[cfg(not(target_family = "wasm"))]
+fn kit() -> KitAssets {
+    KitAssets
+}
+
+#[cfg(target_family = "wasm")]
+fn kit() -> &'static KitAssets {
+    static KIT: std::sync::LazyLock<KitAssets> =
+        std::sync::LazyLock::new(|| KitAssets::new(ASSET_ORIGIN.get().cloned().unwrap_or_default()));
+    &KIT
+}
+
+/// ブラウザ版: 素材を取ってくるサーバー（ページの origin。`https://host:port`）。入口が最初に入れる。
+#[cfg(target_family = "wasm")]
+pub static ASSET_ORIGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if let Some(bytes) = NucleusIcons.load(path)? {
             return Ok(Some(bytes));
         }
-        KitAssets.load(path)
+        kit().load(path)
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut all = KitAssets.list(path)?;
+        let mut all = kit().list(path)?;
         all.extend(NucleusIcons.list(path)?);
         all.sort();
         all.dedup();

@@ -1,0 +1,29 @@
+[package]
+name = "nucleus-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# リモート版のサーバー。このマシンのファイル・ターミナル・拡張機能を、ブラウザの Nucleus から使えるようにする。
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+env_logger.workspace = true
+dirs.workspace = true
+sha2.workspace = true
+host.workspace = true
+remote.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "time", "signal"] }
+tower-http = { version = "0.6", features = ["fs"] }
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rand = "0.8"
+serde.workspace = true
+futures-util = { version = "0.3", features = ["sink"] }
+
+[lints]
+workspace = true

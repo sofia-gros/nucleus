@@ -32,7 +32,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p nucleus
+      - run: cargo build --release -p nucleus -p nucleus-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bin-windows
+          path: target/release/nucleus-server.exe
       - name: Package
         shell: pwsh
         run: |
@@ -53,8 +57,17 @@ jobs:
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p nucleus --target aarch64-apple-darwin
-      - run: cargo build --release -p nucleus --target x86_64-apple-darwin
+      - run: cargo build --release -p nucleus -p nucleus-server --target aarch64-apple-darwin
+      - run: cargo build --release -p nucleus -p nucleus-server --target x86_64-apple-darwin
+      - name: Universal server binary
+        run: |
+          mkdir -p server-bin
+          lipo -create -output server-bin/nucleus-server \
+            target/aarch64-apple-darwin/release/nucleus-server target/x86_64-apple-darwin/release/nucleus-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bin-macos
+          path: server-bin/nucleus-server
       - name: Package (universal .app)
         run: |
           VERSION="${RELEASE_TAG#v}"
@@ -82,7 +95,11 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-xcb-dev libfontconfig1-dev libfreetype-dev
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p nucleus
+      - run: cargo build --release -p nucleus -p nucleus-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bin-linux
+          path: target/release/nucleus-server
       - name: Package
         run: |
           mkdir -p dist/nucleus
@@ -94,14 +111,68 @@ jobs:
           name: linux
           path: nucleus-linux-x86_64.tar.gz
 
+  # ブラウザ版の画面（WASM とアイコン・フォント）。どの OS のサーバーでも同じもの。
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+      - run: scripts/build-web.sh dist/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/web
+
+  # サーバーの配布物: 実行ファイル + web/ + 起動のコマンド + 説明。
+  server:
+    needs: [windows, macos, linux, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: Package
+        run: |
+          set -e
+          mkdir -p out
+          for os in linux macos windows; do
+            d="pkg/nucleus-server-$os"
+            mkdir -p "$d"
+            cp -r parts/web "$d/web"
+            cp packaging/server/README.txt "$d/"
+            if [ "$os" = windows ]; then
+              cp parts/server-bin-windows/nucleus-server.exe "$d/"
+              cp packaging/server/start.cmd "$d/"
+            else
+              cp "parts/server-bin-$os/nucleus-server" "$d/"
+              chmod +x "$d/nucleus-server"
+              cp packaging/server/start.sh "$d/"
+            fi
+          done
+          (cd pkg && tar -czf ../out/nucleus-server-linux-x86_64.tar.gz nucleus-server-linux)
+          (cd pkg && tar -czf ../out/nucleus-server-macos-universal.tar.gz nucleus-server-macos)
+          (cd pkg && zip -qr ../out/nucleus-server-windows-x86_64.zip nucleus-server-windows)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: out/*
+
   release:
-    needs: [windows, macos, linux]
+    needs: [windows, macos, linux, server]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: assets
+          pattern: '{windows,macos,linux,server}'
           merge-multiple: true
       - name: Checksums
         run: cd assets && sha256sum * > SHA256SUMS.txt

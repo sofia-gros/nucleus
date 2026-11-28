@@ -4,7 +4,23 @@
 //! 届いた中身（テーマ・文言・言語の対応など）を画面に反映する。拡張機能から画面へのお願いは
 //! ホストから届き（`wire::Notice::Ask`）、[`UiRequest`] にして workspace に渡し、答えをホストへ返す。
 
-use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Instant};
+use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
+
+/// かかった時間を測る（ブラウザでは std の時計が使えないので測らない）。
+#[cfg(not(target_family = "wasm"))]
+use std::time::Instant;
+#[cfg(target_family = "wasm")]
+#[derive(Clone, Copy)]
+struct Instant;
+#[cfg(target_family = "wasm")]
+impl Instant {
+    fn now() -> Instant {
+        Instant
+    }
+    fn elapsed(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+}
 
 use futures::{
     StreamExt as _,

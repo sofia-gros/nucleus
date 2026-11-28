@@ -10,11 +10,9 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-gpui-kit = { version = "0.11.0", features = [
-    "tree-sitter", "tree-sitter-rust", "tree-sitter-toml", "tree-sitter-markdown", "tree-sitter-markdown-inline",
-    "tree-sitter-yaml", "tree-sitter-javascript", "tree-sitter-typescript", "tree-sitter-tsx", "tree-sitter-python",
-    "tree-sitter-bash", "tree-sitter-go", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-css", "tree-sitter-html",
-] }
+# 画面のクレートは、デスクトップでもブラウザでも動く分だけ。構文の色分けなどは、
+# デスクトップの入口（nucleus、tree-sitter）とブラウザの入口（nucleus-web、syntect）が足す。
+gpui-kit = { version = "0.11.0", default-features = false, features = ["component", "assets"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -37,6 +37,19 @@ Core は小さく速く保ち、機能はすべて Extension で足します。
 
 `SHA256SUMS.txt` で配布物を確かめられます。リリースは `v*` のタグを push すると CI（`.github/workflows/release.yml`）が作ります。
 
+## リモート版（ブラウザから使う）
+
+サーバーのマシンで `nucleus-server` を動かすと、そのマシンのファイル・ターミナル・Git・言語サーバー・拡張機能を、
+ブラウザの Nucleus から使えます（Android やタブレットからも）。
+
+1. [Releases](https://github.com/sofia-gros/nucleus/releases) から `nucleus-server-<OS>` を取ってきて展開する
+2. `./start.sh 0.0.0.0 8443`（Windows は `start.cmd 0.0.0.0 8443`）。パスワードは環境変数 `NUCLEUS_PASSWORD`
+   （なければ起動のたびに作って表示する）
+3. ブラウザで `https://<サーバーの IP>:8443/` を開いてログインする。最初の 1 回だけ、自分で作った証明書の警告が出る
+   （起動時に表示される指紋と見比べる）。自分の証明書は `--tls-cert` / `--tls-key`、リバースプロキシの後ろなら `--no-tls`
+
+ブラウザ版の画面のファイルは `scripts/build-web.sh` で作る（`dist/web`）。サーバーは `cargo run -p nucleus-server -- --web-dir dist/web`。
+
 ## ビルドと実行
 
 Linux では次のライブラリが必要です（Ubuntu / Debian）:

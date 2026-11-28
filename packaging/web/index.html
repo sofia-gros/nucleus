@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nucleus</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #282c34; }
+  #nucleus-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #abb2bf; font: 14px system-ui, sans-serif; pointer-events: none; }
+  #nucleus-error { display: none; position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 10;
+    background: #e06c75; color: #1e2227; padding: 10px 16px; border-radius: 6px; font: 14px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="nucleus-loading">Nucleus を読み込んでいます… / Loading Nucleus…</div>
+<div id="nucleus-error"></div>
+<script type="module">
+  import init from './pkg/nucleus_web.js';
+  init().then(() => {
+    // gpui が描き始めたら、読み込み中の表示を消す。
+    setTimeout(() => document.getElementById('nucleus-loading')?.remove(), 1500);
+  });
+</script>
+</body>
+</html>

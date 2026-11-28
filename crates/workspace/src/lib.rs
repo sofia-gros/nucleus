@@ -1,6 +1,23 @@
 //! ワークスペース（メインウィンドウ）: TitleBar / DockArea / StatusBar と、ファイルを開く流れ。
 
+#[cfg(not(target_family = "wasm"))]
 mod app_update;
+/// ブラウザ版には本体の更新はない（サーバーを入れ替える）。
+#[cfg(target_family = "wasm")]
+mod app_update {
+    use gpui_kit::{App, Context, Window};
+
+    pub fn init(_: &mut App) {}
+
+    pub(crate) fn title_button(_: &App) -> Option<(String, String)> {
+        None
+    }
+
+    impl crate::Workspace {
+        pub(crate) fn check_app_update(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+        pub(crate) fn update_app(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    }
+}
 mod assets;
 mod close;
 mod commands;
@@ -53,6 +70,8 @@ use i18n::Translate as _;
 use remote::RemoteExt as _;
 use theme::{Token, TokenColors as _};
 
+#[cfg(target_family = "wasm")]
+pub use assets::ASSET_ORIGIN;
 pub use assets::{Assets, fonts};
 use palette::{Palette, PaletteKind};
 use panels::{CorePanel, PanelKind};
@@ -142,20 +161,27 @@ pub fn open_main_window(paths: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()>
     };
     // 最初に開くもの（コマンドラインのパス）は、ウィンドウを開く前にホストで確かめておく。
     // フォルダが先に決まっていれば、ターミナルもそのフォルダで始まる。
-    let client = cx.remote();
-    let resolved: Vec<(PathBuf, bool)> = paths
-        .into_iter()
-        .map(|p| futures::executor::block_on(client.resolve(&p)).unwrap_or_else(|_| (simplify_path(p), false)))
-        .collect();
-    let session = session.map(|mut s| {
-        if let Some(root) = s.root.take() {
-            s.root = futures::executor::block_on(client.resolve(&root))
-                .ok()
-                .filter(|(_, d)| *d)
-                .map(|(p, _)| p);
-        }
-        s
-    });
+    // （ブラウザ版はコマンドラインのパスがなく、待つこともできないので、前回のルートをそのまま使う。）
+    #[cfg(not(target_family = "wasm"))]
+    let (resolved, session) = {
+        let client = cx.remote();
+        let resolved: Vec<(PathBuf, bool)> = paths
+            .into_iter()
+            .map(|p| futures::executor::block_on(client.resolve(&p)).unwrap_or_else(|_| (simplify_path(p), false)))
+            .collect();
+        let session = session.map(|mut s| {
+            if let Some(root) = s.root.take() {
+                s.root = futures::executor::block_on(client.resolve(&root))
+                    .ok()
+                    .filter(|(_, d)| *d)
+                    .map(|(p, _)| p);
+            }
+            s
+        });
+        (resolved, session)
+    };
+    #[cfg(target_family = "wasm")]
+    let resolved: Vec<(PathBuf, bool)> = paths.into_iter().map(|p| (p, true)).collect();
     gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| {
             let mut ws = Workspace::new(window, cx);

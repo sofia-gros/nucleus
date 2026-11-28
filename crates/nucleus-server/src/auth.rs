@@ -1,0 +1,80 @@
+//! ログイン: パスワードを確かめ、ブラウザにセッションのクッキーを渡す。WebSocket もクッキーで確かめる。
+
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
+
+use rand::Rng as _;
+use sha2::{Digest as _, Sha256};
+
+pub const COOKIE: &str = "nucleus_session";
+
+/// 読みやすい、まぎらわしい文字を除いたパスワード（20 文字）。
+pub fn generate_password() -> String {
+    const CHARS: &[u8] = b"abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut rng = rand::rngs::OsRng;
+    (0..20).map(|_| CHARS[rng.gen_range(0..CHARS.len())] as char).collect()
+}
+
+#[derive(Clone)]
+pub struct Auth {
+    password: [u8; 32],
+    sessions: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Auth {
+    pub fn new(password: &str) -> Auth {
+        Auth {
+            password: Sha256::digest(password.as_bytes()).into(),
+            sessions: Arc::default(),
+        }
+    }
+
+    /// パスワードが合えば、新しいセッションの印を返す。
+    pub fn login(&self, password: &str) -> Option<String> {
+        let given: [u8; 32] = Sha256::digest(password.as_bytes()).into();
+        // 比べるのにかかる時間で中身が分からないように、全部を比べる。
+        let same = given
+            .iter()
+            .zip(self.password.iter())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0;
+        if !same {
+            return None;
+        }
+        let mut bytes = [0u8; 32];
+        rand::Rng::fill(&mut rand::rngs::OsRng, &mut bytes);
+        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        self.sessions.lock().unwrap().insert(token.clone());
+        Some(token)
+    }
+
+    /// `Cookie` ヘッダーに、有効なセッションの印があるか。
+    pub fn check(&self, cookie_header: Option<&str>) -> bool {
+        let Some(header) = cookie_header else { return false };
+        let sessions = self.sessions.lock().unwrap();
+        header.split(';').any(|c| {
+            c.trim()
+                .strip_prefix(COOKIE)
+                .and_then(|v| v.strip_prefix('='))
+                .is_some_and(|t| sessions.contains(t))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logs_in_only_with_the_password() {
+        let a = Auth::new("secret");
+        assert!(a.login("wrong").is_none());
+        let t = a.login("secret").unwrap();
+        assert!(a.check(Some(&format!("x=1; {COOKIE}={t}"))));
+        assert!(!a.check(Some(&format!("{COOKIE}=nope"))));
+        assert!(!a.check(None));
+        assert_eq!(generate_password().len(), 20);
+    }
+}

@@ -255,6 +255,30 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
 
 ---
 
+## 7.5 画面とホスト（リモート版）
+
+画面（workspace・editor・terminal の描画）と、ファイル・プロセスを実際に扱う側（**ホスト**、`host` クレート）を分けている。
+画面はファイルやプロセスに直接さわらず、`remote::Client` を通して頼む。取り決めは `remote::proto`（postcard の
+フレーム: Request / Cancel / Response / Event。enum は最後に足すだけ）。
+
+| 頼みごと | ホストが行うこと |
+|---|---|
+| ReadFile / WriteFile / ReadDir / CreateFile / CreateDir / Rename / Trash / Exists / Resolve | ファイル（書き込みは一時ファイル→置き換え、元の権限を保つ） |
+| Watch / Unwatch → `DirChanged` | フォルダの見張り（接続ごと） |
+| ListFiles / Search | Ctrl+P の一覧、プロジェクト全体の検索（取り消せる） |
+| RunProcess | git など（画面を出さない: `background::command`） |
+| Terminal* → `TerminalUpdate` | シェルと alacritty の VT。変わった行だけを最大 60 回/秒送る |
+| Lsp* → `LspMessage` | 言語サーバーの起動と JSON-RPC の中継（対応付けは画面側の `lsp`） |
+| Extension（`extension_host::wire`） | 拡張機能を探して読む・WASM の実行・入れる/消す。拡張機能から画面へのお願いは `Ask`→`Answer` |
+| Bootstrap | 設定ファイル・データの場所と、settings.json / session.json / recent.json の中身 |
+
+- **デスクトップ版**: ホストを同じプロセスで動かし（`host::local`）、同じ符号化を通す（動きはリモートと同じ）。
+- **ブラウザ版**（`nucleus-web`、wasm32）: `nucleus-server` に WebSocket（`/ws`）でつなぐ。サーバーは
+  パスワードでログインさせ（クッキー）、自分で作った証明書の HTTPS（指紋を表示）か、`--tls-cert`/`--no-tls`。
+  画面のファイル（`dist/web`）は `scripts/build-web.sh` で作る。ブラウザ版では tree-sitter の代わりに syntect で色を付ける。
+- `extension_host` は `native` 機能（wasmtime・ファイルからの読み込み・ダウンロード）を持たずにビルドでき、
+  画面側はマニフェスト・ui の型・`ExtensionStore` と、ホストへの窓口（`WasmHost`）だけを使う。
+
 ## 8. 性能の目標（CI で計測する）
 | 項目 | 目標 |
 |---|---|

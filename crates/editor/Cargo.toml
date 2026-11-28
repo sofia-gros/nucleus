@@ -21,3 +21,10 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+# 構文の色分け（diff_view の SyntaxHighlighter）: デスクトップは tree-sitter、ブラウザは syntect。
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+gpui-kit = { workspace = true, features = ["tree-sitter"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+gpui-kit = { workspace = true, features = ["syntect"] }
