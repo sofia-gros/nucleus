@@ -63,6 +63,7 @@ pub fn host_info() -> remote::HostInfo {
         data_dir: remote::wire(&data),
         home: dirs::home_dir().map(|h| remote::wire(&h)),
         os: std::env::consts::OS.to_string(),
+        me: None,
     }
 }
 

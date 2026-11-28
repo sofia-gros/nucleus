@@ -127,6 +127,37 @@ pub enum Request {
     Resolve {
         path: String,
     },
+    /// 共同開発: 公開している人のところへ入る（[`Event::JoinChallenge`] に署名して返す）。
+    /// 許されるまで返事は来ない。許されなければ [`ErrorKind::NotAllowed`]。
+    Join {
+        name: String,
+        public: Vec<u8>,
+        signature: Vec<u8>,
+    },
+}
+
+/// 共同開発で、入った人に許すこと。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Role {
+    /// 見るだけ（開く・検索・拡張機能のビュー）。
+    View,
+    /// 編集（保存・作成・名前の変更・言語サーバー）。ターミナルやコマンドは使えない。
+    Edit,
+    /// すべて（ターミナル・Git などのプログラム・拡張機能のコマンド）。
+    All,
+}
+
+/// つながっている人。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Peer {
+    /// つながりの番号（このホストの中で）。
+    pub id: u64,
+    pub name: String,
+    /// 公開鍵から決まる UUID（identity クレート）。持ち主のつながりで ID がなければ空。
+    pub uuid: String,
+    pub role: Role,
+    /// 公開している本人（ホストの持ち主）。
+    pub owner: bool,
 }
 
 /// ホストのこと（[`Request::Bootstrap`] の返事）。
@@ -145,6 +176,8 @@ pub struct HostInfo {
     pub session: Option<String>,
     /// 最近のプロジェクト（recent.json）の中身。
     pub recent: Option<String>,
+    /// このつながり（共同開発で入った人なら、その人と許されたこと）。
+    pub me: Option<Peer>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -302,6 +335,10 @@ pub enum Event {
     },
     /// 拡張機能からの知らせ（中身は extension_host::wire::Notice）。
     Extension(Vec<u8>),
+    /// つながっている人が変わった（全員分）。
+    Peers(Vec<Peer>),
+    /// 公開している人のところへ入るときの合図（[`Request::Join`] で署名して返す）。
+    JoinChallenge(Vec<u8>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

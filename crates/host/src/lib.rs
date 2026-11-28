@@ -41,6 +41,10 @@ struct HostState {
     extensions: OnceLock<Arc<extensions::Extensions>>,
     /// ターミナルや言語サーバーの番号（接続をまたいで重ならないように）。
     next_id: std::sync::atomic::AtomicU64,
+    /// つながっている人（共同開発）。
+    peers: Mutex<Vec<(remote::Peer, std::sync::Weak<ConnInner>)>>,
+    /// 持ち主の名前と UUID。
+    owner: Mutex<Option<(String, String)>>,
 }
 
 impl Host {
@@ -48,17 +52,94 @@ impl Host {
         Host::default()
     }
 
-    /// 新しい画面をつなぐ。`send` は画面へフレームを届ける。
+    /// 持ち主の画面をつなぐ（すべてできる）。`send` は画面へフレームを届ける。
     pub fn connect(&self, send: remote::Sender) -> Connection {
-        Connection(Arc::new(ConnInner {
+        self.connect_as(send, None)
+    }
+
+    /// 画面をつなぐ。`peer` があれば共同開発で入った人で、その `role` だけが許される。
+    pub fn connect_as(&self, send: remote::Sender, peer: Option<remote::Peer>) -> Connection {
+        let id = self.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let me = peer.map(|p| remote::Peer { id, ..p });
+        let conn = Connection(Arc::new(ConnInner {
             host: self.clone(),
+            me: Mutex::new(me),
             send,
             terminals: Mutex::new(HashMap::new()),
             servers: Mutex::new(HashMap::new()),
             cancels: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
             closed: AtomicBool::new(false),
-        }))
+        }));
+        self.add_peer(&conn);
+        conn
+    }
+
+    /// 持ち主の名前と UUID（つながっている人の一覧に出す）。
+    pub fn set_owner(&self, name: String, uuid: String) {
+        *self.state.owner.lock().unwrap() = Some((name, uuid));
+        self.broadcast_peers();
+    }
+
+    /// つながっている人（持ち主を含む）。
+    pub fn peers(&self) -> Vec<remote::Peer> {
+        let owner = self.state.owner.lock().unwrap().clone();
+        self.state
+            .peers
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(p, _)| match (&owner, p.owner) {
+                (Some((name, uuid)), true) => remote::Peer {
+                    name: name.clone(),
+                    uuid: uuid.clone(),
+                    ..p.clone()
+                },
+                _ => p.clone(),
+            })
+            .collect()
+    }
+
+    /// つながりを切る（持ち主が外したとき）。
+    pub fn kick(&self, id: u64) {
+        let conn = self
+            .state
+            .peers
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(p, _)| p.id == id && !p.owner)
+            .and_then(|(_, c)| c.upgrade());
+        if let Some(c) = conn {
+            Connection(c).close();
+        }
+    }
+
+    fn add_peer(&self, conn: &Connection) {
+        let peer = conn.peer();
+        self.state.peers.lock().unwrap().push((peer, Arc::downgrade(&conn.0)));
+        self.broadcast_peers();
+    }
+
+    fn remove_peer(&self, id: u64) {
+        self.state.peers.lock().unwrap().retain(|(p, _)| p.id != id);
+        self.broadcast_peers();
+    }
+
+    /// つながっている全員に、いまの一覧を知らせる。
+    fn broadcast_peers(&self) {
+        let list = self.peers();
+        let conns: Vec<_> = self
+            .state
+            .peers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(_, c)| c.upgrade())
+            .collect();
+        for c in conns {
+            Connection(c).event(Event::Peers(list.clone()));
+        }
     }
 }
 
@@ -68,6 +149,8 @@ pub struct Connection(Arc<ConnInner>);
 
 struct ConnInner {
     host: Host,
+    /// 共同開発で入った人（持ち主なら None）。
+    me: Mutex<Option<remote::Peer>>,
     send: remote::Sender,
     terminals: Mutex<HashMap<u64, terminal::HostTerminal>>,
     servers: Mutex<HashMap<u64, lsp::HostServer>>,
@@ -92,9 +175,26 @@ impl Connection {
         }
     }
 
+    /// このつながりの人（持ち主ならすべてできる）。
+    pub fn peer(&self) -> remote::Peer {
+        self.0.me.lock().unwrap().clone().unwrap_or(remote::Peer {
+            id: 0,
+            name: String::new(),
+            uuid: String::new(),
+            role: remote::Role::All,
+            owner: true,
+        })
+    }
+
     /// 画面が去った。見張りなどを止める。
     pub fn close(&self) {
-        self.0.closed.store(true, Ordering::SeqCst);
+        if self.0.closed.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let id = self.0.me.lock().unwrap().as_ref().map(|p| p.id);
+        if let Some(id) = id {
+            self.0.host.remove_peer(id);
+        }
         self.0.watcher.lock().unwrap().take();
         self.0.terminals.lock().unwrap().clear();
         self.0.servers.lock().unwrap().clear();
@@ -126,6 +226,28 @@ impl Connection {
     }
 
     fn handle(&self, id: u64, request: Request) {
+        // 共同開発で入った人には、許されたことだけをさせる。
+        let peer = self.0.me.lock().unwrap().clone();
+        if let Some(p) = &peer {
+            if !allowed(p.role, &request) {
+                return self.reply(
+                    id,
+                    Err(RemoteError::new(
+                        ErrorKind::NotAllowed,
+                        "この操作は許されていません（共同開発の権限）",
+                    )),
+                );
+            }
+            // 入った人には、持ち主の設定・セッションを見せない。
+            if matches!(request, Request::Bootstrap) {
+                let mut info = fs::host_info();
+                info.user_settings_text = None;
+                info.session = None;
+                info.recent = None;
+                info.me = Some(p.clone());
+                return self.reply(id, Ok(Response::Bootstrap(info)));
+            }
+        }
         // すぐ終わるものはその場で。
         match request {
             Request::Watch { dir } => {
@@ -264,6 +386,56 @@ impl Connection {
     }
 }
 
+/// 共同開発の権限で、その頼みごとが許されるか。
+fn allowed(role: remote::Role, request: &Request) -> bool {
+    use remote::Role::*;
+    let needed = match request {
+        Request::ReadFile { .. }
+        | Request::ReadDir { .. }
+        | Request::Exists { .. }
+        | Request::Watch { .. }
+        | Request::Unwatch { .. }
+        | Request::ListFiles { .. }
+        | Request::Search { .. }
+        | Request::Bootstrap
+        | Request::Resolve { .. }
+        | Request::Join { .. } => View,
+        Request::WriteFile { .. }
+        | Request::CreateFile { .. }
+        | Request::CreateDir { .. }
+        | Request::Rename { .. }
+        | Request::Trash { .. }
+        | Request::LspStart { .. }
+        | Request::LspSend { .. }
+        | Request::LspStop { .. } => Edit,
+        // 拡張機能: 描く・設定やルートを伝える・お願いに答えるのは見るだけで足りる。ほかは全部。
+        Request::Extension(bytes) => match extension_host::wire::decode::<extension_host::wire::Call>(bytes) {
+            Ok(
+                extension_host::wire::Call::Render { .. }
+                | extension_host::wire::Call::Start { .. }
+                | extension_host::wire::Call::SetRoot(_)
+                | extension_host::wire::Call::SetSettings(_)
+                | extension_host::wire::Call::Answer { .. }
+                | extension_host::wire::Call::FetchIndex { .. }
+                | extension_host::wire::Call::Broadcast(_),
+            ) => View,
+            _ => All,
+        },
+        Request::RunProcess(_)
+        | Request::TerminalOpen(_)
+        | Request::TerminalInput { .. }
+        | Request::TerminalResize { .. }
+        | Request::TerminalScroll { .. }
+        | Request::TerminalClose { .. } => All,
+    };
+    let rank = |r: remote::Role| match r {
+        View => 0,
+        Edit => 1,
+        All => 2,
+    };
+    rank(role) >= rank(needed)
+}
+
 /// 時間のかかる頼みごとを実行する（別のスレッドで呼ぶ）。
 fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
     let p = PathBuf::from;
@@ -326,12 +498,18 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
         | Request::LspStart { .. }
         | Request::LspSend { .. }
         | Request::LspStop { .. }
-        | Request::Extension(_) => Response::Done,
+        | Request::Extension(_)
+        | Request::Join { .. } => Response::Done,
     })
 }
 
 /// 同じプロセスの中でホストと画面をつなぐ（デスクトップ版）。
 pub fn local(host: &Host) -> remote::Client {
+    local_as(host, None)
+}
+
+/// 同じプロセスの中で、共同開発で入った人としてつなぐ（試験用）。
+pub fn local_as(host: &Host, peer: Option<remote::Peer>) -> remote::Client {
     let conn: Arc<OnceLock<Connection>> = Arc::new(OnceLock::new());
     let to_host = conn.clone();
     let client = remote::Client::new(Box::new(move |bytes| {
@@ -340,7 +518,7 @@ pub fn local(host: &Host) -> remote::Client {
         }
     }));
     let to_client = client.clone();
-    let _ = conn.set(host.connect(Box::new(move |bytes| to_client.receive(&bytes))));
+    let _ = conn.set(host.connect_as(Box::new(move |bytes| to_client.receive(&bytes)), peer));
     client
 }
 
@@ -373,6 +551,48 @@ mod tests {
                 .kind,
             ErrorKind::NotFound
         );
+    }
+
+    #[test]
+    fn guests_can_do_only_what_their_role_allows() {
+        let d = tempfile::tempdir().unwrap();
+        let host = Host::new();
+        let guest = |role| {
+            local_as(
+                &host,
+                Some(remote::Peer {
+                    id: 0,
+                    name: "guest".into(),
+                    uuid: "u".into(),
+                    role,
+                    owner: false,
+                }),
+            )
+        };
+        let a = d.path().join("a.txt");
+        std::fs::write(&a, "x").unwrap();
+        let viewer = guest(remote::Role::View);
+        assert_eq!(block_on(viewer.read_file(&a, 100)).unwrap(), b"x");
+        assert_eq!(
+            block_on(viewer.write_file(&a, b"y".to_vec())).unwrap_err().kind,
+            ErrorKind::NotAllowed
+        );
+        let editor = guest(remote::Role::Edit);
+        block_on(editor.write_file(&a, b"y".to_vec())).unwrap();
+        let run = remote::ProcessSpec {
+            program: "true".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            block_on(editor.run_process(run)).unwrap_err().kind,
+            ErrorKind::NotAllowed
+        );
+        // 入った人には、持ち主の設定やセッションを見せない。
+        let info = block_on(editor.bootstrap()).unwrap();
+        assert!(info.session.is_none() && info.user_settings_text.is_none());
+        assert_eq!(info.me.unwrap().role, remote::Role::Edit);
+        // 一覧: 持ち主はいない（このテストでは）、入った人は 2 人。
+        assert_eq!(host.peers().len(), 2);
     }
 
     #[test]

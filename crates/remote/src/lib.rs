@@ -27,8 +27,8 @@ use futures::channel::{mpsc, oneshot};
 use project::{Entry, search::SearchOptions, search::SearchResult};
 use proto::Frame;
 pub use proto::{
-    CursorShape, ErrorKind, Event, HostInfo, ProcessOutput, ProcessSpec, RemoteError, Request, Response, TermCell,
-    TermColor, TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
+    CursorShape, ErrorKind, Event, HostInfo, Peer, ProcessOutput, ProcessSpec, RemoteError, Request, Response, Role,
+    TermCell, TermColor, TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
 };
 
 /// 送り出し口。符号化済みのフレームを相手に届ける。
@@ -317,6 +317,20 @@ impl Client {
                 r => Err(unexpected(r)),
             }
         }
+    }
+
+    /// 共同開発: 公開している人のところへ入る。許されるまで待つ。
+    pub fn join(
+        &self,
+        name: String,
+        public: Vec<u8>,
+        signature: Vec<u8>,
+    ) -> impl Future<Output = Result<(), RemoteError>> + use<> {
+        done(self.request(Request::Join {
+            name,
+            public,
+            signature,
+        }))
     }
 
     /// 返事を待たずに送る（キー入力など。送った順に届く）。
