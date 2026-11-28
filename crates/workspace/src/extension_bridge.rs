@@ -175,6 +175,18 @@ impl Workspace {
                     .map(|e| e.read(cx).state().read(cx).value().to_string());
                 let _ = reply.send(text);
             }
+            UiRequest::EditorLines {
+                editor,
+                first,
+                last,
+                reply,
+            } => {
+                let lines = self.slot_editor(editor).map(|e| {
+                    let state = e.read(cx).state().read(cx);
+                    editor_lines(state, first as usize, last as usize)
+                });
+                let _ = reply.send(lines);
+            }
             UiRequest::ScrollEditor { editor, line } => {
                 if let Some(e) = self.slot_editor(editor) {
                     let state = e.read(cx).state().clone();
@@ -489,4 +501,37 @@ impl Workspace {
         })
         .detach();
     }
+}
+
+/// エディタの行を、描いている構文の色つきで（拡張機能の `editor-lines`）。
+fn editor_lines(
+    state: &gpui_kit::component::input::EditorState,
+    first: usize,
+    last: usize,
+) -> Vec<Vec<(String, String)>> {
+    use gpui_kit::component::input::RopeExt as _;
+    let text = state.text();
+    let end = last.min(text.lines_len());
+    let fg = state.foreground();
+    (first.min(end)..end)
+        .map(|row| {
+            let range = text.line_start_offset(row)..text.line_end_offset(row);
+            state
+                .syntax_styles(range.clone())
+                .into_iter()
+                .filter_map(|(r, style)| {
+                    let r = r.start.max(range.start)..r.end.min(range.end);
+                    (r.start < r.end).then(|| (text.slice(r).to_string(), hex(style.color.unwrap_or(fg))))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// 色を `#rrggbbaa` にする（拡張機能へ渡す形）。
+#[allow(clippy::disallowed_types)]
+fn hex(c: gpui_kit::Hsla) -> String {
+    let rgb = c.to_rgb();
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}{:02x}", b(rgb.r), b(rgb.g), b(rgb.b), b(rgb.a))
 }

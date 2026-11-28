@@ -741,6 +741,30 @@ impl host::Host for State {
         self.ask(|reply| UiRequest::EditorText { editor, reply }).ok()?
     }
 
+    fn editor_lines(&mut self, editor: u32, first: u32, last: u32) -> Option<Vec<Vec<host::ColoredText>>> {
+        self.require("editor", "read").ok()?;
+        // 一度に返す行の上限（描く分だけ頼むこと）。
+        let last = last.min(first.saturating_add(2000));
+        let lines = self
+            .ask(|reply| UiRequest::EditorLines {
+                editor,
+                first,
+                last,
+                reply,
+            })
+            .ok()??;
+        Some(
+            lines
+                .into_iter()
+                .map(|l| {
+                    l.into_iter()
+                        .map(|(text, color)| host::ColoredText { text, color })
+                        .collect()
+                })
+                .collect(),
+        )
+    }
+
     fn scroll_editor(&mut self, editor: u32, line: u32) {
         if self.require("editor", "read").is_ok() {
             let _ = self.host.ui.unbounded_send(UiRequest::ScrollEditor { editor, line });

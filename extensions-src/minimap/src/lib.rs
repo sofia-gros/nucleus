@@ -5,16 +5,16 @@
 //! - `blocks`: 1 行 2px、1 文字 1px の四角形（軽い）。
 //! - `text`: 実際の文字を小さく描く（1 行 4px、canvas-text を使う）。
 //!
+//! 色はエディタが描いている構文の色をそのまま使う（API 1.4.0 の `editor-lines`）。
+//!
 //! 設定 `zoom`（1.2.0）で縮図そのものを拡大する（既定 1.0）。大きくすると、縮図の上で文字が読める。
 
-use std::{cell::RefCell, collections::HashMap};
+use std::cell::RefCell;
 
 use nucleus_extension_api::{
     Extension, export_extension, host, setting_str,
     ui::{DrawRect, El, PointerKind, TextLine, TextSpan, UiEvent, canvas, canvas_text, h_stack, rect},
 };
-
-mod lex;
 
 /// 左の余白（px）。
 const LEFT: f32 = 6.0;
@@ -60,18 +60,9 @@ fn zoom() -> f32 {
 /// 文字の大きさ（text のとき）。等幅で 1 文字はおよそ 0.6 倍の幅になる。
 const TEXT_SIZE: f32 = 3.2;
 
-struct Cache {
-    version: u64,
-    /// 行ごとの（開始列, 長さ, 色）。
-    lines: Vec<Vec<(u16, u16, lex::Class)>>,
-    /// 行の文字（タブは空白に広げ、長い行は切ったもの）。
-    texts: Vec<Vec<char>>,
-}
-
 #[derive(Default)]
 struct State {
     hidden: bool,
-    cache: HashMap<u32, Cache>,
 }
 
 thread_local! {
@@ -120,25 +111,7 @@ impl Extension for Minimap {
         };
         let mode = Mode::current();
         let (width, _) = mode.metrics();
-        let rects = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            let stale = s.cache.get(&id).is_none_or(|c| c.version != v.version);
-            if stale {
-                let text = host::editor_text(id).unwrap_or_default();
-                s.cache.insert(
-                    id,
-                    Cache {
-                        version: v.version,
-                        lines: lex::analyze(&text, MAX_COLUMNS),
-                        texts: text
-                            .lines()
-                            .map(|l| expand_tabs(l).into_iter().take(MAX_COLUMNS).collect())
-                            .collect(),
-                    },
-                );
-            }
-            draw(&s.cache[&id], &v, mode)
-        });
+        let rects = draw(id, &v, mode);
         h_stack().child(canvas("map", width, rects))
     }
 
@@ -161,89 +134,102 @@ impl Extension for Minimap {
     }
 }
 
-fn expand_tabs(line: &str) -> Vec<char> {
+/// 1 行を、タブを広げた（列, 文字, 色）の並びにする。長い行は切る。
+fn columns(spans: &[host::ColoredText]) -> Vec<(usize, char, &str)> {
     let mut out = Vec::new();
-    for c in line.chars() {
-        if c == '\t' {
-            out.extend([' '; 4]);
-        } else {
-            out.push(c);
+    for s in spans {
+        for c in s.text.chars() {
+            if out.len() >= MAX_COLUMNS {
+                return out;
+            }
+            if c == '\t' {
+                for _ in 0..4 {
+                    out.push((out.len(), ' ', s.color.as_str()));
+                }
+            } else {
+                out.push((out.len(), c, s.color.as_str()));
+            }
         }
     }
     out
 }
 
-fn draw(cache: &Cache, v: &host::EditorState, mode: Mode) -> Vec<DrawRect> {
+fn draw(id: u32, v: &host::EditorState, mode: Mode) -> Vec<DrawRect> {
     let (width, line_h) = mode.metrics();
     let height = if v.height > 0.0 { v.height } else { 800.0 };
     let rows = height / line_h;
     let top = offset_lines(v, rows);
-    let first = top.floor() as usize;
+    let first = top.floor() as u32;
     let shift = (top - first as f32) * line_h;
     let mut out = Vec::new();
     // 見えている範囲（スクロールバーのつまみの色を薄く重ねる）。
     let y = (v.first_line as f32 - top) * line_h;
     let h = (v.last_line.saturating_sub(v.first_line) + 1) as f32 * line_h;
     out.push(rect(0.0, y, width, h.max(line_h), "scrollbar.thumb.background", 0.35));
-    let visible = cache.lines.iter().enumerate().skip(first).take(rows as usize + 1);
+    // エディタが描いている色のまま、見える行だけを受け取る。
+    let lines = host::editor_lines(id, first, first + rows as u32 + 1).unwrap_or_default();
     match mode {
         Mode::Blocks => {
-            for (i, line) in visible {
-                let y = (i - first) as f32 * line_h - shift;
-                for &(col, len, class) in line {
-                    let z = line_h / 2.0;
+            let z = line_h / 2.0;
+            for (i, line) in lines.iter().enumerate() {
+                let y = i as f32 * line_h - shift;
+                // 空白でない文字が続くところを、その色の四角形にする。
+                let cols = columns(line);
+                let mut k = 0;
+                while k < cols.len() {
+                    if cols[k].1.is_whitespace() {
+                        k += 1;
+                        continue;
+                    }
+                    let (start, _, color) = cols[k];
+                    let mut end = k;
+                    while end < cols.len() && !cols[end].1.is_whitespace() && cols[end].2 == color {
+                        end += 1;
+                    }
                     out.push(rect(
-                        LEFT + col as f32 * z,
+                        LEFT + start as f32 * z,
                         y,
-                        len as f32 * z,
+                        (end - k) as f32 * z,
                         line_h - 0.5 * z,
-                        class.token(),
-                        0.7,
+                        color,
+                        0.75,
                     ));
+                    k = end;
                 }
             }
         }
         Mode::Text => {
-            let lines: Vec<TextLine> = visible
-                .filter_map(|(i, tokens)| {
-                    let chars = cache.texts.get(i)?;
-                    let spans = spans(chars, tokens);
+            let text_lines: Vec<TextLine> = lines
+                .iter()
+                .enumerate()
+                .filter_map(|(i, line)| {
+                    let spans = text_spans(&columns(line));
                     (!spans.is_empty()).then(|| TextLine {
                         x: LEFT,
-                        y: (i - first) as f32 * line_h - shift,
+                        y: i as f32 * line_h - shift,
                         size: TEXT_SIZE * line_h / 4.0,
-                        alpha: 0.9,
+                        alpha: 1.0,
                         spans,
                     })
                 })
                 .collect();
-            canvas_text("map", &lines);
+            canvas_text("map", &text_lines);
         }
     }
     out
 }
 
-/// 字句の色分けを、文字の並び（隙間は空白）に直す。
-fn spans(chars: &[char], tokens: &[(u16, u16, lex::Class)]) -> Vec<TextSpan> {
-    let mut out = Vec::new();
-    let mut col = 0usize;
-    for &(start, len, class) in tokens {
-        let (start, end) = (start as usize, (start + len) as usize);
-        if start > chars.len() {
-            break;
+/// 同じ色の文字をまとめる（列はそろったまま）。
+fn text_spans(cols: &[(usize, char, &str)]) -> Vec<TextSpan> {
+    let mut out: Vec<TextSpan> = Vec::new();
+    for &(_, c, color) in cols {
+        match out.last_mut() {
+            Some(last) if last.color == color || c == ' ' => last.text.push(c),
+            _ => out.push(TextSpan {
+                text: c.to_string(),
+                color: color.to_string(),
+            }),
         }
-        if start > col {
-            out.push(TextSpan {
-                text: " ".repeat(start - col),
-                color: lex::Class::Text.token().into(),
-            });
-        }
-        let end = end.min(chars.len());
-        out.push(TextSpan {
-            text: chars[start..end].iter().collect(),
-            color: class.token().into(),
-        });
-        col = end;
     }
     out
 }
@@ -254,11 +240,23 @@ export_extension!(Minimap);
 mod tests {
     use super::*;
 
+    fn t(text: &str, color: &str) -> host::ColoredText {
+        host::ColoredText {
+            text: text.into(),
+            color: color.into(),
+        }
+    }
+
     #[test]
-    fn spans_keep_columns() {
-        let chars = expand_tabs("\tlet x = 1;");
-        let tokens = lex::analyze("\tlet x = 1;", MAX_COLUMNS).remove(0);
-        let text: String = spans(&chars, &tokens).iter().map(|s| s.text.as_str()).collect();
+    fn columns_expand_tabs_and_keep_colors() {
+        let line = [t("\tlet", "#ff0000"), t(" x = 1;", "#ffffff")];
+        let cols = columns(&line);
+        let text: String = cols.iter().map(|c| c.1).collect();
         assert_eq!(text, "    let x = 1;");
+        assert_eq!(cols[4].2, "#ff0000");
+        let spans = text_spans(&cols);
+        let joined: String = spans.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(joined, text);
+        assert_eq!(spans[0].color, "#ff0000");
     }
 }

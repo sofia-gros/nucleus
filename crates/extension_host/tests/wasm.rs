@@ -200,6 +200,9 @@ fn minimap_draws_and_scrolls() {
                 UiRequest::EditorText { reply, .. } => {
                     let _ = reply.send(Some(text.clone()));
                 }
+                UiRequest::EditorLines { first, last, reply, .. } => {
+                    let _ = reply.send(Some(lines_of(&text, first, last)));
+                }
                 UiRequest::ScrollEditor { editor, line } => *s2.lock().unwrap() = Some((editor, line)),
                 _ => {}
             }
@@ -256,6 +259,9 @@ fn extensions_built_for_api_1_0_still_load() {
                 UiRequest::EditorText { reply, .. } => {
                     let _ = reply.send(Some("fn main() {}\n".repeat(20)));
                 }
+                UiRequest::EditorLines { first, last, reply, .. } => {
+                    let _ = reply.send(Some(lines_of(&"fn main() {}\n".repeat(20), first, last)));
+                }
                 _ => {}
             }
         }
@@ -288,6 +294,9 @@ fn minimap_text_mode_follows_the_setting() {
                 UiRequest::EditorText { reply, .. } => {
                     let _ = reply.send(Some("fn main() { let x = 1; }\n".repeat(50)));
                 }
+                UiRequest::EditorLines { first, last, reply, .. } => {
+                    let _ = reply.send(Some(lines_of(&"fn main() { let x = 1; }\n".repeat(50), first, last)));
+                }
                 _ => {}
             }
         }
@@ -310,7 +319,8 @@ fn minimap_text_mode_follows_the_setting() {
     assert_eq!(lines.len(), 50);
     let first: String = lines[0].spans.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(first, "fn main() { let x = 1; }");
-    assert_eq!(lines[0].spans[0].color, "highlight.syntax.keyword");
+    // 1.3.0: 色はエディタが描いている色（editor-lines の答え）をそのまま使う。
+    assert_eq!(lines[0].spans[0].color, "#c678ddff");
 }
 
 /// 1.2.0: 設定 `zoom` で縮図を拡大する（文字が大きくなり、見える行が減る）。
@@ -334,6 +344,9 @@ fn minimap_zoom_scales_the_map() {
                 }
                 UiRequest::EditorText { reply, .. } => {
                     let _ = reply.send(Some("let x = 1;\n".repeat(500)));
+                }
+                UiRequest::EditorLines { first, last, reply, .. } => {
+                    let _ = reply.send(Some(lines_of(&"let x = 1;\n".repeat(500), first, last)));
                 }
                 _ => {}
             }
@@ -389,4 +402,13 @@ fn minimap_1_1_still_loads() {
     let (host, _rx) = HostContext::new();
     let (_ext, ready) = runtime::spawn(manifest, Arc::from(wasm), host);
     block_on(ready).unwrap().expect("1.1.0 activates");
+}
+
+/// テストのエディタの行（1 行を 1 つの色で）。`editor-lines` の答え。
+fn lines_of(text: &str, first: u32, last: u32) -> Vec<Vec<(String, String)>> {
+    text.lines()
+        .skip(first as usize)
+        .take(last.saturating_sub(first) as usize)
+        .map(|l| vec![(l.to_string(), "#c678ddff".to_string())])
+        .collect()
 }

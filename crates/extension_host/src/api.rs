@@ -5,6 +5,9 @@ use std::path::PathBuf;
 use futures::channel::oneshot;
 use serde::{Deserialize, Serialize};
 
+/// 色つきの 1 行（文字と `#rrggbbaa` の組の並び）。
+pub type ColoredLine = Vec<(String, String)>;
+
 /// UI スレッドにお願いすること。workspace が受け取って処理する。
 pub enum UiRequest {
     Notify {
@@ -32,6 +35,13 @@ pub enum UiRequest {
     EditorText {
         editor: u32,
         reply: oneshot::Sender<Option<String>>,
+    },
+    /// エディタの行を、描いている構文の色つきで（1.4.0）。色は `#rrggbbaa`。
+    EditorLines {
+        editor: u32,
+        first: u32,
+        last: u32,
+        reply: oneshot::Sender<Option<Vec<ColoredLine>>>,
     },
     ScrollEditor {
         editor: u32,

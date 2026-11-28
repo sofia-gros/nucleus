@@ -475,7 +475,7 @@ impl ExtensionPanel {
             .rects
             .iter()
             .map(|r| {
-                let color = Token::from_key(&r.color).map_or(cx.token(Token::MutedForeground), |t| cx.token(t));
+                let color = ext_color(&r.color, cx);
                 (
                     Bounds::new(point(px(r.x), px(r.y)), size(px(r.width), px(r.height))),
                     color.opacity(r.alpha.clamp(0., 1.)),
@@ -498,9 +498,7 @@ impl ExtensionPanel {
                             if s.text.is_empty() || s.text.contains('\n') {
                                 continue;
                             }
-                            let color = Token::from_key(&s.color)
-                                .map_or(cx.token(Token::MutedForeground), |t| cx.token(t))
-                                .opacity(l.alpha.clamp(0., 1.));
+                            let color = ext_color(&s.color, cx).opacity(l.alpha.clamp(0., 1.));
                             text.push_str(&s.text);
                             runs.push(TextRun {
                                 len: s.text.len(),
@@ -686,14 +684,30 @@ impl Panel for ExtensionPanel {
 
 impl Render for ExtensionPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.editor.is_some() {
+        if let Some(state) = self.editor.as_ref().map(|slot| slot.state.clone()) {
             // エディタの横: 幅は中身が決める。描けるまで（または失敗したら）何も出さない。
             let body = self.nodes.take().map(|nodes| {
                 let el = self.render_node(0, &nodes, window, cx);
                 self.nodes = Some(nodes);
                 el
             });
-            return div().h_full().flex().flex_row().children(body).into_any_element();
+            // ホイールは、横のエディタのスクロールとして渡す（MiniMap の上で回しても本文が動く）。
+            return div()
+                .id("editor-side")
+                .h_full()
+                .flex()
+                .flex_row()
+                .on_scroll(move |e, window, cx| {
+                    state.update(cx, |s, cx| {
+                        let lh = s.line_height().unwrap_or(gpui_kit::px(20.));
+                        let dy = f64::from(f32::from(e.delta.pixel_delta(lh).y));
+                        let y = (s.scroll_y_f64() + dy).min(0.0);
+                        s.set_scroll_y_f64(y, cx);
+                    });
+                    window.refresh();
+                })
+                .children(body)
+                .into_any_element();
         }
         // 前回の中身があれば、エラーのときもそれを出し続ける。
         let body = if let Some(nodes) = self.nodes.take() {
@@ -719,4 +733,12 @@ impl Render for ExtensionPanel {
             .child(body)
             .into_any_element()
     }
+}
+
+/// 拡張機能が書いた色: Token のキー（`highlight.syntax.keyword` など）か、`#rrggbb`／`#rrggbbaa`（1.4.0）。
+fn ext_color(key: &str, cx: &App) -> Hsla {
+    if let Some(c) = theme::Color::parse_hex(key) {
+        return c.into();
+    }
+    Token::from_key(key).map_or(cx.token(Token::MutedForeground), |t| cx.token(t))
 }

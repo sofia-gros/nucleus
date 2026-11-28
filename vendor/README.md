@@ -15,3 +15,6 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 ## gpui-component 0.11.0
 
 - `src/input/gutter_style.rs`: 行番号の相対表示（`with_relative_line_numbers`）。設定の `editor.relative_line_numbers`。
+
+（追加）gpui-base の `src/input/editor/indent.rs`: 構文の色（`syntax_styles`）と既定の文字色（`foreground`）を
+外から読めるようにした。拡張機能の API `editor-lines`（MiniMap の文字表示）に使う。

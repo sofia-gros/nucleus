@@ -207,6 +207,24 @@ impl InputBaseState<crate::input::EditorMode> {
         self
     }
 
+    /// Nucleus: the syntax colors for `range` (bytes), the same runs the editor paints.
+    /// Text without a syntax style comes back with the default style (paint it in [`Self::foreground`]).
+    pub fn syntax_styles(&self, range: std::ops::Range<usize>) -> Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> {
+        let Some(h) = self.mode.highlighter() else {
+            return vec![(range, gpui::HighlightStyle::default())];
+        };
+        let h = h.borrow();
+        let Some(h) = h.as_ref() else {
+            return vec![(range, gpui::HighlightStyle::default())];
+        };
+        h.styles(&range, self.editor_style.highlight_styles.as_ref())
+    }
+
+    /// Nucleus: the color of text without a syntax style.
+    pub fn foreground(&self) -> Hsla {
+        self.editor_style.foreground
+    }
+
     /// Nucleus: vertical rulers at these columns (empty for none).
     pub fn set_rulers(&mut self, rulers: Vec<usize>, cx: &mut Context<Self>) {
         if self.rulers != rulers {
