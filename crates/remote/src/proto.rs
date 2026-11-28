@@ -119,6 +119,8 @@ pub enum Request {
     LspStop {
         id: u64,
     },
+    /// 拡張機能への頼みごと（中身は extension_host::wire::Call）。返事は [`Response::Bytes`]（wire::Reply）。
+    Extension(Vec<u8>),
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -272,6 +274,8 @@ pub enum Event {
     LspExited {
         id: u64,
     },
+    /// 拡張機能からの知らせ（中身は extension_host::wire::Notice）。
+    Extension(Vec<u8>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

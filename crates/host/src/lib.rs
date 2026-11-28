@@ -4,6 +4,7 @@
 //! デスクトップ版は同じプロセスの中で [`local`] を使ってつなぎ、サーバー版はネットワーク越しにつなぐ。
 //! どちらも同じ符号化を通るので、動きは変わらない。
 
+pub mod extensions;
 pub mod fs;
 pub mod lsp;
 mod lsp_transport;
@@ -36,6 +37,8 @@ pub struct Host {
 
 #[derive(Default)]
 struct HostState {
+    /// 拡張機能（すべての接続で共有。最初に頼まれたときに作る）。
+    extensions: OnceLock<Arc<extensions::Extensions>>,
     /// ターミナルや言語サーバーの番号（接続をまたいで重ならないように）。
     next_id: std::sync::atomic::AtomicU64,
 }
@@ -114,6 +117,14 @@ impl Connection {
         self.send(&Frame::Event(event));
     }
 
+    pub(crate) fn extension_notice(&self, n: &extension_host::wire::Notice) {
+        self.event(extensions::notice_event(n));
+    }
+
+    pub(crate) fn extension_reply(&self, id: u64, r: Result<extension_host::wire::Reply, String>) {
+        self.reply(id, Ok(Response::Bytes(extension_host::wire::encode(&r))));
+    }
+
     fn handle(&self, id: u64, request: Request) {
         // すぐ終わるものはその場で。
         match request {
@@ -176,6 +187,21 @@ impl Connection {
                         )),
                     ),
                 };
+            }
+            Request::Extension(bytes) => {
+                let call = match extension_host::wire::decode(&bytes) {
+                    Ok(c) => c,
+                    Err(e) => return self.reply(id, Err(RemoteError::new(ErrorKind::Protocol, e))),
+                };
+                let ext = self
+                    .0
+                    .host
+                    .state
+                    .extensions
+                    .get_or_init(extensions::Extensions::new)
+                    .clone();
+                ext.handle(self, id, call);
+                return;
             }
             Request::TerminalOpen(spec) => {
                 let t = self.0.host.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
@@ -290,7 +316,8 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
         | Request::TerminalClose { .. }
         | Request::LspStart { .. }
         | Request::LspSend { .. }
-        | Request::LspStop { .. } => Response::Done,
+        | Request::LspStop { .. }
+        | Request::Extension(_) => Response::Done,
     })
 }
 

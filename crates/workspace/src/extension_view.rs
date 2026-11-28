@@ -62,7 +62,7 @@ pub struct ExtensionPanel {
     /// この Extension の設定（変わったら描き直す）。
     last_settings: Option<serde_json::Map<String, serde_json::Value>>,
     /// 前回描いた Extension（更新して起動し直したら描き直す）。
-    running: Option<std::sync::Weak<extension_host::runtime::WasmExtension>>,
+    running: Option<std::sync::Weak<extension_host::RemoteExtension>>,
     error: Option<String>,
     inputs: HashMap<String, InputSlot>,
     collapsed: HashMap<String, bool>,

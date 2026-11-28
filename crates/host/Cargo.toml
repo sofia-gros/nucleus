@@ -17,6 +17,8 @@ notify.workspace = true
 trash.workspace = true
 project.workspace = true
 remote.workspace = true
+extension_host = { workspace = true, features = ["native"] }
+serde_json.workspace = true
 background.workspace = true
 alacritty_terminal = "0.26"
 

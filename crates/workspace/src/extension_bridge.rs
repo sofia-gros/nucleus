@@ -36,12 +36,9 @@ pub struct RunExtensionCommand {
 }
 
 /// 利用者の Extension の設定を、動いている Extension から読めるようにする。値が変わったら true。
-pub fn sync_extension_settings(cx: &App) -> bool {
-    let Some(h) = cx.try_global::<WasmHost>() else {
-        return false;
-    };
+pub fn sync_extension_settings(cx: &mut App) -> bool {
     let settings = settings::ActiveSettings::get(cx).extension_settings.clone();
-    h.context.set_extension_settings(settings)
+    WasmHost::set_extension_settings(settings, cx)
 }
 
 /// 有効な Extension のショートカットを登録する（まだのものだけ）。
@@ -111,10 +108,9 @@ impl Workspace {
     }
 
     /// Extension の基準のフォルダをいまのプロジェクトに合わせる。
-    pub(crate) fn sync_extension_root(&self, cx: &App) {
-        if let Some(h) = cx.try_global::<WasmHost>() {
-            h.context.set_workspace_root(self.project.read(cx).root());
-        }
+    pub(crate) fn sync_extension_root(&self, cx: &mut App) {
+        let root = self.project.read(cx).root();
+        WasmHost::set_workspace_root(root, cx);
     }
 
     fn handle_extension_request(&mut self, req: UiRequest, window: &mut Window, cx: &mut Context<Self>) {
@@ -424,7 +420,7 @@ impl Workspace {
         if !any_user {
             return;
         }
-        let task = cx.background_spawn(async move { extension_host::registry::fetch_index(&url) });
+        let task = extension_host::fetch_index(url, cx);
         cx.spawn_in(window, async move |_, cx| {
             let index = match task.await {
                 Ok(i) => std::sync::Arc::new(i),

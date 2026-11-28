@@ -286,6 +286,17 @@ impl Client {
         }
     }
 
+    /// 拡張機能への頼みごと（中身は extension_host::wire）。返事もバイト列。
+    pub fn extension(&self, call: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, RemoteError>> + use<> {
+        let p = self.request(Request::Extension(call));
+        async move {
+            match p.await? {
+                Response::Bytes(b) => Ok(b),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
     /// 返事を待たずに送る（キー入力など。送った順に届く）。
     pub fn send(&self, request: Request) {
         drop(DetachOnDrop(self.request(request)));

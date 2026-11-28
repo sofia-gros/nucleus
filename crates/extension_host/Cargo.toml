@@ -12,21 +12,29 @@ log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
-dirs.workspace = true
 theme.workspace = true
 i18n.workspace = true
-rust-embed = "8"
-wasmtime.workspace = true
-wasmtime-wasi.workspace = true
 futures.workspace = true
-background.workspace = true
-ureq.workspace = true
-sha2.workspace = true
-tar.workspace = true
-flate2.workspace = true
+postcard.workspace = true
+remote = { workspace = true, features = ["gpui"] }
+# ここから下は native（ホスト側: WASM の実行、ファイルからの読み込み、ダウンロード）だけで使う。
+dirs = { workspace = true, optional = true }
+rust-embed = { version = "8", optional = true }
+wasmtime = { workspace = true, optional = true }
+wasmtime-wasi = { workspace = true, optional = true }
+background = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+
+[features]
+# ホスト側の機能（host クレートと nucleus-ext が使う）。画面側（ブラウザ版を含む）はなしでビルドできる。
+native = ["dep:dirs", "dep:rust-embed", "dep:wasmtime", "dep:wasmtime-wasi", "dep:background", "dep:ureq", "dep:sha2", "dep:tar", "dep:flate2"]
 
 [dev-dependencies]
 tempfile.workspace = true
+extension_host = { path = ".", features = ["native"] }
 
 [lints]
 workspace = true

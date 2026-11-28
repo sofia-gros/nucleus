@@ -1,15 +1,26 @@
-//! 起動後の段階的な反映（docs/ARCHITECTURE.md §5）。
-//! 段階1（データ系の権限）と段階3（WASM の起動）をここで行う。段階2（UI）は P6 で加わる。
+//! 起動後の段階的な反映（docs/ARCHITECTURE.md §5）。画面側。
+//!
+//! 拡張機能を探して読み、WASM を動かすのはホスト（host クレート）。ここはホストに頼み（`wire::Call`）、
+//! 届いた中身（テーマ・文言・言語の対応など）を画面に反映する。拡張機能から画面へのお願いは
+//! ホストから届き（`wire::Notice::Ask`）、[`UiRequest`] にして workspace に渡し、答えをホストへ返す。
 
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Instant};
 
-use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Global};
+use futures::{
+    StreamExt as _,
+    channel::{mpsc as async_mpsc, oneshot},
+};
+use gpui_kit::{App, BorrowAppContext as _, Global};
+use remote::RemoteExt as _;
 use theme::ExtTokenSet;
 
 use crate::{
-    loader::{self, FailedExtension, LoadedExtension},
+    api::UiRequest,
+    loader::{self, FailedExtension, LoadedExtension, Source},
     manifest::{CommandContribution, ViewContribution},
-    runtime::{self, HostContext, UiRequest, WasmExtension, WorkspaceEvent},
+    registry::{Index, IndexEntry},
+    ui::{UiEvent, WorkspaceEvent},
+    wire::{self, Answer, Ask, Call, Notice, Package, Rendered, Reply},
 };
 
 /// Extension が提供するコマンド。
@@ -19,22 +30,95 @@ pub struct ExtensionCommand {
     pub command: CommandContribution,
 }
 
-/// 段階3: 起動した WASM の Extension（gpui の Global）。
+/// 返事を待つもの（取り消されたら Err）。
+pub type Reply_<T> = Pin<Box<dyn Future<Output = Result<Result<T, String>, oneshot::Canceled>>>>;
+
+/// ホストで動いている 1 つの拡張機能への窓口。
+pub struct RemoteExtension {
+    pub id: String,
+    client: remote::Client,
+}
+
+impl RemoteExtension {
+    /// コマンドを実行する。結果は WASM 側の戻り値か、打ち切りなどのエラー。
+    pub fn run_command(&self, command: &str) -> Reply_<()> {
+        done(call(
+            &self.client,
+            Call::RunCommand {
+                extension: self.id.clone(),
+                command: command.to_string(),
+            },
+        ))
+    }
+
+    /// ビューの中身を描く（要素の木を返す）。
+    pub fn render(&self, view: &str) -> Reply_<Rendered> {
+        let r = call(
+            &self.client,
+            Call::Render {
+                extension: self.id.clone(),
+                view: view.to_string(),
+            },
+        );
+        Box::pin(async move {
+            Ok(match r.await {
+                Ok(Reply::Rendered(r)) => Ok(r),
+                Ok(other) => Err(format!("思っていたのと違う返事: {other:?}")),
+                Err(e) => Err(e),
+            })
+        })
+    }
+
+    /// ビューの中のイベントを渡す。
+    pub fn ui_event(&self, view: &str, key: &str, event: UiEvent) -> Reply_<()> {
+        done(call(
+            &self.client,
+            Call::UiEvent {
+                extension: self.id.clone(),
+                view: view.to_string(),
+                key: key.to_string(),
+                event,
+            },
+        ))
+    }
+}
+
+fn call(client: &remote::Client, c: Call) -> impl Future<Output = Result<Reply, String>> + use<> {
+    let f = client.extension(wire::encode(&c));
+    async move {
+        let bytes = f.await.map_err(|e| e.message)?;
+        wire::decode::<Result<Reply, String>>(&bytes)?
+    }
+}
+
+fn done(f: impl Future<Output = Result<Reply, String>> + 'static) -> Reply_<()> {
+    Box::pin(async move { Ok(f.await.map(drop)) })
+}
+
+/// 返事を待たずに送る（届いた順にホストが行う）。
+fn send(client: &remote::Client, c: Call) {
+    client.send(remote::Request::Extension(wire::encode(&c)));
+}
+
+/// 段階3: ホストで起動した WASM の Extension（gpui の Global）。
 pub struct WasmHost {
-    pub context: HostContext,
+    client: remote::Client,
     /// UI へのお願い。workspace が最初に1回だけ取り出す。
-    requests: Option<futures::channel::mpsc::UnboundedReceiver<UiRequest>>,
-    pub running: HashMap<String, Arc<WasmExtension>>,
+    requests: Option<async_mpsc::UnboundedReceiver<UiRequest>>,
+    pub running: HashMap<String, Arc<RemoteExtension>>,
     /// 起動できなかったもの（ID, 理由）。
     pub failed: Vec<(String, String)>,
     /// 起動中の数。
     pub starting: usize,
+    /// 最後にホストへ送った設定とルート（同じなら送らない）。
+    settings: Option<crate::api::ExtensionSettings>,
+    root: Option<Option<std::path::PathBuf>>,
 }
 
 impl Global for WasmHost {}
 
 impl WasmHost {
-    pub fn take_requests(cx: &mut App) -> Option<futures::channel::mpsc::UnboundedReceiver<UiRequest>> {
+    pub fn take_requests(cx: &mut App) -> Option<async_mpsc::UnboundedReceiver<UiRequest>> {
         if !cx.has_global::<WasmHost>() {
             return None;
         }
@@ -42,16 +126,12 @@ impl WasmHost {
     }
 
     /// コマンドを実行する。終わったら結果が返る。
-    pub fn run_command(
-        extension: &str,
-        command: &str,
-        cx: &App,
-    ) -> Option<futures::channel::oneshot::Receiver<Result<(), String>>> {
+    pub fn run_command(extension: &str, command: &str, cx: &App) -> Option<Reply_<()>> {
         let ext = cx.try_global::<WasmHost>()?.running.get(extension)?;
         Some(ext.run_command(command))
     }
 
-    pub fn get(extension: &str, cx: &App) -> Option<Arc<WasmExtension>> {
+    pub fn get(extension: &str, cx: &App) -> Option<Arc<RemoteExtension>> {
         cx.try_global::<WasmHost>()?.running.get(extension).cloned()
     }
 
@@ -69,10 +149,36 @@ impl WasmHost {
     /// 起動中のすべての Extension に知らせる。
     pub fn broadcast(event: WorkspaceEvent, cx: &App) {
         if let Some(h) = cx.try_global::<WasmHost>() {
-            for ext in h.running.values() {
-                ext.workspace_event(event.clone());
-            }
+            send(&h.client, Call::Broadcast(event));
         }
+    }
+
+    /// 利用者の設定を拡張機能に渡す。前に渡したものと違えば true。
+    pub fn set_extension_settings(settings: crate::api::ExtensionSettings, cx: &mut App) -> bool {
+        if !cx.has_global::<WasmHost>() {
+            return false;
+        }
+        let h = cx.global_mut::<WasmHost>();
+        if h.settings.as_ref() == Some(&settings) {
+            return false;
+        }
+        let json = serde_json::to_string(&settings).unwrap_or_default();
+        h.settings = Some(settings);
+        send(&h.client, Call::SetSettings(json));
+        true
+    }
+
+    /// ワークスペースのルート（拡張機能のファイル関数の基準）。
+    pub fn set_workspace_root(root: Option<std::path::PathBuf>, cx: &mut App) {
+        if !cx.has_global::<WasmHost>() {
+            return;
+        }
+        let h = cx.global_mut::<WasmHost>();
+        if h.root.as_ref() == Some(&root) {
+            return;
+        }
+        h.root = Some(root.clone());
+        send(&h.client, Call::SetRoot(root.as_deref().map(remote::wire)));
     }
 }
 
@@ -148,15 +254,27 @@ impl ExtensionStore {
     }
 }
 
-/// 段階1を始める。発見と読み込みはバックグラウンド、反映は UI スレッドで1回だけ行う。
+/// ホストから届いたファイルを読む。
+fn unpack(p: Package) -> Result<LoadedExtension, Vec<String>> {
+    loader::load(Source::Files {
+        files: p.files.into_iter().collect(),
+        builtin: p.builtin,
+        dir: p.dir.map(Into::into),
+    })
+}
+
+/// 段階1を始める。探して読むのも WASM の起動もホストが行い、ここは届いたものを反映する。
 pub fn start(disabled: Vec<String>, cx: &mut App) {
-    let (context, requests) = HostContext::new();
+    let client = cx.remote();
+    let (tx, requests) = async_mpsc::unbounded();
     cx.set_global(WasmHost {
-        context,
+        client: client.clone(),
         requests: Some(requests),
         running: HashMap::new(),
         failed: Vec::new(),
         starting: 0,
+        settings: None,
+        root: None,
     });
     cx.set_global(ExtensionStore {
         stage: Stage::Loading,
@@ -168,13 +286,183 @@ pub fn start(disabled: Vec<String>, cx: &mut App) {
         languages_by_file_name: HashMap::new(),
         load_ms: 0,
     });
-    let started = Instant::now();
-    let task = cx.background_spawn(async move { loader::discover(loader::user_extensions_dir().as_deref()) });
+    // ホストからの知らせ（起動の結果と、拡張機能から画面へのお願い）。
+    let mut notices = client.subscribe_where(|e| matches!(e, remote::Event::Extension(_)));
+    let answers = client.clone();
     cx.spawn(async move |cx| {
-        let (loaded, failed) = task.await;
+        while let Some(remote::Event::Extension(bytes)) = notices.next().await {
+            let notice = match wire::decode::<Notice>(&bytes) {
+                Ok(n) => n,
+                Err(e) => {
+                    log::warn!("拡張機能の知らせを読めない: {e}");
+                    continue;
+                }
+            };
+            match notice {
+                Notice::Started { id, result } => {
+                    let client = answers.clone();
+                    cx.update(|cx| started(id, result, client, cx));
+                }
+                Notice::Ask { ask, request } => {
+                    let mut waiting = Vec::new();
+                    forward(ask, request, &tx, &answers, &mut waiting);
+                    for w in waiting {
+                        cx.spawn(async move |_| w.await).detach();
+                    }
+                }
+            }
+        }
+    })
+    .detach();
+
+    let started = Instant::now();
+    let load = call(
+        &client,
+        Call::Start {
+            disabled: disabled.clone(),
+        },
+    );
+    cx.spawn(async move |cx| {
+        let (loaded, failed) = match load.await {
+            Ok(Reply::Packages { packages, failed }) => {
+                let mut ok = Vec::new();
+                let mut bad: Vec<FailedExtension> = failed
+                    .into_iter()
+                    .map(|(location, errors)| FailedExtension { location, errors })
+                    .collect();
+                for p in packages {
+                    let location = p.dir.clone().unwrap_or_else(|| "builtin".into());
+                    match unpack(p) {
+                        Ok(e) => ok.push(e),
+                        Err(errors) => bad.push(FailedExtension { location, errors }),
+                    }
+                }
+                (ok, bad)
+            }
+            Ok(other) => {
+                log::error!("拡張機能の読み込み: 思っていたのと違う返事 {other:?}");
+                (Vec::new(), Vec::new())
+            }
+            Err(e) => {
+                log::error!("拡張機能を読み込めなかった: {e}");
+                (Vec::new(), Vec::new())
+            }
+        };
         cx.update(|cx| apply(loaded, failed, disabled, started, cx));
     })
     .detach();
+}
+
+/// WASM の起動が終わった。
+fn started(id: String, result: Result<u64, String>, client: remote::Client, cx: &mut App) {
+    if !cx.has_global::<WasmHost>() {
+        return;
+    }
+    let h = cx.global_mut::<WasmHost>();
+    h.starting = h.starting.saturating_sub(1);
+    h.running.remove(&id);
+    h.failed.retain(|(f, _)| *f != id);
+    match result {
+        Ok(ms) => {
+            log::info!("Extension `{id}` を {ms}ms で起動した");
+            h.running.insert(id.clone(), Arc::new(RemoteExtension { id, client }));
+        }
+        Err(e) => {
+            log::error!("Extension `{id}` を起動できなかった: {e}");
+            h.failed.push((id, e));
+        }
+    }
+}
+
+/// 答えを待って、ホストへ返す Future。
+type Waiting = Pin<Box<dyn Future<Output = ()>>>;
+
+/// 拡張機能からのお願いを [`UiRequest`] にして workspace へ渡す。答えの要るものは、
+/// 答えを待ってホストへ返す Future を `waiting` に足す（呼んだ側が UI スレッドで動かす）。
+fn forward(
+    ask: u64,
+    request: Ask,
+    tx: &async_mpsc::UnboundedSender<UiRequest>,
+    client: &remote::Client,
+    waiting: &mut Vec<Waiting>,
+) {
+    fn answer<T: 'static>(
+        ask: u64,
+        client: &remote::Client,
+        wrap: impl FnOnce(T) -> Answer + 'static,
+        fallback: T,
+        waiting: &mut Vec<Waiting>,
+    ) -> oneshot::Sender<T> {
+        let (tx, rx) = oneshot::channel::<T>();
+        let client = client.clone();
+        waiting.push(Box::pin(async move {
+            let v = rx.await.unwrap_or(fallback);
+            send(&client, Call::Answer { ask, answer: wrap(v) });
+        }));
+        tx
+    }
+    let req = match request {
+        Ask::Notify {
+            extension,
+            level,
+            message,
+        } => UiRequest::Notify {
+            extension,
+            level,
+            message,
+        },
+        Ask::ActiveDocument => UiRequest::ActiveDocument {
+            reply: answer(ask, client, Answer::ActiveDocument, None, waiting),
+        },
+        Ask::ReplaceActiveText { text } => UiRequest::ReplaceActiveText {
+            text,
+            reply: answer(
+                ask,
+                client,
+                Answer::ReplaceActiveText,
+                Err("UI が応えなかった".into()),
+                waiting,
+            ),
+        },
+        Ask::OpenFile { path, line } => UiRequest::OpenFile {
+            path: remote::unwire(&path),
+            line,
+        },
+        Ask::EditorView { editor } => UiRequest::EditorView {
+            editor,
+            reply: answer(ask, client, Answer::EditorView, None, waiting),
+        },
+        Ask::EditorText { editor } => UiRequest::EditorText {
+            editor,
+            reply: answer(ask, client, Answer::EditorText, None, waiting),
+        },
+        Ask::EditorLines { editor, first, last } => UiRequest::EditorLines {
+            editor,
+            first,
+            last,
+            reply: answer(ask, client, Answer::EditorLines, None, waiting),
+        },
+        Ask::ScrollEditor { editor, line } => UiRequest::ScrollEditor { editor, line },
+        Ask::DecorateFiles { extension, marks } => UiRequest::DecorateFiles {
+            extension,
+            marks: marks.into_iter().map(|(p, s)| (remote::unwire(&p), s)).collect(),
+        },
+        Ask::ShowDiff {
+            extension,
+            path,
+            rel,
+            base,
+            base_label,
+        } => UiRequest::ShowDiff {
+            extension,
+            path: remote::unwire(&path),
+            rel,
+            base,
+            base_label,
+        },
+        Ask::Invalidate { extension } => UiRequest::Invalidate { extension },
+    };
+    let _ = tx.unbounded_send(req);
 }
 
 fn apply(
@@ -188,29 +476,7 @@ fn apply(
     let mut by_ext = HashMap::new();
     let mut by_name = HashMap::new();
     for e in loaded.iter().filter(|e| !disabled.contains(&e.manifest.id)) {
-        for w in &e.warnings {
-            log::warn!("Extension `{}`: {w}", e.manifest.id);
-        }
-        for (key, decl) in &e.manifest.tokens {
-            if let Err(err) = tokens.declare(&e.manifest.id, key, decl.clone()) {
-                log::warn!("Extension `{}`: {err}", e.manifest.id);
-            }
-        }
-        for m in &e.messages {
-            if let Err(errs) = i18n::add_messages(m.clone(), cx) {
-                for err in errs {
-                    log::warn!("Extension `{}`: {err}", e.manifest.id);
-                }
-            }
-        }
-        for l in &e.manifest.contributes.languages {
-            for x in &l.extensions {
-                by_ext.insert(x.to_lowercase(), l.name.clone());
-            }
-            for f in &l.file_names {
-                by_name.insert(f.clone(), l.name.clone());
-            }
-        }
+        register(e, &mut tokens, &mut by_ext, &mut by_name, cx);
     }
     for f in &failed {
         log::error!(
@@ -225,11 +491,16 @@ fn apply(
         loaded.len(),
         failed.len()
     );
-    let wasm: Vec<(crate::Manifest, Arc<[u8]>)> = loaded
+    let starting = loaded
         .iter()
-        .filter(|e| !disabled.contains(&e.manifest.id))
-        .filter_map(|e| Some((e.manifest.clone(), e.wasm.clone()?)))
-        .collect();
+        .filter(|e| !disabled.contains(&e.manifest.id) && e.manifest.main.is_some())
+        .count();
+    if cx.has_global::<WasmHost>() {
+        // 起動の結果が先に届いていることもあるので、まだのものだけを数える。
+        let h = cx.global_mut::<WasmHost>();
+        let done = h.running.len() + h.failed.len();
+        h.starting = starting.saturating_sub(done);
+    }
     cx.set_global(ExtensionStore {
         stage: Stage::Ready,
         extensions: loaded.into_iter().map(Arc::new).collect(),
@@ -240,16 +511,24 @@ fn apply(
         languages_by_file_name: by_name,
         load_ms,
     });
-    start_wasm(wasm, cx);
 }
 
-/// 入れたばかりの Extension をすぐに使えるようにする（その Extension だけ段階1と段階3を行う）。
-/// 同じ ID のものがあれば置き換える（動いている WASM は止めて起動し直す）。
-pub fn add_installed(dir: std::path::PathBuf, cx: &mut App) -> Result<(), String> {
-    let e = loader::load(loader::Source::Dir(dir)).map_err(|e| e.join(" / "))?;
-    let id = e.manifest.id.clone();
+/// 1 つの拡張機能のデータ（Token・文言・言語の対応）を反映する。
+fn register(
+    e: &LoadedExtension,
+    tokens: &mut ExtTokenSet,
+    by_ext: &mut HashMap<String, String>,
+    by_name: &mut HashMap<String, String>,
+    cx: &mut App,
+) {
+    let id = &e.manifest.id;
     for w in &e.warnings {
         log::warn!("Extension `{id}`: {w}");
+    }
+    for (key, decl) in &e.manifest.tokens {
+        if let Err(err) = tokens.declare(id, key, decl.clone()) {
+            log::warn!("Extension `{id}`: {err}");
+        }
     }
     for m in &e.messages {
         if let Err(errs) = i18n::add_messages(m.clone(), cx) {
@@ -258,24 +537,67 @@ pub fn add_installed(dir: std::path::PathBuf, cx: &mut App) -> Result<(), String
             }
         }
     }
-    let wasm = e.wasm.clone().map(|w| (e.manifest.clone(), w));
+    for l in &e.manifest.contributes.languages {
+        for x in &l.extensions {
+            by_ext.insert(x.to_lowercase(), l.name.clone());
+        }
+        for f in &l.file_names {
+            by_name.insert(f.clone(), l.name.clone());
+        }
+    }
+}
+
+/// 公開されている一覧を読む（ホストが取ってくる）。
+pub fn fetch_index(url: String, cx: &App) -> impl Future<Output = Result<Index, String>> + use<> {
+    let r = call(&cx.remote(), Call::FetchIndex { url });
+    async move {
+        match r.await? {
+            Reply::Json(j) => serde_json::from_str(&j).map_err(|e| e.to_string()),
+            other => Err(format!("思っていたのと違う返事: {other:?}")),
+        }
+    }
+}
+
+/// 一覧の項目を入れて、すぐに使えるようにする（同じ ID のものは置き換え、起動し直す）。
+pub fn install(
+    entry: &IndexEntry,
+    index_url: String,
+    cx: &App,
+) -> impl Future<Output = Result<Package, String>> + use<> {
+    let client = cx.remote();
+    let entry = serde_json::to_string(entry).unwrap_or_default();
+    async move {
+        let dir = match call(&client, Call::Install { entry, index_url }).await? {
+            Reply::Path(p) => p,
+            other => return Err(format!("思っていたのと違う返事: {other:?}")),
+        };
+        match call(&client, Call::AddInstalled { dir }).await? {
+            Reply::Package(p) => Ok(p),
+            other => Err(format!("思っていたのと違う返事: {other:?}")),
+        }
+    }
+}
+
+/// [`install`] で届いた中身を画面に反映する（起動の結果は [`Notice::Started`] で別に届く）。
+pub fn add_installed(package: Package, cx: &mut App) -> Result<(), String> {
+    let e = unpack(package).map_err(|e| e.join(" / "))?;
+    let id = e.manifest.id.clone();
     if !cx.has_global::<ExtensionStore>() {
         return Err("Extension の読み込みが始まっていない".into());
     }
+    let mut tokens = ExtTokenSet::default();
+    let mut by_ext = HashMap::new();
+    let mut by_name = HashMap::new();
+    register(&e, &mut tokens, &mut by_ext, &mut by_name, cx);
+    let has_wasm = e.manifest.main.is_some();
     cx.update_global::<ExtensionStore, _>(|store, _| {
         for (key, decl) in &e.manifest.tokens {
             if let Err(err) = store.tokens.declare(&id, key, decl.clone()) {
                 log::warn!("Extension `{id}`: {err}");
             }
         }
-        for l in &e.manifest.contributes.languages {
-            for x in &l.extensions {
-                store.languages_by_extension.insert(x.to_lowercase(), l.name.clone());
-            }
-            for f in &l.file_names {
-                store.languages_by_file_name.insert(f.clone(), l.name.clone());
-            }
-        }
+        store.languages_by_extension.extend(by_ext);
+        store.languages_by_file_name.extend(by_name);
         store.disabled.retain(|d| *d != id);
         store.extensions.retain(|x| x.manifest.id != id);
         store.extensions.push(Arc::new(e));
@@ -284,41 +606,17 @@ pub fn add_installed(dir: std::path::PathBuf, cx: &mut App) -> Result<(), String
         cx.update_global::<WasmHost, _>(|h, _| {
             h.running.remove(&id);
             h.failed.retain(|(f, _)| *f != id);
+            if has_wasm {
+                h.starting += 1;
+            }
         });
-    }
-    if let Some(w) = wasm {
-        start_wasm(vec![w], cx);
     }
     log::info!("Extension `{id}` を入れた");
     Ok(())
 }
 
-/// 段階3: WASM の Extension をそれぞれのスレッドで起動する。
-fn start_wasm(list: Vec<(crate::Manifest, Arc<[u8]>)>, cx: &mut App) {
-    let Some(host) = cx.try_global::<WasmHost>().map(|h| h.context.clone()) else {
-        return;
-    };
-    for (manifest, wasm) in list {
-        let id = manifest.id.clone();
-        let (ext, ready) = runtime::spawn(manifest, wasm, host.clone());
-        cx.global_mut::<WasmHost>().starting += 1;
-        cx.spawn(async move |cx| {
-            let result = ready.await.unwrap_or_else(|_| Err("起動中に止まった".into()));
-            cx.update(|cx| {
-                let h = cx.global_mut::<WasmHost>();
-                h.starting -= 1;
-                match result {
-                    Ok(took) => {
-                        log::info!("Extension `{id}` を {}ms で起動した", took.as_millis());
-                        h.running.insert(id, Arc::new(ext));
-                    }
-                    Err(e) => {
-                        log::error!("Extension `{id}` を起動できなかった: {e}");
-                        h.failed.push((id, e));
-                    }
-                }
-            });
-        })
-        .detach();
-    }
+/// 入れた拡張機能を消す（ホストのフォルダから）。
+pub fn uninstall(id: String, cx: &App) -> impl Future<Output = Result<(), String>> + use<> {
+    let r = call(&cx.remote(), Call::Uninstall { id });
+    async move { r.await.map(drop) }
 }

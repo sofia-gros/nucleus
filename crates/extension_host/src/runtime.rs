@@ -57,15 +57,9 @@ pub struct HostContext {
     settings: Arc<RwLock<ExtensionSettings>>,
 }
 
-/// Extension の ID → 設定のキー → 値。
-pub type ExtensionSettings = std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>;
+pub use crate::api::ExtensionSettings;
 
-/// `render` の結果: 要素の木と、canvas に足す文字（canvas の key ごと）。
-#[derive(Clone, Debug, Default)]
-pub struct Rendered {
-    pub nodes: Vec<ui::Node>,
-    pub texts: HashMap<String, Vec<ui::TextLine>>,
-}
+pub use crate::wire::Rendered;
 
 impl HostContext {
     pub fn new() -> (HostContext, async_mpsc::UnboundedReceiver<UiRequest>) {

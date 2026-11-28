@@ -1,21 +1,32 @@
 //! Extension を探して読み込む（バックグラウンドで呼ぶ）。組み込みはアプリに埋め込み、ユーザーのものはフォルダから読む。
+//!
+//! 探してファイルを読むのはホスト（native）。画面側は、ホストが送ってきたファイル（[`Source::Files`]）から
+//! 同じ [`load`] で読む。
 
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
-};
+#[cfg(feature = "native")]
+use std::path::Path;
+use std::{borrow::Cow, collections::HashMap, path::PathBuf};
 
 use crate::manifest::Manifest;
 
 /// アプリに埋め込む組み込み Extension（リポジトリの `extensions/`）。
+#[cfg(feature = "native")]
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../extensions"]
 struct Builtin;
 
 /// Extension のファイルの読み先。
 pub enum Source {
+    #[cfg(feature = "native")]
     Builtin(String),
+    #[cfg(feature = "native")]
     Dir(PathBuf),
+    /// ホストから届いたファイル（相対パス → 中身）。`builtin` と、ユーザーのものならそのフォルダ。
+    Files {
+        files: HashMap<String, Vec<u8>>,
+        builtin: bool,
+        dir: Option<PathBuf>,
+    },
 }
 
 impl Source {
@@ -25,12 +36,18 @@ impl Source {
             return Err(format!("`{rel}` は Extension の外を指している"));
         }
         match self {
+            #[cfg(feature = "native")]
             Source::Builtin(dir) => Builtin::get(&format!("{dir}/{rel}"))
                 .map(|f| f.data)
                 .ok_or_else(|| format!("`{rel}` がない")),
+            #[cfg(feature = "native")]
             Source::Dir(dir) => std::fs::read(dir.join(rel))
                 .map(Cow::Owned)
                 .map_err(|e| format!("`{rel}`: {e}")),
+            Source::Files { files, .. } => files
+                .get(rel)
+                .map(|b| Cow::Owned(b.clone()))
+                .ok_or_else(|| format!("`{rel}` がない")),
         }
     }
 
@@ -38,6 +55,7 @@ impl Source {
     fn list(&self, dir: &str) -> Vec<String> {
         let dir = dir.trim_end_matches('/').trim_start_matches("./");
         match self {
+            #[cfg(feature = "native")]
             Source::Builtin(root) => {
                 let prefix = format!("{root}/{dir}/");
                 Builtin::iter()
@@ -45,6 +63,7 @@ impl Source {
                     .filter(|p| !p.contains('/'))
                     .collect()
             }
+            #[cfg(feature = "native")]
             Source::Dir(root) => std::fs::read_dir(root.join(dir))
                 .map(|it| {
                     it.flatten()
@@ -52,6 +71,15 @@ impl Source {
                         .collect()
                 })
                 .unwrap_or_default(),
+            Source::Files { files, .. } => {
+                let prefix = format!("{dir}/");
+                files
+                    .keys()
+                    .filter_map(|p| p.strip_prefix(&prefix))
+                    .filter(|p| !p.contains('/'))
+                    .map(str::to_string)
+                    .collect()
+            }
         }
     }
 }
@@ -68,6 +96,8 @@ pub struct LoadedExtension {
     pub wasm: Option<std::sync::Arc<[u8]>>,
     /// 読み込めなかった部分（Extension 自体は有効なまま）。
     pub warnings: Vec<String>,
+    /// 組み込みのものの、埋め込んだフォルダの名前（ホストが画面へ送るファイルを読み直すため）。
+    pub builtin_dir: Option<String>,
 }
 
 /// 読み込みに失敗した Extension。
@@ -77,11 +107,13 @@ pub struct FailedExtension {
     pub errors: Vec<String>,
 }
 
+#[cfg(feature = "native")]
 pub fn user_extensions_dir() -> Option<PathBuf> {
     dirs::data_dir().map(|d| d.join("nucleus").join("extensions"))
 }
 
 /// すべての Extension を探して読む。同じ ID ならユーザーのものを優先する。
+#[cfg(feature = "native")]
 pub fn discover(user_dir: Option<&Path>) -> (Vec<LoadedExtension>, Vec<FailedExtension>) {
     let mut loaded: Vec<LoadedExtension> = Vec::new();
     let mut failed = Vec::new();
@@ -177,16 +209,26 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
     }
 
     let mut wasm = None;
-    if let Some(main) = &manifest.main {
+    // 画面側（ホストから届いたファイル）には WASM はない（動かすのはホスト）。
+    let has_wasm = !matches!(source, Source::Files { .. });
+    if let Some(main) = manifest.main.as_ref().filter(|_| has_wasm) {
         match source.read(main) {
             Ok(b) => wasm = Some(std::sync::Arc::from(b.into_owned())),
             Err(e) => warnings.push(e),
         }
     }
 
+    let builtin_dir = match &source {
+        #[cfg(feature = "native")]
+        Source::Builtin(d) => Some(d.clone()),
+        _ => None,
+    };
     let (builtin, dir) = match source {
+        #[cfg(feature = "native")]
         Source::Builtin(_) => (true, None),
+        #[cfg(feature = "native")]
         Source::Dir(d) => (false, Some(d)),
+        Source::Files { builtin, dir, .. } => (builtin, dir),
     };
     Ok(LoadedExtension {
         manifest,
@@ -196,10 +238,27 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         messages,
         wasm,
         warnings,
+        builtin_dir,
     })
 }
 
-#[cfg(test)]
+/// 画面へ送るファイル（extension.yaml、テーマ、文言。WASM は送らない）。
+pub fn package_files(e: &LoadedExtension, source: &Source) -> Vec<(String, Vec<u8>)> {
+    let mut rels = vec!["extension.yaml".to_string()];
+    rels.extend(e.manifest.themes.iter().cloned());
+    if let Some(dir) = &e.manifest.l10n {
+        let dir = dir.trim_end_matches('/').trim_start_matches("./").to_string();
+        rels.extend(source.list(&dir).into_iter().map(|f| format!("{dir}/{f}")));
+    }
+    rels.into_iter()
+        .filter_map(|rel| {
+            let key = rel.trim_start_matches("./").to_string();
+            source.read(&rel).ok().map(|b| (key, b.into_owned()))
+        })
+        .collect()
+}
+
+#[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
     use std::fs;

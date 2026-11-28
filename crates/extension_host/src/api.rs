@@ -5,6 +5,9 @@ use std::path::PathBuf;
 use futures::channel::oneshot;
 use serde::{Deserialize, Serialize};
 
+/// Extension の ID → 設定のキー → 値。
+pub type ExtensionSettings = std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>;
+
 /// 色つきの 1 行（文字と `#rrggbbaa` の組の並び）。
 pub type ColoredLine = Vec<(String, String)>;
 

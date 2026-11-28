@@ -1,16 +1,28 @@
 //! Extension の読み込みと、起動後の段階的な反映（docs/ARCHITECTURE.md §4, §5）。
+//!
+//! 画面側（ブラウザ版を含む）は、マニフェスト・画面部品の型・読み込んだものの一覧（[`ExtensionStore`]）と、
+//! ホストへの窓口（[`WasmHost`]）を使う。WASM の実行・ファイルからの読み込み・ダウンロードは
+//! `native` 機能（ホスト側）だけにある。
 
 pub mod api;
 pub mod loader;
 pub mod manifest;
 pub mod registry;
+#[cfg(feature = "native")]
 pub mod runtime;
 mod store;
 pub mod ui;
+pub mod wire;
 
-pub use api::{ActiveDocument, EditorViewInfo, FileState, NoticeLevel, UiRequest};
-pub use loader::{FailedExtension, LoadedExtension, discover, user_extensions_dir};
+pub use api::{ActiveDocument, EditorViewInfo, ExtensionSettings, FileState, NoticeLevel, UiRequest};
+pub use loader::{FailedExtension, LoadedExtension};
+#[cfg(feature = "native")]
+pub use loader::{discover, user_extensions_dir};
 pub use manifest::Manifest;
+#[cfg(feature = "native")]
 pub use runtime::HostContext;
-pub use store::{ExtensionCommand, ExtensionStore, ExtensionView, Stage, WasmHost, add_installed, start};
+pub use store::{
+    ExtensionCommand, ExtensionStore, ExtensionView, RemoteExtension, Stage, WasmHost, add_installed, fetch_index,
+    install, start, uninstall,
+};
 pub use ui::WorkspaceEvent;

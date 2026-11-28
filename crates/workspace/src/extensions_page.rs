@@ -78,10 +78,6 @@ fn registry_url(cx: &App) -> String {
         .unwrap_or_else(|| registry::DEFAULT_INDEX_URL.to_string())
 }
 
-fn install_dir() -> Option<std::path::PathBuf> {
-    extension_host::user_extensions_dir()
-}
-
 impl ExtensionsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(cx.t("core.extensions.search")));
@@ -126,7 +122,7 @@ impl ExtensionsPage {
     fn load_index(&mut self, cx: &mut Context<Self>) {
         self.index = IndexState::Loading;
         let url = registry_url(cx);
-        let task = cx.background_spawn(async move { registry::fetch_index(&url) });
+        let task = extension_host::fetch_index(url, cx);
         self._load = Some(cx.spawn(async move |this, cx| {
             let r = task.await;
             this.update(cx, |this, cx| {
@@ -195,19 +191,18 @@ impl ExtensionsPage {
     }
 
     fn install(&mut self, entry: IndexEntry, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(dest) = install_dir() else { return };
         let url = registry_url(cx);
         self.installing.insert(entry.id.clone());
         self.removed.remove(&entry.id);
         cx.notify();
         let e = entry.clone();
         let updating = ExtensionStore::get(cx).is_some_and(|s| s.extensions.iter().any(|x| x.manifest.id == entry.id));
-        let task = cx.background_spawn(async move { registry::install(&e, &url, &dest) });
+        let task = extension_host::install(&e, url, cx);
         cx.spawn_in(window, async move |this, cx| {
             let r = task.await;
             this.update_in(cx, |this, window, cx| {
                 this.installing.remove(&entry.id);
-                let r = r.and_then(|dir| extension_host::add_installed(dir, cx));
+                let r = r.and_then(|package| extension_host::add_installed(package, cx));
                 recompute_updates(cx);
                 let n = match r {
                     Ok(()) => Notification::success(cx.t_args(
@@ -248,9 +243,12 @@ impl ExtensionsPage {
             if answer.await != Ok(0) {
                 return;
             }
+            let Ok(task) = this.update(cx, |_, cx| extension_host::uninstall(id.clone(), cx)) else {
+                return;
+            };
+            let result = task.await;
             this.update_in(cx, |this, window, cx| {
-                let Some(dir) = install_dir() else { return };
-                match registry::uninstall(&id, &dir) {
+                match result {
                     Ok(()) => {
                         this.removed.insert(id.clone());
                         let msg = cx.t_args("core.extensions.uninstalled-notify", &[("name", name.clone().into())]);
