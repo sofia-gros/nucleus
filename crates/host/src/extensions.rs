@@ -163,6 +163,26 @@ impl Extensions {
             let conn = conn.clone();
             move |r: Result<Reply, String>| conn.extension_reply(id, r)
         };
+        // 共同開発で入った人: 拡張機能は持ち主のものを見せるだけ（起動し直したり、ルートや設定を変えたりしない）。
+        if !conn.peer().owner {
+            match call {
+                Call::SetRoot(_) | Call::SetSettings(_) => return reply(Ok(Reply::Bool(false))),
+                Call::Start { .. } => {
+                    std::thread::Builder::new()
+                        .name("extension-call".into())
+                        .spawn(move || {
+                            let (loaded, failed) = loader::discover(loader::user_extensions_dir().as_deref());
+                            reply(Ok(Reply::Packages {
+                                packages: loaded.iter().map(package).collect(),
+                                failed: failed.into_iter().map(|f| (f.location, f.errors)).collect(),
+                            }))
+                        })
+                        .ok();
+                    return;
+                }
+                _ => {}
+            }
+        }
         match call {
             Call::Answer { ask, answer } => {
                 if let Some(p) = self.pending.lock().unwrap().remove(&ask) {

@@ -20,6 +20,7 @@ mod app_update {
 }
 mod assets;
 mod close;
+pub mod collab;
 mod commands;
 mod diff_views;
 mod extension_bridge;
@@ -101,10 +102,16 @@ actions!(
         OpenExtensions,
         OpenSettingsJson,
         UpdateApp,
+        OpenCollab,
     ]
 );
 
 const CONTEXT: &str = "Workspace";
+
+/// 共同開発で、ほかの人のところに入っているか（持ち主の設定・セッション・最近の一覧には書かない）。
+pub(crate) fn is_guest(cx: &App) -> bool {
+    cx.host_info().me.is_some()
+}
 
 pub fn init(cx: &mut App) {
     app_update::init(cx);
@@ -221,6 +228,7 @@ pub struct Workspace {
     next_editor_slot: u32,
     /// 設定画面（開いていれば）。
     settings_page: Option<WeakEntity<settings_page::SettingsPage>>,
+    collab_page: Option<WeakEntity<collab::CollabPage>>,
     /// Extension の管理画面（開いていれば）。
     extensions_page: Option<WeakEntity<extensions_page::ExtensionsPage>>,
     /// Extension が付けたプロジェクトツリーの印（Extension の ID → パス → 状態）。
@@ -388,6 +396,7 @@ impl Workspace {
             file_marks: HashMap::new(),
             extensions_page: None,
             settings_page: None,
+            collab_page: None,
             ext_views_added: HashSet::new(),
             right_ext_panels: Vec::new(),
             editor_slots: HashMap::new(),
@@ -641,6 +650,7 @@ impl Workspace {
             self.extension_errors_shown = true;
             self.check_extension_updates(window, cx);
             self.check_app_update(window, cx);
+            self.watch_peers(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();
@@ -795,6 +805,24 @@ impl Workspace {
                             .tooltip(tip)
                             .on_click(cx.listener(|this, _, window, cx| this.update_app(window, cx)))
                     }))
+                    // 共同開発（デスクトップ版）。公開中は、つながっている人の数も出す。
+                    .when(collab::Collab::available(cx), |d| {
+                        let published = collab::Collab::published(cx).is_some();
+                        let guests = collab::Collab::guests(cx);
+                        d.child(
+                            Button::new("collab-title")
+                                .ghost()
+                                .small()
+                                .icon(Icon::new(IconName::UserGroup).text_color(if published {
+                                    cx.token(Token::HighlightCreated)
+                                } else {
+                                    cx.token(Token::MutedForeground)
+                                }))
+                                .when(published && guests > 0, |b| b.label(guests.to_string()))
+                                .tooltip(cx.t("core.collab.title"))
+                                .on_click(cx.listener(|this, _, window, cx| this.open_collab(window, cx))),
+                        )
+                    })
                     .child(dock_button(
                         "toggle-left",
                         IconName::PanelLeft,
@@ -982,6 +1010,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ProjectSearch, window, cx| this.open_project_search(window, cx)))
             .on_action(cx.listener(|this, _: &OpenExtensions, window, cx| this.open_extensions(window, cx)))
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
             .on_action(cx.listener(|this, _: &menus::NewFile, window, cx| this.new_file(window, cx)))
             .on_action(cx.listener(|this, _: &menus::CloneRepository, window, cx| this.clone_repository(window, cx)))
             .on_action(cx.listener(|this, a: &menus::OpenRecent, window, cx| this.open_recent(a, window, cx)))

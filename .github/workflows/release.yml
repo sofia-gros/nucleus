@@ -27,6 +27,7 @@ env:
 
 jobs:
   windows:
+    needs: [web]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +38,10 @@ jobs:
         with:
           name: server-bin-windows
           path: target/release/nucleus-server.exe
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist/Nucleus/web
       - name: Package
         shell: pwsh
         run: |
@@ -50,6 +55,7 @@ jobs:
           path: nucleus-windows-x86_64.zip
 
   macos:
+    needs: [web]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,6 +74,10 @@ jobs:
         with:
           name: server-bin-macos
           path: server-bin/nucleus-server
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: web-files
       - name: Package (universal .app)
         run: |
           VERSION="${RELEASE_TAG#v}"
@@ -76,6 +86,8 @@ jobs:
           lipo -create -output "$APP/Contents/MacOS/nucleus" \
             target/aarch64-apple-darwin/release/nucleus target/x86_64-apple-darwin/release/nucleus
           sed "s/__VERSION__/${VERSION}/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          # 共同開発でブラウザに出す画面。
+          cp -R web-files "$APP/Contents/Resources/web"
           # 署名していないので、初回は右クリック →「開く」で起動する（README 参照）。ad-hoc 署名だけ付ける。
           codesign --force --deep --sign - "$APP"
           cd dist && ditto -c -k --keepParent Nucleus.app ../nucleus-macos-universal.zip
@@ -85,6 +97,7 @@ jobs:
           path: nucleus-macos-universal.zip
 
   linux:
+    needs: [web]
     runs-on: ubuntu-22.04 # 古めの glibc でビルドして、多くのディストリビューションで動くようにする
     steps:
       - uses: actions/checkout@v4
@@ -100,6 +113,10 @@ jobs:
         with:
           name: server-bin-linux
           path: target/release/nucleus-server
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist/nucleus/web
       - name: Package
         run: |
           mkdir -p dist/nucleus
@@ -131,7 +148,7 @@ jobs:
 
   # サーバーの配布物: 実行ファイル + web/ + 起動のコマンド + 説明。
   server:
-    needs: [windows, macos, linux, web]
+    needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

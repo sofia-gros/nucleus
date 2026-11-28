@@ -276,6 +276,13 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
 - **ブラウザ版**（`nucleus-web`、wasm32）: `nucleus-server` に WebSocket（`/ws`）でつなぐ。サーバーは
   パスワードでログインさせ（クッキー）、自分で作った証明書の HTTPS（指紋を表示）か、`--tls-cert`/`--no-tls`。
   画面のファイル（`dist/web`）は `scripts/build-web.sh` で作る。ブラウザ版では tree-sitter の代わりに syntect で色を付ける。
+- **共同開発**: 利用者の ID は ed25519 の鍵（`identity` クレート）。UUID は公開鍵の SHA-256 から作る。
+  `/ws` につなぐとサーバーが合図（`JoinChallenge`）を送り、画面は署名して `Join` を返す。パスワードのサーバー
+  （`nucleus-server`）では持ち主として、デスクトップ版の「外部に公開」（`nucleus_server::start` を同じプロセスで動かす、
+  `Gate::Approval`）では持ち主が名前と UUID を見て、権限（View / Edit / All）を選んで許す。ホストは
+  入った人の頼みごとを権限（`host::allowed`）と場所（持ち主が開いているフォルダの中だけ、`..` やリンクで外へ出られない）で
+  確かめる。入った人の Bootstrap には持ち主の設定・セッションを入れず、開くフォルダだけを渡す。拡張機能は持ち主の
+  ものを共有し、入った人は起動し直したりルート・設定を変えたりしない。つながっている人は `Event::Peers` で全員に届く。
 - `extension_host` は `native` 機能（wasmtime・ファイルからの読み込み・ダウンロード）を持たずにビルドでき、
   画面側はマニフェスト・ui の型・`ExtensionStore` と、ホストへの窓口（`WasmHost`）だけを使う。
 

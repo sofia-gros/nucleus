@@ -45,6 +45,8 @@ struct HostState {
     peers: Mutex<Vec<(remote::Peer, std::sync::Weak<ConnInner>)>>,
     /// 持ち主の名前と UUID。
     owner: Mutex<Option<(String, String)>>,
+    /// 持ち主が開いているフォルダ。入った人が触れてよいのは、この中だけ。
+    shared_root: Mutex<Option<PathBuf>>,
 }
 
 impl Host {
@@ -79,6 +81,11 @@ impl Host {
     pub fn set_owner(&self, name: String, uuid: String) {
         *self.state.owner.lock().unwrap() = Some((name, uuid));
         self.broadcast_peers();
+    }
+
+    /// 入った人に見せるフォルダ（持ち主が開いているフォルダ）。入った人はこの中だけに触れる。
+    pub fn share(&self, root: Option<PathBuf>) {
+        *self.state.shared_root.lock().unwrap() = root.map(|r| std::fs::canonicalize(&r).unwrap_or(r));
     }
 
     /// つながっている人（持ち主を含む）。
@@ -238,15 +245,33 @@ impl Connection {
                     )),
                 );
             }
-            // 入った人には、持ち主の設定・セッションを見せない。
+            let root = self.0.host.state.shared_root.lock().unwrap().clone();
+            if !paths_of(&request)
+                .iter()
+                .all(|path| root.as_deref().is_some_and(|r| inside(r, path)))
+            {
+                return self.reply(
+                    id,
+                    Err(RemoteError::new(
+                        ErrorKind::NotAllowed,
+                        "共有されているフォルダの外です（共同開発）",
+                    )),
+                );
+            }
+            // 入った人には、持ち主の設定・セッションを見せない。開くのは、持ち主が開いているフォルダ。
             if matches!(request, Request::Bootstrap) {
                 let mut info = fs::host_info();
                 info.user_settings_text = None;
-                info.session = None;
                 info.recent = None;
+                info.session = Some(serde_json::json!({ "root": root.map(fs::simplify) }).to_string());
                 info.me = Some(p.clone());
                 return self.reply(id, Ok(Response::Bootstrap(info)));
             }
+        } else if let Request::Extension(bytes) = &request
+            && let Ok(extension_host::wire::Call::SetRoot(root)) = extension_host::wire::decode(bytes)
+        {
+            // 持ち主がフォルダを開いた（入った人に見せる場所）。
+            self.0.host.share(root.map(PathBuf::from));
         }
         // すぐ終わるものはその場で。
         match request {
@@ -387,6 +412,52 @@ impl Connection {
 }
 
 /// 共同開発の権限で、その頼みごとが許されるか。
+/// 頼みごとが触れる場所（入った人には、共有しているフォルダの中だけを許す）。
+fn paths_of(request: &Request) -> Vec<&str> {
+    match request {
+        Request::ReadFile { path, .. }
+        | Request::WriteFile { path, .. }
+        | Request::ReadDir { path }
+        | Request::CreateFile { path }
+        | Request::CreateDir { path }
+        | Request::Trash { path }
+        | Request::Exists { path }
+        | Request::Resolve { path } => vec![path],
+        Request::Rename { from, to } => vec![from, to],
+        Request::Watch { dir } | Request::Unwatch { dir } => vec![dir],
+        Request::ListFiles { root } | Request::Search { root, .. } => vec![root],
+        Request::LspStart { cwd, .. } => vec![cwd],
+        Request::RunProcess(spec) => spec.cwd.as_deref().into_iter().collect(),
+        Request::TerminalOpen(spec) => spec.cwd.as_deref().into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `path` が `root`（正規の形）の中か。`..` は使わせず、シンボリックリンクは辿った先で確かめる。
+fn inside(root: &Path, path: &str) -> bool {
+    let p = Path::new(path);
+    if !p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return false;
+    }
+    // まだないファイル（作るとき）は、あるところまで遡って確かめる。
+    let mut existing = p;
+    let mut rest = Vec::new();
+    let real = loop {
+        match std::fs::canonicalize(existing) {
+            Ok(r) => break r,
+            Err(_) => match (existing.parent(), existing.file_name()) {
+                (Some(parent), Some(name)) => {
+                    rest.push(name.to_owned());
+                    existing = parent;
+                }
+                _ => return false,
+            },
+        }
+    };
+    let full = rest.iter().rev().fold(real, |acc, n| acc.join(n));
+    full.starts_with(root)
+}
+
 fn allowed(role: remote::Role, request: &Request) -> bool {
     use remote::Role::*;
     let needed = match request {
@@ -569,16 +640,50 @@ mod tests {
                 }),
             )
         };
-        let a = d.path().join("a.txt");
+        let shared = d.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        let a = shared.join("a.txt");
         std::fs::write(&a, "x").unwrap();
+        let secret = d.path().join("secret.txt");
+        std::fs::write(&secret, "s").unwrap();
         let viewer = guest(remote::Role::View);
+        // 共有しているフォルダがなければ、何も読めない。
+        assert_eq!(
+            block_on(viewer.read_file(&a, 100)).unwrap_err().kind,
+            ErrorKind::NotAllowed
+        );
+        host.share(Some(shared.clone()));
         assert_eq!(block_on(viewer.read_file(&a, 100)).unwrap(), b"x");
         assert_eq!(
             block_on(viewer.write_file(&a, b"y".to_vec())).unwrap_err().kind,
             ErrorKind::NotAllowed
         );
+        // 共有しているフォルダの外は、読めない（`..` でも、外を指すリンクでも）。
+        for outside in [secret.clone(), shared.join("../secret.txt")] {
+            assert_eq!(
+                block_on(viewer.read_file(&outside, 100)).unwrap_err().kind,
+                ErrorKind::NotAllowed,
+                "{outside:?}"
+            );
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&secret, shared.join("link")).unwrap();
+            assert_eq!(
+                block_on(viewer.read_file(&shared.join("link"), 100)).unwrap_err().kind,
+                ErrorKind::NotAllowed
+            );
+        }
         let editor = guest(remote::Role::Edit);
         block_on(editor.write_file(&a, b"y".to_vec())).unwrap();
+        // まだないファイルも、中なら作れる。外には作れない。
+        block_on(editor.write_file(&shared.join("new/b.txt"), b"b".to_vec())).ok();
+        assert_eq!(
+            block_on(editor.write_file(&d.path().join("c.txt"), b"c".to_vec()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::NotAllowed
+        );
         let run = remote::ProcessSpec {
             program: "true".into(),
             ..Default::default()
@@ -588,8 +693,10 @@ mod tests {
             ErrorKind::NotAllowed
         );
         // 入った人には、持ち主の設定やセッションを見せない。
+        // 開くのは、共有しているフォルダ。
         let info = block_on(editor.bootstrap()).unwrap();
-        assert!(info.session.is_none() && info.user_settings_text.is_none());
+        assert!(info.recent.is_none() && info.user_settings_text.is_none());
+        assert!(info.session.unwrap().contains("shared"));
         assert_eq!(info.me.unwrap().role, remote::Role::Edit);
         // 一覧: 持ち主はいない（このテストでは）、入った人は 2 人。
         assert_eq!(host.peers().len(), 2);

@@ -201,6 +201,10 @@ pub fn install(release: &Release) -> anyhow::Result<Installed> {
         let _ = std::fs::rename(&old, &target);
         return Err(e).context("新しい版を置けない");
     }
+    // 共同開発でブラウザに出す画面（実行ファイルの隣の web/）も入れ替える。macOS は .app の中にある。
+    if let Some(new_web) = new.parent().map(|d| d.join("web")).filter(|d| d.is_dir()) {
+        replace_web(&new_web, &parent.join("web"));
+    }
     let _ = std::fs::remove_dir_all(&staging);
     Ok(Installed { executable: exe })
 }
@@ -297,6 +301,17 @@ fn find_new(staging: &Path, target: &Path) -> anyhow::Result<PathBuf> {
     bail!("配布物の中に {} がない", want.to_string_lossy())
 }
 
+fn replace_web(new: &Path, target: &Path) {
+    let old = old_path(target);
+    let _ = remove_any(&old);
+    if target.exists() && std::fs::rename(target, &old).is_err() {
+        return;
+    }
+    if std::fs::rename(new, target).is_err() {
+        let _ = std::fs::rename(&old, target);
+    }
+}
+
 fn old_path(target: &Path) -> PathBuf {
     let mut name = target.file_name().unwrap_or_default().to_os_string();
     name.push(".old");
@@ -322,9 +337,11 @@ pub fn clean_up() {
         Some(exe)
     };
     if let Some(t) = target {
-        let old = old_path(&t);
-        if old.exists() {
-            let _ = remove_any(&old);
+        let web = t.with_file_name("web");
+        for old in [old_path(&t), old_path(&web)] {
+            if old.exists() {
+                let _ = remove_any(&old);
+            }
         }
     }
 }

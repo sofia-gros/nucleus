@@ -1,6 +1,7 @@
 //! タブ・ウィンドウを閉じる流れと、未保存の確認。テーマや表示言語の切り替えもここに置く。
 
 use editor::EditorPanel;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Context, Entity, PromptLevel, Task, WeakEntity, Window, component::dock::PanelId};
 use i18n::Translate as _;
 use remote::RemoteExt as _;
@@ -167,6 +168,11 @@ impl Workspace {
     ) {
         /// 書き込みは読んで書き換えるので、続けて変えたときに前の変更を失わないよう1つずつ行う。
         static WRITE: futures::lock::Mutex<()> = futures::lock::Mutex::new(());
+        if crate::is_guest(cx) {
+            let msg = cx.t("core.collab.guest-settings");
+            window.push_notification(gpui_kit::component::notification::Notification::info(msg), cx);
+            return;
+        }
         let path = cx.user_settings_path();
         let key: String = key.into();
         let client = cx.remote();

@@ -71,6 +71,9 @@ impl Workspace {
 
     /// バックグラウンドで保存する（ファイルを開いた・閉じたときなど）。
     pub(crate) fn save_session(&mut self, cx: &mut Context<Self>) {
+        if crate::is_guest(cx) {
+            return;
+        }
         let session = self.session(cx);
         if self.last_saved_session.as_ref() == Some(&session) {
             return;

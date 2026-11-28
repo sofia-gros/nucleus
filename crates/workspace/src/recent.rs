@@ -35,7 +35,10 @@ pub fn add(folder: &Path, cx: &mut App) {
     list.truncate(MAX);
     let json = serde_json::to_vec_pretty(&list).unwrap_or_default();
     cx.set_global(RecentProjects(list));
-    // ホストの recent.json に書く。
+    // ホストの recent.json に書く（入っている人は、持ち主の一覧に書かない）。
+    if crate::is_guest(cx) {
+        return;
+    }
     let client = cx.remote();
     let path = cx.data_file("recent.json");
     cx.spawn(async move |_| {

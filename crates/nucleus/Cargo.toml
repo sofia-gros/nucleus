@@ -22,6 +22,9 @@ workspace.workspace = true
 host.workspace = true
 futures.workspace = true
 remote = { workspace = true, features = ["gpui"] }
+identity.workspace = true
+nucleus-server = { path = "../nucleus-server" }
+rand = "0.8"
 
 [lints]
 workspace = true

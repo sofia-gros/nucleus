@@ -39,6 +39,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.open-extensions", IconName::Puzzle, || {
             Box::new(OpenExtensions)
         }),
+        c("core.command.open-collab", IconName::UserGroup, || {
+            Box::new(crate::OpenCollab)
+        }),
         c("core.command.close-tab", IconName::X, || Box::new(CloseActiveEditor)),
         c("core.command.toggle-terminal", IconName::Terminal, || {
             Box::new(ToggleTerminal)
