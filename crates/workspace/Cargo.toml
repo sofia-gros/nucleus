@@ -17,6 +17,7 @@ terminal.workspace = true
 extension_host.workspace = true
 lsp.workspace = true
 remote = { workspace = true, features = ["gpui"] }
+updater.workspace = true
 lsp-types.workspace = true
 settings.workspace = true
 serde.workspace = true

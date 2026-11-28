@@ -156,6 +156,8 @@ const ITEMS: &[Item] = &[
     item(C::General, "language", Control::Choice(PaletteKind::Languages)),
     item(C::General, "restore_session", SW),
     item(C::General, "window.zoom_level", float(-5.0, 9.0)),
+    item(C::General, "update.check", SW),
+    item(C::General, "update.prerelease", SW),
     // テキストエディタ
     item(C::Editor, "editor.font_family", Control::Text { optional: false }),
     item(C::Editor, "editor.font_size", float(8.0, 40.0)),

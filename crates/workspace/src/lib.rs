@@ -1,5 +1,6 @@
 //! ワークスペース（メインウィンドウ）: TitleBar / DockArea / StatusBar と、ファイルを開く流れ。
 
+mod app_update;
 mod assets;
 mod close;
 mod commands;
@@ -80,12 +81,14 @@ actions!(
         ProjectSearch,
         OpenExtensions,
         OpenSettingsJson,
+        UpdateApp,
     ]
 );
 
 const CONTEXT: &str = "Workspace";
 
 pub fn init(cx: &mut App) {
+    app_update::init(cx);
     editor::init(cx);
     prompt::init(cx);
     terminal::init(cx);
@@ -581,6 +584,7 @@ impl Workspace {
         if store.stage == extension_host::Stage::Ready && !self.extension_errors_shown {
             self.extension_errors_shown = true;
             self.check_extension_updates(window, cx);
+            self.check_app_update(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();
@@ -725,6 +729,16 @@ impl Workspace {
                 h_flex()
                     .gap_1()
                     .pr_2()
+                    // 新しい版があれば、いつも出しておく（押せば更新、乗せると版と説明）。
+                    .children(app_update::title_button(cx).map(|(label, tip)| {
+                        Button::new("app-update-title")
+                            .small()
+                            .primary()
+                            .icon(IconName::ArrowUp)
+                            .label(label)
+                            .tooltip(tip)
+                            .on_click(cx.listener(|this, _, window, cx| this.update_app(window, cx)))
+                    }))
                     .child(dock_button(
                         "toggle-left",
                         IconName::PanelLeft,
@@ -911,6 +925,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| this.toggle_terminal(window, cx)))
             .on_action(cx.listener(|this, _: &ProjectSearch, window, cx| this.open_project_search(window, cx)))
             .on_action(cx.listener(|this, _: &OpenExtensions, window, cx| this.open_extensions(window, cx)))
+            .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))
             .on_action(cx.listener(|this, _: &menus::NewFile, window, cx| this.new_file(window, cx)))
             .on_action(cx.listener(|this, _: &menus::CloneRepository, window, cx| this.clone_repository(window, cx)))
             .on_action(cx.listener(|this, a: &menus::OpenRecent, window, cx| this.open_recent(a, window, cx)))

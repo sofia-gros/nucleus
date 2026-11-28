@@ -1,0 +1,27 @@
+[package]
+name = "updater"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Nucleus 本体の更新: GitHub Releases の新しい版を探し、取ってきて入れ替える（デスクトップ版だけ）。
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+semver = "1"
+sha2.workspace = true
+tar.workspace = true
+flate2.workspace = true
+ureq.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }
+background.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -17,6 +17,7 @@ pub const GROUPS: &[&str] = &[
     "terminal",
     "search",
     "explorer",
+    "update",
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,6 +36,7 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     pub search: SearchSettings,
     pub explorer: ExplorerSettings,
+    pub update: UpdateSettings,
     /// 追加のキーバインド（変更は再起動後に反映）。
     pub keymap: Vec<KeymapEntry>,
     /// 無効にする Extension の ID。
@@ -64,6 +66,7 @@ impl Default for Settings {
             terminal: TerminalSettings::default(),
             search: SearchSettings::default(),
             explorer: ExplorerSettings::default(),
+            update: UpdateSettings::default(),
             keymap: Vec::new(),
             disabled_extensions: Vec::new(),
             extensions_registry: None,
@@ -376,6 +379,27 @@ impl Default for SearchSettings {
             use_ignore_files: true,
             smart_case: false,
             max_results: 20_000,
+        }
+    }
+}
+
+// ---- Nucleus 本体の更新 ----
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateSettings {
+    /// 起動したときに、新しい版があるか確かめる。
+    pub check: bool,
+    /// プレリリース（`v1.0.0-beta.1` など）も知らせる。
+    pub prerelease: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        UpdateSettings {
+            check: true,
+            // いまはプレリリースしか出していないので、既定で知らせる。
+            prerelease: true,
         }
     }
 }
