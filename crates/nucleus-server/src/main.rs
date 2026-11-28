@@ -11,33 +11,10 @@
 //!   警告を出す。持っている証明書を使うなら `--tls-cert` と `--tls-key`。リバースプロキシの後ろなどでは `--no-tls`。
 //! - 画面のファイル（`web/`）は、実行ファイルの隣の `web` フォルダ（`--web-dir` で変えられる）。
 
-mod auth;
-mod cert;
-mod serve;
-
 use std::{net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context as _, bail};
-
-pub struct Options {
-    pub host: String,
-    pub port: u16,
-    pub password: String,
-    /// 起動のたびに作ったパスワードか（表示する）。
-    pub generated_password: bool,
-    pub tls: Tls,
-    pub web_dir: PathBuf,
-}
-
-pub enum Tls {
-    /// 自分の証明書を作って（または前に作ったものを）使う。
-    SelfSigned,
-    Files {
-        cert: PathBuf,
-        key: PathBuf,
-    },
-    Off,
-}
+use nucleus_server::{Gate, Options, Tls};
 
 const USAGE: &str = "使い方: nucleus-server [--host 0.0.0.0] [--port 8443] [--password <パスワード>]
                       [--tls-cert <cert.pem> --tls-key <key.pem> | --no-tls] [--web-dir <dir>]
@@ -45,7 +22,13 @@ const USAGE: &str = "使い方: nucleus-server [--host 0.0.0.0] [--port 8443] [-
   パスワードは環境変数 NUCLEUS_PASSWORD でも渡せる（--password はほかの人からコマンドが見えることがある）。
   どちらもなければ、起動のたびに作って表示する。";
 
-fn parse_args() -> anyhow::Result<Options> {
+struct Args {
+    options: Options,
+    password: String,
+    generated_password: bool,
+}
+
+fn parse_args() -> anyhow::Result<Args> {
     let mut args = std::env::args().skip(1);
     let mut host = "127.0.0.1".to_string();
     let mut port = 8443u16;
@@ -76,7 +59,7 @@ fn parse_args() -> anyhow::Result<Options> {
         _ => bail!("--tls-cert と --tls-key は両方必要"),
     };
     let generated_password = password.is_none();
-    let password = password.unwrap_or_else(auth::generate_password);
+    let password = password.unwrap_or_else(nucleus_server::auth::generate_password);
     let web_dir = match web_dir {
         Some(d) => d,
         None => std::env::current_exe()?
@@ -84,19 +67,26 @@ fn parse_args() -> anyhow::Result<Options> {
             .map(|p| p.join("web"))
             .unwrap_or_else(|| PathBuf::from("web")),
     };
-    Ok(Options {
-        host,
-        port,
+    Ok(Args {
+        options: Options {
+            host,
+            port,
+            gate: Gate::Password(password.clone()),
+            tls,
+            web_dir,
+        },
         password,
         generated_password,
-        tls,
-        web_dir,
     })
 }
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let options = parse_args()?;
+    let Args {
+        options,
+        password,
+        generated_password,
+    } = parse_args()?;
     if !options.web_dir.join("index.html").is_file() {
         bail!(
             "画面のファイルが見つからない: {}（--web-dir で指定できる）",
@@ -109,5 +99,25 @@ fn main() -> anyhow::Result<()> {
     // TLS の暗号の実装を 1 つに決める（依存の中に 2 つ入っているため）。
     let _ = rustls::crypto::ring::default_provider().install_default();
     let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(serve::run(addr, options))
+    runtime.block_on(async move {
+        let running = nucleus_server::serve::bind(addr, options, host::Host::new()).await?;
+        println!();
+        println!("  Nucleus のサーバーを始めました: {}", running.url);
+        if generated_password {
+            println!("  パスワード: {password}");
+            println!("  （決めたパスワードを使うなら、環境変数 NUCLEUS_PASSWORD で渡してください）");
+        }
+        match &running.fingerprint {
+            Some(fp) => {
+                println!("  自分で作った証明書を使っています。ブラウザが最初の 1 回だけ警告を出します。");
+                println!("  証明書の指紋（SHA-256）: {fp}");
+            }
+            None if !running.url.starts_with("https") => println!(
+                "  HTTPS を使っていません。インターネットに出すときは、HTTPS のリバースプロキシの後ろに置いてください。"
+            ),
+            None => {}
+        }
+        println!();
+        running.wait().await
+    })
 }

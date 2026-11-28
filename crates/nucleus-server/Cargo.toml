@@ -15,6 +15,7 @@ dirs.workspace = true
 sha2.workspace = true
 host.workspace = true
 remote.workspace = true
+identity.workspace = true
 axum = { version = "0.8", features = ["ws"] }
 axum-server = { version = "0.7", features = ["tls-rustls"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "time", "signal"] }

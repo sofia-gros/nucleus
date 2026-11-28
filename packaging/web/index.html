@@ -17,10 +17,8 @@
 <div id="nucleus-error"></div>
 <script type="module">
   import init from './pkg/nucleus_web.js';
-  init().then(() => {
-    // gpui が描き始めたら、読み込み中の表示を消す。
-    setTimeout(() => document.getElementById('nucleus-loading')?.remove(), 1500);
-  });
+  // 読み込み中の表示は、画面ができたら Nucleus が消す（入る手続きの間は、その知らせを出す）。
+  init();
 </script>
 </body>
 </html>

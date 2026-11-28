@@ -1,4 +1,8 @@
 //! HTTP(S) と WebSocket。ログインのページ、画面のファイル、`/ws`（ホストへのつながり）を出す。
+//!
+//! `/ws` につながると、まず合図（[`remote::Event::JoinChallenge`]）を送る。画面は自分の鍵で署名して
+//! [`remote::Request::Join`] を返す。パスワードのサーバーではそのまま持ち主として、承認のサーバーでは
+//! 持ち主が許したときに、許された権限でホストにつなぐ。
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -12,13 +16,16 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
+use futures_util::{SinkExt as _, StreamExt as _};
+use remote::proto::{self, Frame};
 use tower_http::services::ServeDir;
 
-use crate::{Options, Tls, auth::Auth};
+use crate::{Gate, JoinRequest, Options, Tls, auth::Auth};
 
 #[derive(Clone)]
 struct App {
-    auth: Auth,
+    gate: Gate,
+    auth: Option<Auth>,
     host: host::Host,
     index: Arc<String>,
     secure: bool,
@@ -29,12 +36,39 @@ struct LoginForm {
     password: String,
 }
 
-pub async fn run(addr: SocketAddr, options: Options) -> anyhow::Result<()> {
+/// 動いているサーバー。
+pub struct Running {
+    /// 開く場所（`https://127.0.0.1:8443/` など。0.0.0.0 で待つときも、このマシンの場所で）。
+    pub url: String,
+    /// 自分で作った証明書なら、その指紋。
+    pub fingerprint: Option<String>,
+    task: tokio::task::JoinHandle<anyhow::Result<()>>,
+    handle: axum_server::Handle,
+}
+
+impl Running {
+    /// 止まるまで待つ。
+    pub async fn wait(self) -> anyhow::Result<()> {
+        self.task.await?
+    }
+
+    /// 止める（つながっている人も切れる）。
+    pub fn stop(&self) {
+        self.handle.shutdown();
+    }
+}
+
+/// 待ち受けを始める。`host` はつながる画面すべてで共有する。
+pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyhow::Result<Running> {
     let index = std::fs::read_to_string(options.web_dir.join("index.html"))?;
+    let auth = match &options.gate {
+        Gate::Password(p) => Some(Auth::new(p)),
+        Gate::Approval(_) => None,
+    };
     let app = App {
-        auth: Auth::new(&options.password),
-        // 1 つのホストを、つないだ画面すべてで共有する。
-        host: host::Host::new(),
+        gate: options.gate.clone(),
+        auth,
+        host,
         index: Arc::new(index),
         secure: !matches!(options.tls, Tls::Off),
     };
@@ -44,49 +78,109 @@ pub async fn run(addr: SocketAddr, options: Options) -> anyhow::Result<()> {
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(&options.web_dir))
         .with_state(app.clone());
-
-    let scheme = if app.secure { "https" } else { "http" };
-    println!();
-    println!("  Nucleus のサーバーを始めました: {scheme}://{addr}/");
-    if options.generated_password {
-        println!("  パスワード: {}", options.password);
-        println!("  （決めたパスワードを使うなら、環境変数 NUCLEUS_PASSWORD で渡してください）");
-    }
-    match &options.tls {
+    let handle = axum_server::Handle::new();
+    let shown = if addr.ip().is_unspecified() {
+        SocketAddr::new([127, 0, 0, 1].into(), addr.port())
+    } else {
+        addr
+    };
+    let (url, fingerprint, task) = match &options.tls {
         Tls::Off => {
-            println!(
-                "  HTTPS を使っていません。インターネットに出すときは、HTTPS のリバースプロキシの後ろに置いてください。"
-            );
-            println!();
-            let listener = tokio::net::TcpListener::bind(addr).await?;
-            axum::serve(listener, router).await?;
+            let server = axum_server::bind(addr).handle(handle.clone());
+            let task = tokio::spawn(async move {
+                server.serve(router.into_make_service()).await?;
+                Ok(())
+            });
+            (format!("http://{shown}/"), None, task)
         }
         tls => {
             let (cert, key) = match tls {
                 Tls::Files { cert, key } => (cert.clone(), key.clone()),
                 _ => crate::cert::self_signed(&options.host)?,
             };
-            if matches!(tls, Tls::SelfSigned) {
-                println!("  自分で作った証明書を使っています。ブラウザが最初の 1 回だけ警告を出します。");
-                println!("  証明書の指紋（SHA-256）: {}", crate::cert::fingerprint(&cert)?);
-            }
-            println!();
+            let fingerprint = matches!(tls, Tls::SelfSigned)
+                .then(|| crate::cert::fingerprint(&cert))
+                .transpose()?;
             let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
-            axum_server::bind_rustls(addr, config)
-                .serve(router.into_make_service())
-                .await?;
+            let server = axum_server::bind_rustls(addr, config).handle(handle.clone());
+            let task = tokio::spawn(async move {
+                server.serve(router.into_make_service()).await?;
+                Ok(())
+            });
+            (format!("https://{shown}/"), fingerprint, task)
+        }
+    };
+    // 待ち受けが始まるまで待つ（ポートが使われているなどの失敗を、ここで返す）。
+    match tokio::time::timeout(Duration::from_secs(5), handle.listening()).await {
+        Ok(Some(_)) => {}
+        _ => {
+            return match task.await {
+                Ok(Err(e)) => Err(e),
+                _ => Err(anyhow::anyhow!("{addr} で待ち受けられない")),
+            };
         }
     }
-    Ok(())
+    Ok(Running {
+        url,
+        fingerprint,
+        task,
+        handle,
+    })
+}
+
+/// 専用のスレッドでサーバーを動かす（デスクトップ版の「外部に公開」）。止めるには [`Running::stop`]。
+pub fn start(options: Options, host: host::Host) -> anyhow::Result<Arc<Running>> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let addr: SocketAddr = format!("{}:{}", options.host, options.port).parse()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("nucleus-server".into())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Runtime::new() {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = tx.send(Err(e.into()));
+                    return;
+                }
+            };
+            runtime.block_on(async move {
+                match bind(addr, options, host).await {
+                    Ok(running) => {
+                        let running = Arc::new(running);
+                        let _ = tx.send(Ok(running.clone()));
+                        // 止められるまで待つ。
+                        running.handle.clone().listening().await;
+                        loop {
+                            if running.task.is_finished() {
+                                break;
+                            }
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e));
+                    }
+                }
+            });
+        })?;
+    rx.recv()?
 }
 
 fn cookie(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::COOKIE).and_then(|v| v.to_str().ok())
 }
 
+fn logged_in(app: &App, headers: &HeaderMap) -> bool {
+    match &app.auth {
+        Some(auth) => auth.check(cookie(headers)),
+        // 承認のサーバー: ページは誰でも開ける（入るときに持ち主が確かめる）。
+        None => true,
+    }
+}
+
 /// ログインしていれば画面、まだならログインのページ。
 async fn root(State(app): State<App>, headers: HeaderMap) -> Response {
-    if app.auth.check(cookie(&headers)) {
+    if logged_in(&app, &headers) {
         let mut r = Html(app.index.as_str().to_string()).into_response();
         r.headers_mut()
             .insert(header::CACHE_CONTROL, "no-store".parse().expect("valid header"));
@@ -96,7 +190,10 @@ async fn root(State(app): State<App>, headers: HeaderMap) -> Response {
 }
 
 async fn login(State(app): State<App>, Form(form): Form<LoginForm>) -> Response {
-    match app.auth.login(&form.password) {
+    let Some(auth) = &app.auth else {
+        return Redirect::to("/").into_response();
+    };
+    match auth.login(&form.password) {
         Some(token) => {
             let secure = if app.secure { "; Secure" } else { "" };
             let cookie = format!(
@@ -117,23 +214,90 @@ async fn login(State(app): State<App>, Form(form): Form<LoginForm>) -> Response 
 }
 
 async fn ws(State(app): State<App>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
-    if !app.auth.check(cookie(&headers)) {
+    if !logged_in(&app, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     upgrade
         .max_message_size(512 << 20)
-        .on_upgrade(move |socket| connection(socket, app.host))
+        .on_upgrade(move |socket| connection(socket, app))
 }
 
-/// 1 つの画面とホストのつながり。フレームはそのまま中継する。
-async fn connection(socket: WebSocket, host: host::Host) {
-    use futures_util::{SinkExt as _, StreamExt as _};
+/// 1 つの画面とホストのつながり。入る手続きのあとは、フレームをそのまま中継する。
+async fn connection(socket: WebSocket, app: App) {
     let (mut sink, mut stream) = socket.split();
+    // 入る手続き: 合図を送り、署名を確かめる。
+    let mut challenge = [0u8; 32];
+    rand::Rng::fill(&mut rand::rngs::OsRng, &mut challenge);
+    let hello = proto::encode(&Frame::Event(remote::Event::JoinChallenge(challenge.to_vec())));
+    if sink.send(Message::Binary(hello.into())).await.is_err() {
+        return;
+    }
+    let (join_id, name, public, signature) = loop {
+        match stream.next().await {
+            Some(Ok(Message::Binary(b))) => match proto::decode(&b) {
+                Ok(Frame::Request {
+                    id,
+                    request:
+                        remote::Request::Join {
+                            name,
+                            public,
+                            signature,
+                        },
+                }) => break (id, name, public, signature),
+                // 入る前の頼みごとには答えない。
+                _ => continue,
+            },
+            Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+            _ => continue,
+        }
+    };
+    let reply = |id: u64, result: Result<remote::Response, remote::RemoteError>| {
+        Message::Binary(proto::encode(&Frame::Response { id, result }).into())
+    };
+    let Some(uuid) = identity::verify(&public, &challenge, &signature) else {
+        let err = remote::RemoteError::new(remote::ErrorKind::NotAllowed, "署名が正しくない");
+        let _ = sink.send(reply(join_id, Err(err))).await;
+        return;
+    };
+    let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
+    let peer = match &app.gate {
+        // パスワードで入った人は、持ち主と同じにすべてできる。
+        Gate::Password(_) => None,
+        Gate::Approval(approve) => {
+            log::info!("{name}（{uuid}）が入りたがっている");
+            let role = approve(JoinRequest {
+                name: name.clone(),
+                uuid: uuid.clone(),
+            })
+            .await;
+            match role {
+                Some(role) => Some(remote::Peer {
+                    id: 0,
+                    name: name.clone(),
+                    uuid: uuid.clone(),
+                    role,
+                    owner: false,
+                }),
+                None => {
+                    let err = remote::RemoteError::new(remote::ErrorKind::NotAllowed, "持ち主が断りました");
+                    let _ = sink.send(reply(join_id, Err(err))).await;
+                    return;
+                }
+            }
+        }
+    };
+    if sink.send(reply(join_id, Ok(remote::Response::Done))).await.is_err() {
+        return;
+    }
+
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-    let conn = host.connect(Box::new(move |bytes| {
-        let _ = tx.send(bytes);
-    }));
-    log::info!("画面がつながった");
+    let conn = app.host.connect_as(
+        Box::new(move |bytes| {
+            let _ = tx.send(bytes);
+        }),
+        peer,
+    );
+    log::info!("{name}（{uuid}）がつながった");
     let writer = tokio::spawn(async move {
         while let Some(bytes) = rx.recv().await {
             if sink.send(Message::Binary(bytes.into())).await.is_err() {
@@ -150,7 +314,7 @@ async fn connection(socket: WebSocket, host: host::Host) {
     }
     conn.close();
     writer.abort();
-    log::info!("画面が去った");
+    log::info!("{name} が去った");
 }
 
 fn login_page(failed: bool) -> String {
