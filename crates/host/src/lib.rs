@@ -307,6 +307,15 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
             Err(e) => return Err(RemoteError::other(e)),
         },
         Request::RunProcess(spec) => Response::Output(process::run(spec)?),
+        Request::Bootstrap => Response::Bootstrap(fs::host_info()),
+        Request::Resolve { path } => {
+            let p = std::fs::canonicalize(&path)?;
+            let p = fs::simplify(p);
+            Response::Resolved {
+                is_dir: p.is_dir(),
+                path: remote::wire(&p),
+            }
+        }
         Request::Watch { .. }
         | Request::Unwatch { .. }
         | Request::TerminalOpen(_)

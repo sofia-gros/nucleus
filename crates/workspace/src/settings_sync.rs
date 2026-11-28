@@ -4,9 +4,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui_kit::KeyBindingContextPredicate;
-use gpui_kit::{
-    App, AppContext as _, Context, KeyBinding, Window, component::WindowExt as _, component::notification::Notification,
-};
+use gpui_kit::{App, Context, KeyBinding, Window, component::WindowExt as _, component::notification::Notification};
 use i18n::Translate as _;
 use remote::RemoteExt as _;
 use settings::{ActiveSettings, Settings};
@@ -15,7 +13,9 @@ use crate::Workspace;
 
 /// 起動時に一度だけ同期的に読む（ウィンドウを開く前。小さな JSON なので最初のフレームを遅らせない）。
 pub fn init(cx: &mut App) -> Vec<String> {
-    let loaded = settings::load(settings::user_settings_path().as_deref(), None);
+    // ホストがつないだときに渡したユーザー設定の中身から読む（ファイルはホストにある）。
+    let info = cx.host_info();
+    let loaded = settings::load_texts(&[(cx.user_settings_path(), Ok(info.user_settings_text.clone()))]);
     apply(&loaded.settings, None, cx);
     apply_keymap(&loaded.settings, cx);
     cx.set_global(ActiveSettings(Arc::new(loaded.settings)));
@@ -135,7 +135,7 @@ fn apply_keymap(s: &Settings, cx: &mut App) {
 impl Workspace {
     /// ユーザー設定とワークスペース設定のファイルを監視し、保存されたら反映する。
     pub(crate) fn watch_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let user = settings::user_settings_path();
+        let user = Some(cx.user_settings_path());
         let workspace = self
             .project
             .read(cx)
@@ -181,9 +181,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let load = cx.background_spawn(async move { settings::load(user.as_deref(), workspace.as_deref()) });
+        // 設定のファイルはホストにある。読んでから重ねる。
+        let client = cx.remote();
         cx.spawn_in(window, async move |_, cx| {
-            let loaded = load.await;
+            let mut layers = Vec::new();
+            for path in [user, workspace].into_iter().flatten() {
+                let text = match client.read_file(&path, 4 << 20).await {
+                    Ok(b) => Ok(Some(String::from_utf8_lossy(&b).into_owned())),
+                    Err(e) if e.kind == remote::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(e.message),
+                };
+                layers.push((path, text));
+            }
+            let loaded = settings::load_texts(&layers);
             cx.update(|window, cx| {
                 for w in &loaded.warnings {
                     log::warn!("{w}");
@@ -208,21 +218,8 @@ impl Workspace {
 
     /// ユーザー設定ファイルを開く（なければひな形を作る）。
     pub(crate) fn open_user_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = settings::user_settings_path() else {
-            return;
-        };
-        let create = {
-            let path = path.clone();
-            cx.background_spawn(async move {
-                if !path.exists() {
-                    if let Some(dir) = path.parent() {
-                        std::fs::create_dir_all(dir)?;
-                    }
-                    std::fs::write(&path, settings::USER_TEMPLATE)?;
-                }
-                anyhow::Ok(())
-            })
-        };
+        let path = cx.user_settings_path();
+        let create = create_if_missing(cx.remote(), path.clone(), settings::USER_TEMPLATE);
         cx.spawn_in(window, async move |this, cx| {
             if let Err(e) = create.await {
                 log::error!("設定ファイルを作れなかった: {e}");
@@ -244,18 +241,11 @@ impl Workspace {
             return;
         };
         let path = settings::workspace_settings_path(&root);
-        let create = {
-            let path = path.clone();
-            cx.background_spawn(async move {
-                if !path.exists() {
-                    if let Some(dir) = path.parent() {
-                        std::fs::create_dir_all(dir)?;
-                    }
-                    std::fs::write(&path, "// このフォルダだけの設定（ユーザー設定を上書きします）\n{\n}\n")?;
-                }
-                anyhow::Ok(())
-            })
-        };
+        let create = create_if_missing(
+            cx.remote(),
+            path.clone(),
+            "// このフォルダだけの設定（ユーザー設定を上書きします）\n{\n}\n",
+        );
         cx.spawn_in(window, async move |this, cx| {
             if create.await.is_ok() {
                 this.update_in(cx, |this, window, cx| {
@@ -267,4 +257,19 @@ impl Workspace {
         })
         .detach();
     }
+}
+
+/// ファイルがなければ、中身 `text` で作る（ホストで）。
+async fn create_if_missing(
+    client: remote::Client,
+    path: PathBuf,
+    text: &'static str,
+) -> Result<(), remote::RemoteError> {
+    if client.exists(&path).await? {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        client.create_dir(dir).await?;
+    }
+    client.write_file(&path, text.as_bytes().to_vec()).await
 }

@@ -304,8 +304,8 @@ pub use net::*;
 #[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
-    use std::path::Path;
     use std::fs;
+    use std::path::Path;
 
     fn sample(dir: &Path) {
         fs::create_dir_all(dir.join("themes")).unwrap();

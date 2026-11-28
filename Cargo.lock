@@ -3538,6 +3538,7 @@ dependencies = [
  "alacritty_terminal",
  "anyhow",
  "background",
+ "dirs 6.0.0",
  "extension_host",
  "futures",
  "ignore",
@@ -4849,6 +4850,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "env_logger",
+ "futures",
  "gpui-kit",
  "host",
  "i18n",

@@ -2,8 +2,10 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, AppContext as _, Context, Window, component::dock::DockPlacement, px};
+use gpui_kit::{App, Context, Window, component::dock::DockPlacement, px};
 use serde::{Deserialize, Serialize};
+
+use remote::RemoteExt as _;
 
 use crate::Workspace;
 
@@ -29,25 +31,22 @@ const DOCKS: [(DockPlacement, &str); 3] = [
     (DockPlacement::Right, "right"),
 ];
 
-pub fn path() -> Option<PathBuf> {
-    dirs::data_dir().map(|d| d.join("nucleus").join("session.json"))
+/// 前回のセッション（ホストがつないだときに渡した session.json の中身）。
+pub fn load(cx: &App) -> Option<Session> {
+    serde_json::from_str(cx.host_info().session.as_deref()?).ok()
 }
 
-/// 起動時に一度だけ読む（小さな JSON）。
-pub fn load() -> Option<Session> {
-    let bytes = std::fs::read(path()?).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-fn write(session: &Session) -> anyhow::Result<()> {
-    let path = path().ok_or_else(|| anyhow::anyhow!("保存先がない"))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+/// ホストの session.json に書く。
+fn write(session: &Session, cx: &App) -> impl std::future::Future<Output = Result<(), remote::RemoteError>> + use<> {
+    let client = cx.remote();
+    let path = cx.data_file("session.json");
+    let json = serde_json::to_vec_pretty(session).unwrap_or_default();
+    async move {
+        if let Some(dir) = path.parent() {
+            client.create_dir(dir).await?;
+        }
+        client.write_file(&path, json).await
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(session)?)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
 }
 
 impl Workspace {
@@ -77,8 +76,9 @@ impl Workspace {
             return;
         }
         self.last_saved_session = Some(session.clone());
-        cx.background_spawn(async move {
-            if let Err(e) = write(&session) {
+        let write = write(&session, cx);
+        cx.spawn(async move |_, _| {
+            if let Err(e) = write.await {
                 log::warn!("セッションを保存できなかった: {e}");
             }
         })
@@ -88,22 +88,48 @@ impl Workspace {
     /// 終了時に保存する（プロセスが終わる前に書き終えるため同期で書く）。
     pub(crate) fn save_session_now(&mut self, cx: &mut Context<Self>) {
         let session = self.session(cx);
-        if let Err(e) = write(&session) {
+        let write = write(&session, cx);
+        // 終わる前に書き終える（ホストは別のスレッド、または別のマシンで動いている）。
+        #[cfg(not(target_family = "wasm"))]
+        if let Err(e) = futures::executor::block_on(write) {
             log::warn!("セッションを保存できなかった: {e}");
         }
+        #[cfg(target_family = "wasm")]
+        cx.spawn(async move |_, _| drop(write.await)).detach();
     }
 
     pub(crate) fn restore_session(&mut self, session: Session, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(root) = session.root.filter(|r| r.is_dir()) {
-            self.open_path(root, window, cx);
+        // ルートは open_main_window がホストで確かめてある。
+        if let Some(root) = session.root.clone() {
+            self.open_resolved(root, true, window, cx);
         }
-        for file in session.open_files.iter().filter(|f| f.is_file()) {
-            self.open_file(file.clone(), window, cx);
-        }
-        // 最後に開くファイルがアクティブになるよう、アクティブなものを最後にもう一度開く。
-        if let Some(active) = session.active.filter(|f| f.is_file()) {
-            self.pending_active = Some(active);
-        }
+        // もう無いファイルは開かない（ホストで確かめてから開く）。
+        let client = cx.remote();
+        let files = session.open_files.clone();
+        let active = session.active.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            for file in files {
+                if client.exists(&file).await.unwrap_or(false) {
+                    this.update_in(cx, |this, window, cx| this.open_file(file, window, cx))
+                        .ok();
+                }
+            }
+            // 最後に開くファイルがアクティブになるよう、アクティブなものを最後にもう一度開く。
+            if let Some(active) = active
+                && client.exists(&active).await.unwrap_or(false)
+            {
+                this.update_in(cx, |this, window, cx| {
+                    // 読み込みが済んでいればそのタブを選び、まだなら読み終わったときに選ぶ。
+                    if this.loading.is_empty() {
+                        this.open_file(active, window, cx);
+                    } else {
+                        this.pending_active = Some(active);
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
         self.dock_area.update(cx, |area, cx| {
             for d in &session.docks {
                 let Some((p, _)) = DOCKS.iter().find(|(_, n)| *n == d.placement) else {

@@ -1,10 +1,9 @@
 //! タブ・ウィンドウを閉じる流れと、未保存の確認。テーマや表示言語の切り替えもここに置く。
 
 use editor::EditorPanel;
-use gpui_kit::{
-    App, AppContext as _, Context, Entity, PromptLevel, Task, WeakEntity, Window, component::dock::PanelId,
-};
+use gpui_kit::{App, Context, Entity, PromptLevel, Task, WeakEntity, Window, component::dock::PanelId};
 use i18n::Translate as _;
+use remote::RemoteExt as _;
 
 use crate::Workspace;
 
@@ -167,15 +166,24 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         /// 書き込みは読んで書き換えるので、続けて変えたときに前の変更を失わないよう1つずつ行う。
-        static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let Some(path) = settings::user_settings_path() else {
-            return;
-        };
+        static WRITE: futures::lock::Mutex<()> = futures::lock::Mutex::new(());
+        let path = cx.user_settings_path();
         let key: String = key.into();
-        let write = cx.background_spawn(async move {
-            let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-            settings::set_value(&path, &key, &value)
-        });
+        let client = cx.remote();
+        // 設定のファイルはホストにある: 読んで、書き換えて、書き戻す。
+        let write = async move {
+            let _guard = WRITE.lock().await;
+            let text = match client.read_file(&path, 4 << 20).await {
+                Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+                Err(e) if e.kind == remote::ErrorKind::NotFound => settings::USER_TEMPLATE.to_string(),
+                Err(e) => return Err(e),
+            };
+            let updated = settings::set_in_text(&text, &key, &value);
+            if let Some(dir) = path.parent() {
+                client.create_dir(dir).await?;
+            }
+            client.write_file(&path, updated.into_bytes()).await
+        };
         cx.spawn_in(window, async move |this, cx| match write.await {
             Ok(()) => {
                 this.update_in(cx, |this, window, cx| this.watch_settings(window, cx))

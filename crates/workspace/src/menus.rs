@@ -98,14 +98,15 @@ impl Workspace {
                 .menu(t("core.command.open-folder", cx), Box::new(OpenFolder))
                 .menu(t("core.welcome.clone", cx), Box::new(CloneRepository));
             if !recent.is_empty() {
-                let items = recent.clone();
+                let items: Vec<(PathBuf, String)> =
+                    recent.iter().map(|p| (p.clone(), recent::display(p, cx))).collect();
                 m = m.submenu(
                     t("core.menu-item.open-recent", cx),
                     window,
                     cx,
                     move |mut sub: PopupMenu, _, _| {
-                        for p in &items {
-                            sub = sub.menu(recent::display(p), Box::new(OpenRecent { path: p.clone() }));
+                        for (p, label) in &items {
+                            sub = sub.menu(label.clone(), Box::new(OpenRecent { path: p.clone() }));
                         }
                         sub
                     },
@@ -213,7 +214,7 @@ impl Workspace {
             .project
             .read(cx)
             .root()
-            .or_else(dirs::home_dir)
+            .or_else(|| cx.host_info().home.as_deref().map(remote::unwire))
             .unwrap_or_else(|| PathBuf::from("."));
         let rx = cx.prompt_for_new_path(&dir, Some("untitled.txt"));
         cx.spawn_in(window, async move |this, cx| {
@@ -408,7 +409,7 @@ pub fn recent_rows(cx: &App) -> Vec<(PathBuf, String, String)> {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_else(|| p.display().to_string());
-                    (p.clone(), name, recent::display(p))
+                    (p.clone(), name, recent::display(p, cx))
                 })
                 .collect()
         })

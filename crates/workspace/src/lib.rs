@@ -133,18 +133,34 @@ pub fn start_extensions(cx: &mut App) {
 /// メインウィンドウを開く。`paths` が空なら、設定に従って前回のセッションを復元する。
 pub fn open_main_window(paths: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()> {
     let session = (paths.is_empty() && settings::ActiveSettings::get(cx).restore_session)
-        .then(session::load)
+        .then(|| session::load(cx))
         .flatten();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, size(px(1440.), px(900.)), cx)),
         window_min_size: Some(size(px(800.), px(500.))),
         ..TitleBar::window_options()
     };
+    // 最初に開くもの（コマンドラインのパス）は、ウィンドウを開く前にホストで確かめておく。
+    // フォルダが先に決まっていれば、ターミナルもそのフォルダで始まる。
+    let client = cx.remote();
+    let resolved: Vec<(PathBuf, bool)> = paths
+        .into_iter()
+        .map(|p| futures::executor::block_on(client.resolve(&p)).unwrap_or_else(|_| (simplify_path(p), false)))
+        .collect();
+    let session = session.map(|mut s| {
+        if let Some(root) = s.root.take() {
+            s.root = futures::executor::block_on(client.resolve(&root))
+                .ok()
+                .filter(|(_, d)| *d)
+                .map(|(p, _)| p);
+        }
+        s
+    });
     gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| {
             let mut ws = Workspace::new(window, cx);
-            for p in paths {
-                ws.open_path(p, window, cx);
+            for (p, is_dir) in resolved {
+                ws.open_resolved(p, is_dir, window, cx);
             }
             if let Some(session) = session {
                 ws.restore_session(session, window, cx);
@@ -366,8 +382,22 @@ impl Workspace {
     }
 
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let path = simplify_path(path.canonicalize().unwrap_or(path));
-        if path.is_dir() {
+        // フォルダかどうか、正規の形はホストで確かめる（ファイルはホストにある）。
+        let resolve = cx.remote().resolve(&path);
+        cx.spawn_in(window, async move |this, cx| {
+            let (path, is_dir) = match resolve.await {
+                Ok(r) => r,
+                // まだ無いファイル（コマンドラインで新しく指定したなど）は、そのまま開こうとする。
+                Err(_) => (simplify_path(path), false),
+            };
+            this.update_in(cx, |this, window, cx| this.open_resolved(path, is_dir, window, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_resolved(&mut self, path: PathBuf, is_dir: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if is_dir {
             self.project.update(cx, |p, cx| p.set_root(path.clone(), cx));
             for t in self.terminals.iter().filter_map(WeakEntity::upgrade) {
                 t.update(cx, |t, _| t.set_cwd(Some(path.clone())));

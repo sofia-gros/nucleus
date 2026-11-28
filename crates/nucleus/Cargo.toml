@@ -14,6 +14,7 @@ theme.workspace = true
 i18n.workspace = true
 workspace.workspace = true
 host.workspace = true
+futures.workspace = true
 remote = { workspace = true, features = ["gpui"] }
 
 [lints]

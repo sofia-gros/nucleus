@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, AppContext as _, Global};
+use gpui_kit::{App, Global};
+use remote::RemoteExt as _;
 
 /// 覚えておく数。
 const MAX: usize = 10;
@@ -12,17 +13,15 @@ pub struct RecentProjects(pub Vec<PathBuf>);
 
 impl Global for RecentProjects {}
 
-fn path() -> Option<PathBuf> {
-    dirs::data_dir().map(|d| d.join("nucleus").join("recent.json"))
-}
-
-/// 起動時に読む。もう無いフォルダは除く。
+/// 起動時に読む（ホストがつないだときに渡した recent.json の中身）。
 pub fn init(cx: &mut App) {
-    let list: Vec<PathBuf> = path()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| serde_json::from_slice(&b).ok())
+    let list: Vec<PathBuf> = cx
+        .host_info()
+        .recent
+        .as_deref()
+        .and_then(|t| serde_json::from_str(t).ok())
         .unwrap_or_default();
-    cx.set_global(RecentProjects(list.into_iter().filter(|p| p.is_dir()).collect()));
+    cx.set_global(RecentProjects(list));
 }
 
 /// 開いたフォルダを先頭に足す（書き込みはバックグラウンド）。
@@ -34,26 +33,23 @@ pub fn add(folder: &Path, cx: &mut App) {
     list.retain(|p| p != folder);
     list.insert(0, folder.to_path_buf());
     list.truncate(MAX);
-    let save = list.clone();
+    let json = serde_json::to_vec_pretty(&list).unwrap_or_default();
     cx.set_global(RecentProjects(list));
-    cx.background_spawn(async move {
-        let Some(path) = path() else { return };
+    // ホストの recent.json に書く。
+    let client = cx.remote();
+    let path = cx.data_file("recent.json");
+    cx.spawn(async move |_| {
         if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            let _ = client.create_dir(dir).await;
         }
-        if let Ok(json) = serde_json::to_vec_pretty(&save) {
-            let tmp = path.with_extension("json.tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(tmp, path);
-            }
-        }
+        let _ = client.write_file(&path, json).await;
     })
     .detach();
 }
 
-/// 表示用: ホームを `~` にしたパス。
-pub fn display(path: &Path) -> String {
-    if let Some(home) = dirs::home_dir()
+/// 表示用: （ホストの）ホームを `~` にしたパス。
+pub fn display(path: &Path, cx: &App) -> String {
+    if let Some(home) = cx.host_info().home.as_deref().map(remote::unwire)
         && let Ok(rest) = path.strip_prefix(&home)
     {
         return format!("~/{}", rest.display());

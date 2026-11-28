@@ -71,13 +71,35 @@ pub struct Loaded {
 
 /// 層を重ねて設定を作る。存在しないファイルは空の層として扱う。バックグラウンドで呼ぶこと。
 pub fn load(user: Option<&Path>, workspace: Option<&Path>) -> Loaded {
+    let read = |p: &Path| match std::fs::read_to_string(p) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    };
+    let layers: Vec<(PathBuf, Result<Option<String>, String>)> = [user, workspace]
+        .into_iter()
+        .flatten()
+        .map(|p| (p.to_path_buf(), read(p)))
+        .collect();
+    load_texts(&layers)
+}
+
+/// 層（ファイルの場所と中身）を重ねて設定を作る。中身が None ならファイルがない（空の層）。
+/// ファイルはホストが読む（画面側は remote::Client で受け取ってから呼ぶ）。
+pub fn load_texts(layers: &[(PathBuf, Result<Option<String>, String>)]) -> Loaded {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     let defaults = serde_json::to_value(Settings::default()).expect("defaults serialize");
     let mut merged = defaults.clone();
     let mut overrides: std::collections::BTreeMap<String, Value> = Default::default();
-    for path in [user, workspace].into_iter().flatten() {
-        match read_layer(path) {
+    for (path, text) in layers {
+        let path = path.as_path();
+        let layer = match text {
+            Ok(Some(t)) => parse_layer(t),
+            Ok(None) => Ok(None),
+            Err(e) => Err(anyhow::anyhow!("{e}")),
+        };
+        match layer {
             Ok(Some(mut layer)) => {
                 for (language, over) in take_language_overrides(&mut layer, &defaults, &mut warnings, path) {
                     merge(
@@ -223,13 +245,8 @@ fn tidy(layer: &mut Value, defaults: &Value) -> Vec<String> {
     unknown
 }
 
-fn read_layer(path: &Path) -> anyhow::Result<Option<Value>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let stripped = strip_comments(&text);
+fn parse_layer(text: &str) -> anyhow::Result<Option<Value>> {
+    let stripped = strip_comments(text);
     if stripped.trim().is_empty() {
         return Ok(None);
     }

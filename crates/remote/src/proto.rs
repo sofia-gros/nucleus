@@ -121,6 +121,30 @@ pub enum Request {
     },
     /// 拡張機能への頼みごと（中身は extension_host::wire::Call）。返事は [`Response::Bytes`]（wire::Reply）。
     Extension(Vec<u8>),
+    /// つないだときに 1 回: ホストの場所と、最初に要るファイルの中身。返事は [`Response::Bootstrap`]。
+    Bootstrap,
+    /// パスをホストで確かめる（正規の形にして、フォルダかどうか）。返事は [`Response::Resolved`]。
+    Resolve {
+        path: String,
+    },
+}
+
+/// ホストのこと（[`Request::Bootstrap`] の返事）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct HostInfo {
+    /// ユーザー設定ファイル（settings.json）の場所。
+    pub user_settings: String,
+    /// Nucleus のデータの置き場（session.json、recent.json）。
+    pub data_dir: String,
+    pub home: Option<String>,
+    /// `linux` / `macos` / `windows`。
+    pub os: String,
+    /// ユーザー設定ファイルの中身（なければ None）。
+    pub user_settings_text: Option<String>,
+    /// 前回のセッション（session.json）の中身。
+    pub session: Option<String>,
+    /// 最近のプロジェクト（recent.json）の中身。
+    pub recent: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -243,6 +267,8 @@ pub enum Response {
     Output(ProcessOutput),
     Terminal(u64),
     Server(u64),
+    Bootstrap(HostInfo),
+    Resolved { path: String, is_dir: bool },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

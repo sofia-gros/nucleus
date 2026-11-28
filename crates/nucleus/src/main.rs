@@ -17,7 +17,16 @@ fn main() {
             gpui_kit::init(cx);
             // デスクトップ版は、ホストを同じプロセスの中で動かしてつなぐ。
             let host = host::Host::new();
-            remote::set_global(host::local(&host), cx);
+            let client = host::local(&host);
+            // 同じプロセスのホストなので、すぐに答えが返る。
+            let info = match futures::executor::block_on(client.bootstrap()) {
+                Ok(i) => i,
+                Err(e) => {
+                    log::error!("ホストにつなげなかった: {e}");
+                    Default::default()
+                }
+            };
+            remote::set_global(client, info, cx);
             if let Err(e) = cx.text_system().add_fonts(workspace::fonts()) {
                 log::error!("同梱フォントを読み込めなかった: {e}");
             }

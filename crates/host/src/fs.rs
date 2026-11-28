@@ -47,6 +47,40 @@ pub fn read_dir(dir: &Path) -> io::Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// ホストのこと（つないだときに画面へ渡す）。
+pub fn host_info() -> remote::HostInfo {
+    let data = dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("nucleus");
+    let user_settings = dirs::config_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("nucleus")
+        .join("settings.json");
+    let read = |p: &Path| fs::read_to_string(p).ok();
+    remote::HostInfo {
+        user_settings_text: read(&user_settings),
+        session: read(&data.join("session.json")),
+        recent: read(&data.join("recent.json")),
+        user_settings: remote::wire(&user_settings),
+        data_dir: remote::wire(&data),
+        home: dirs::home_dir().map(|h| remote::wire(&h)),
+        os: std::env::consts::OS.to_string(),
+    }
+}
+
+/// Windows の `canonicalize` が付ける `\\?\` を外す（`\\?\C:\work` → `C:\work`）。
+pub fn simplify(path: std::path::PathBuf) -> std::path::PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            return std::path::PathBuf::from(rest);
+        }
+        if let Some(unc) = rest.strip_prefix(r"UNC\") {
+            return std::path::PathBuf::from(format!(r"\\{unc}"));
+        }
+    }
+    path
+}
+
 /// 画面へ送るパスの形（Windows でも区切りを `/` にそろえる。remote::proto を参照）。
 pub fn norm(path: &Path) -> std::path::PathBuf {
     std::path::PathBuf::from(remote::wire(path))

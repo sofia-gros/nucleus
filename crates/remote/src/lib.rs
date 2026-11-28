@@ -27,8 +27,8 @@ use futures::channel::{mpsc, oneshot};
 use project::{Entry, search::SearchOptions, search::SearchResult};
 use proto::Frame;
 pub use proto::{
-    CursorShape, ErrorKind, Event, ProcessOutput, ProcessSpec, RemoteError, Request, Response, TermCell, TermColor,
-    TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
+    CursorShape, ErrorKind, Event, HostInfo, ProcessOutput, ProcessSpec, RemoteError, Request, Response, TermCell,
+    TermColor, TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
 };
 
 /// 送り出し口。符号化済みのフレームを相手に届ける。
@@ -292,6 +292,28 @@ impl Client {
         async move {
             match p.await? {
                 Response::Bytes(b) => Ok(b),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
+    /// つないだときに 1 回: ホストの場所と、最初に要るファイルの中身。
+    pub fn bootstrap(&self) -> impl Future<Output = Result<HostInfo, RemoteError>> + use<> {
+        let p = self.request(Request::Bootstrap);
+        async move {
+            match p.await? {
+                Response::Bootstrap(i) => Ok(i),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
+    /// パスをホストで確かめる（正規の形と、フォルダかどうか）。なければ NotFound。
+    pub fn resolve(&self, path: &Path) -> impl Future<Output = Result<(PathBuf, bool), RemoteError>> + use<> {
+        let p = self.request(Request::Resolve { path: wire(path) });
+        async move {
+            match p.await? {
+                Response::Resolved { path, is_dir } => Ok((unwire(&path), is_dir)),
                 r => Err(unexpected(r)),
             }
         }
