@@ -228,6 +228,10 @@ fn collab_hook(host: &host::Host, data_dir: &std::path::Path) -> workspace::coll
                     lan_url,
                     password,
                     fingerprint: running.fingerprint.clone(),
+                    visitors: {
+                        let running = running.clone();
+                        Box::new(move || running.visitors())
+                    },
                     stop: Box::new(move || running.stop()),
                 })
             },

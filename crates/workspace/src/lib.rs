@@ -730,6 +730,7 @@ impl Workspace {
             self.watch_presence(window, cx);
             self.watch_open_files(window, cx);
             self.load_keybindings(window, cx);
+            self.autostart_web_server(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();

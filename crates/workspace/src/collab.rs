@@ -56,6 +56,8 @@ pub struct Published {
     pub fingerprint: Option<String>,
     /// パスワードで入るサーバーの、実際のパスワード（空で頼んだときは作ったもの）。
     pub password: Option<String>,
+    /// パスワードで入っている画面（名前と UUID）。
+    pub visitors: Box<dyn Fn() -> Vec<(String, String)> + Send + Sync>,
     pub stop: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -155,6 +157,8 @@ struct AllowedPeer {
 }
 
 const ALLOWED_FILE: &str = "collab.json";
+/// Web サーバーの設定（ポート・パスワード・次も自動で公開するか）。
+const WEB_SERVER_FILE: &str = "web_server.json";
 
 async fn load_allowed(client: &remote::Client, path: &std::path::Path) -> Allowed {
     match client.read_file(path, 1 << 20).await {
@@ -330,6 +334,7 @@ impl Workspace {
         if Collab::personal(cx).is_some() {
             return;
         }
+        let port = options.port;
         let (tx, _rx) = mpsc::unbounded::<JoinAsk>();
         let task = cx.background_spawn(async move { (hook.publish)(options, tx) });
         cx.spawn_in(window, async move |this, cx| {
@@ -337,6 +342,7 @@ impl Workspace {
             cx.update(|window, cx| match result {
                 Ok(p) => {
                     let password = p.password.clone().unwrap_or_default();
+                    Workspace::save_web_server(port, &password, true, cx);
                     cx.global_mut::<Collab>().personal = Some((Arc::new(p), password));
                     cx.refresh_windows();
                     this.update(cx, |this, cx| this.set_coedit(true, &mut Some(window), cx))
@@ -352,7 +358,55 @@ impl Workspace {
         .detach();
     }
 
+    /// Web サーバーの設定（`web_server.json`）を書く。`autostart` なら、次に起動したときも自動で公開する。
+    fn save_web_server(port: u16, password: &str, autostart: bool, cx: &App) {
+        let client = cx.remote().clone();
+        let path = cx.data_file(WEB_SERVER_FILE);
+        let text = serde_json::json!({ "port": port, "password": password, "autostart": autostart }).to_string();
+        cx.background_spawn(async move {
+            if let Err(e) = client.write_file(&path, text.into_bytes()).await {
+                log::error!("Web サーバーの設定を保存できなかった: {e}");
+            }
+        })
+        .detach();
+    }
+
+    /// 前に公開したまま終えていれば、同じポートとパスワードで、また公開する。
+    pub(crate) fn autostart_web_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !Collab::available(cx) {
+            return;
+        }
+        let read = cx.remote().read_file(&cx.data_file(WEB_SERVER_FILE), 1 << 16);
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(bytes) = read.await else { return };
+            let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                return;
+            };
+            if v["autostart"].as_bool() != Some(true) {
+                return;
+            }
+            let options = PublishOptions {
+                host: "0.0.0.0".into(),
+                port: v["port"].as_u64().unwrap_or(8444) as u16,
+                tls: true,
+                password: Some(v["password"].as_str().unwrap_or_default().to_string()),
+            };
+            this.update_in(cx, |this, window, cx| this.start_personal(options, window, cx))
+                .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn stop_personal(&mut self, cx: &mut Context<Self>) {
+        if let Some((p, password)) = Collab::personal(cx) {
+            let port = p
+                .url
+                .rsplit(':')
+                .next()
+                .and_then(|s| s.trim_end_matches('/').parse().ok())
+                .unwrap_or(8444);
+            Self::save_web_server(port, &password, false, cx);
+        }
         if let Some((p, _)) = Collab::personal(cx) {
             (p.stop)();
         }
@@ -629,6 +683,21 @@ impl CollabPage {
             }),
             cx.observe_global::<Collab>(|_, cx| cx.notify()),
         ];
+        // Web サーバーに入っている画面の一覧を、ときどき描き直す。
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+                let alive = this.update(cx, |_, cx| {
+                    if Collab::personal(cx).is_some() {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         CollabPage {
             focus: cx.focus_handle(),
             name,
@@ -724,6 +793,28 @@ impl CollabPage {
                             .text_color(cx.token(Token::MutedForeground))
                             .child(cx.t("core.collab.personal-running-hint")),
                     )
+                    .child({
+                        let visitors = (p.visitors)();
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div().text_sm().text_color(cx.token(Token::Foreground)).child(
+                                    cx.t_args("core.collab.personal-visitors", &[("count", visitors.len().into())]),
+                                ),
+                            )
+                            .children(visitors.into_iter().map(|(name, uuid)| {
+                                h_flex()
+                                    .gap_2()
+                                    .text_xs()
+                                    .child(div().text_color(cx.token(Token::Foreground)).child(name))
+                                    .child(
+                                        div()
+                                            .font_family("JetBrains Mono")
+                                            .text_color(cx.token(Token::MutedForeground))
+                                            .child(uuid),
+                                    )
+                            }))
+                    })
                     .child(
                         h_flex().child(
                             Button::new("personal-stop")

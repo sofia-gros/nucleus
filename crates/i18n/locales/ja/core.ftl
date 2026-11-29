@@ -464,3 +464,4 @@ core-keymap-errors = キーの割り当てに読めないものがありまし�
 core-command-close-all-tabs = すべてのタブを閉じる
 core-command-close-other-tabs = ほかのタブを閉じる
 core-command-reopen-closed-tab = 閉じたタブを開き直す
+core-collab-personal-visitors = 入っている画面: { $count }

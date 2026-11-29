@@ -499,3 +499,4 @@ core-keymap-errors = Some key bindings could not be read: { $errors }
 core-command-close-all-tabs = Close all tabs
 core-command-close-other-tabs = Close other tabs
 core-command-reopen-closed-tab = Reopen closed tab
+core-collab-personal-visitors = Connected browsers: { $count }

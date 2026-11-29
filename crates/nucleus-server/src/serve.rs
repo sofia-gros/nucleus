@@ -29,7 +29,11 @@ struct App {
     host: host::Host,
     index: Arc<String>,
     secure: bool,
+    /// パスワードで入っている画面（番号・名前・UUID）。
+    visitors: Visitors,
 }
+
+type Visitors = Arc<std::sync::Mutex<Vec<(u64, String, String)>>>;
 
 #[derive(serde::Deserialize)]
 struct LoginForm {
@@ -44,12 +48,23 @@ pub struct Running {
     pub fingerprint: Option<String>,
     task: tokio::task::JoinHandle<anyhow::Result<()>>,
     handle: axum_server::Handle,
+    visitors: Visitors,
 }
 
 impl Running {
     /// 止まるまで待つ。
     pub async fn wait(self) -> anyhow::Result<()> {
         self.task.await?
+    }
+
+    /// パスワードで入っている画面（名前と UUID）。
+    pub fn visitors(&self) -> Vec<(String, String)> {
+        self.visitors
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, n, u)| (n.clone(), u.clone()))
+            .collect()
     }
 
     /// 止める（つながっている人も切れる）。
@@ -71,7 +86,9 @@ pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyho
         host,
         index: Arc::new(index),
         secure: !matches!(options.tls, Tls::Off),
+        visitors: Arc::default(),
     };
+    let visitors = app.visitors.clone();
     let router = Router::new()
         .route("/", get(root))
         .route("/login", post(login))
@@ -127,6 +144,7 @@ pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyho
         fingerprint,
         task,
         handle,
+        visitors,
     })
 }
 
@@ -300,6 +318,11 @@ async fn connection(socket: WebSocket, app: App) {
         peer,
     );
     log::info!("{name}（{uuid}）がつながった");
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let visit = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if matches!(app.gate, Gate::Password(_)) {
+        app.visitors.lock().unwrap().push((visit, name.clone(), uuid.clone()));
+    }
     let writer = tokio::spawn(async move {
         while let Some(bytes) = rx.recv().await {
             if sink.send(Message::Binary(bytes.into())).await.is_err() {
@@ -316,6 +339,7 @@ async fn connection(socket: WebSocket, app: App) {
     }
     conn.close();
     writer.abort();
+    app.visitors.lock().unwrap().retain(|(v, _, _)| *v != visit);
     log::info!("{name} が去った");
 }
 
