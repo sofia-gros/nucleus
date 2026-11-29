@@ -12,8 +12,8 @@ use gpui_kit::{
     Context, Hsla, SharedString, Task, Window,
     component::input::{InputEditsEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle},
 };
-use theme::{Token, TokenColors as _};
 use remote::RemoteExt as _;
+use theme::{Token, TokenColors as _};
 
 use crate::EditorPanel;
 

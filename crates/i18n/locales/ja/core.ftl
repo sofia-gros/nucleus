@@ -432,3 +432,4 @@ core-collab-joined = { $name } さんが入りました
 core-collab-published = 公開しました: { $url }
 core-collab-publish-failed = 公開できませんでした: { $error }
 core-collab-guest-settings = ほかの人のところに入っているあいだは、設定を変えられません。
+core-terminal-guest-not-allowed = 共同開発の権限（閲覧のみ・編集）では、ターミナルは使えません。持ち主に「すべて」を許してもらうと使えます。

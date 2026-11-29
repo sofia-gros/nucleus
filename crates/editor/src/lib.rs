@@ -124,6 +124,8 @@ pub struct EditorPanel {
     /// 同時編集（共同開発のあいだ）。
     coedit: Option<coedit::CoEdit>,
     coedit_starting: bool,
+    /// 書き換えられない（共同開発で、閲覧のみ）。
+    readonly: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -211,6 +213,7 @@ impl EditorPanel {
             cursor_line: Rc::new(std::cell::Cell::new(1)),
             coedit: None,
             coedit_starting: false,
+            readonly: false,
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -219,6 +222,12 @@ impl EditorPanel {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// 書き換えられないようにする（共同開発で、閲覧のみのとき）。
+    pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
+        self.readonly = readonly;
+        cx.notify();
     }
 
     pub fn file_name(&self) -> SharedString {
@@ -611,6 +620,7 @@ impl Render for EditorPanel {
                     .child(
                         div().flex_1().min_w_0().h_full().child(
                             Editor::new(&self.state)
+                                .readonly(self.readonly)
                                 .gutter_style(gutter)
                                 .bordered(false)
                                 .h_full()

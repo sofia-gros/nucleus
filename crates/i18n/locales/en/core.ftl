@@ -467,3 +467,4 @@ core-collab-joined = { $name } joined
 core-collab-published = Sharing at { $url }
 core-collab-publish-failed = Could not share: { $error }
 core-collab-guest-settings = Settings can't be changed while you are in someone else's workspace.
+core-terminal-guest-not-allowed = The terminal is not available with your collaboration role (View only or Edit). The owner can allow "All" to give you access.

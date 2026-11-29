@@ -588,6 +588,10 @@ impl Workspace {
             let owner = !is_guest(cx);
             panel.update(cx, |e, cx| e.start_coedit(owner, window, cx));
         }
+        // 閲覧のみで入っているときは、書き換えられないようにしておく。
+        if cx.host_info().me.as_ref().is_some_and(|p| p.role == remote::Role::View) {
+            panel.update(cx, |e, cx| e.set_readonly(true, cx));
+        }
         self.lsp_attach(panel, window, cx);
         self.save_session(cx);
         cx.notify();

@@ -210,13 +210,24 @@ impl Render for TerminalView {
             .bg(cx.token(Token::TerminalBackground))
             .when_some(self.terminal.clone(), |d, t| d.child(TerminalElement::new(t, focused)))
             .when_some(self.error.clone(), |d, e| {
-                d.child(
+                // 共同開発で入っていて、ターミナルを許されていない: 失敗ではなく、そう伝える。
+                let not_allowed = remote::RemoteExt::host_info(&**cx)
+                    .me
+                    .as_ref()
+                    .is_some_and(|p| p.role != remote::Role::All);
+                d.child(if not_allowed {
+                    div()
+                        .p_3()
+                        .text_sm()
+                        .text_color(cx.token(Token::MutedForeground))
+                        .child(cx.t("core.terminal.guest-not-allowed"))
+                } else {
                     div()
                         .p_3()
                         .text_sm()
                         .text_color(cx.token(Token::DangerBackground))
-                        .child(cx.t_args("core.terminal.spawn-failed", &[("error", e.into())])),
-                )
+                        .child(cx.t_args("core.terminal.spawn-failed", &[("error", e.into())]))
+                })
             })
             .when(exited, |d| {
                 d.child(
