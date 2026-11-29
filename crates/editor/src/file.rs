@@ -44,6 +44,69 @@ impl std::error::Error for LoadError {}
 pub struct Loaded {
     pub text: String,
     pub line_ending: LineEnding,
+    /// 文字コード（保存するときも、これで書く）。
+    pub encoding: TextEncoding,
+}
+
+/// ファイルの文字コード。UTF-8 でなければ、日本でよく使うものから順に試す。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextEncoding {
+    #[default]
+    Utf8,
+    /// 先頭に BOM のある UTF-8（保存するときも付ける）。
+    Utf8Bom,
+    Utf16Le,
+    Utf16Be,
+    ShiftJis,
+    EucJp,
+}
+
+impl TextEncoding {
+    pub fn label(self) -> &'static str {
+        match self {
+            TextEncoding::Utf8 => "UTF-8",
+            TextEncoding::Utf8Bom => "UTF-8 with BOM",
+            TextEncoding::Utf16Le => "UTF-16 LE",
+            TextEncoding::Utf16Be => "UTF-16 BE",
+            TextEncoding::ShiftJis => "Shift_JIS",
+            TextEncoding::EucJp => "EUC-JP",
+        }
+    }
+}
+
+/// バイト列を文字にする（読めなければ None）。
+fn decode_text(bytes: &[u8]) -> Option<(String, TextEncoding)> {
+    use encoding_rs::{EUC_JP, SHIFT_JIS, UTF_16BE, UTF_16LE};
+    if let Some(rest) = bytes.strip_prefix(b"\xef\xbb\xbf") {
+        return String::from_utf8(rest.to_vec())
+            .ok()
+            .map(|t| (t, TextEncoding::Utf8Bom));
+    }
+    for (bom, enc, kind) in [
+        (&b"\xff\xfe"[..], UTF_16LE, TextEncoding::Utf16Le),
+        (&b"\xfe\xff"[..], UTF_16BE, TextEncoding::Utf16Be),
+    ] {
+        if let Some(rest) = bytes.strip_prefix(bom)
+            && rest.len() % 2 == 0
+        {
+            return enc
+                .decode_without_bom_handling_and_without_replacement(rest)
+                .map(|t| (t.into_owned(), kind));
+        }
+    }
+    // 0 のバイトがあれば、文字のファイルではない。
+    if bytes[..bytes.len().min(8192)].contains(&0) {
+        return None;
+    }
+    if let Ok(t) = std::str::from_utf8(bytes) {
+        return Some((t.to_string(), TextEncoding::Utf8));
+    }
+    for (enc, kind) in [(SHIFT_JIS, TextEncoding::ShiftJis), (EUC_JP, TextEncoding::EucJp)] {
+        if let Some(t) = enc.decode_without_bom_handling_and_without_replacement(bytes) {
+            return Some((t.into_owned(), kind));
+        }
+    }
+    None
 }
 
 /// ホストから読み込んでテキストにする。
@@ -63,13 +126,7 @@ pub async fn load(client: remote::Client, path: std::path::PathBuf) -> Result<Lo
 }
 
 pub fn decode(bytes: Vec<u8>) -> Result<Loaded, LoadError> {
-    if bytes[..bytes.len().min(8192)].contains(&0) {
-        return Err(LoadError::Binary);
-    }
-    let mut text = String::from_utf8(bytes).map_err(|_| LoadError::Binary)?;
-    if text.starts_with('\u{feff}') {
-        text.remove(0);
-    }
+    let (mut text, encoding) = decode_text(&bytes).ok_or(LoadError::Binary)?;
     // 最初の改行で判定する（混在していても保存時はこの形式にそろえる）。
     let line_ending = match text.find('\n') {
         Some(i) if i > 0 && text.as_bytes()[i - 1] == b'\r' => LineEnding::Crlf,
@@ -78,10 +135,40 @@ pub fn decode(bytes: Vec<u8>) -> Result<Loaded, LoadError> {
     if text.contains('\r') {
         text = text.replace("\r\n", "\n");
     }
-    Ok(Loaded { text, line_ending })
+    Ok(Loaded {
+        text,
+        line_ending,
+        encoding,
+    })
 }
 
-/// 保存するバイト列にする（改行を `line_ending` にそろえる）。書き出しはホストが行う。
+/// 保存するバイト列にする（改行を `line_ending` に、文字コードを `encoding` にする）。
+pub fn encode_as<'a>(
+    chunks: impl Iterator<Item = &'a str>,
+    line_ending: LineEnding,
+    encoding: TextEncoding,
+) -> Vec<u8> {
+    let utf8 = encode(chunks, line_ending);
+    let text = String::from_utf8_lossy(&utf8);
+    match encoding {
+        TextEncoding::Utf8 => utf8,
+        TextEncoding::Utf8Bom => [&b"\xef\xbb\xbf"[..], &utf8].concat(),
+        TextEncoding::Utf16Le => {
+            let mut out = vec![0xff, 0xfe];
+            out.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+            out
+        }
+        TextEncoding::Utf16Be => {
+            let mut out = vec![0xfe, 0xff];
+            out.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+            out
+        }
+        TextEncoding::ShiftJis => encoding_rs::SHIFT_JIS.encode(&text).0.into_owned(),
+        TextEncoding::EucJp => encoding_rs::EUC_JP.encode(&text).0.into_owned(),
+    }
+}
+
+/// 保存するバイト列にする（改行を `line_ending` にそろえる。UTF-8）。書き出しはホストが行う。
 pub fn encode<'a>(chunks: impl Iterator<Item = &'a str>, line_ending: LineEnding) -> Vec<u8> {
     let mut out = Vec::new();
     for chunk in chunks {
@@ -221,11 +308,28 @@ mod tests {
             l,
             Loaded {
                 text: "a\nb\n".into(),
-                line_ending: LineEnding::Crlf
+                line_ending: LineEnding::Crlf,
+                encoding: TextEncoding::Utf8Bom,
             }
         );
         assert_eq!(decode(b"a\nb".to_vec()).unwrap().line_ending, LineEnding::Lf);
         assert_eq!(decode(Vec::new()).unwrap().text, "");
+    }
+
+    #[test]
+    fn reads_and_writes_japanese_encodings() {
+        for enc in [
+            TextEncoding::ShiftJis,
+            TextEncoding::EucJp,
+            TextEncoding::Utf16Le,
+            TextEncoding::Utf16Be,
+            TextEncoding::Utf8Bom,
+        ] {
+            let bytes = encode_as(std::iter::once("日本語のテキスト\n二行目\n"), LineEnding::Crlf, enc);
+            let l = decode(bytes).unwrap();
+            assert_eq!(l.text, "日本語のテキスト\n二行目\n", "{enc:?}");
+            assert_eq!((l.encoding, l.line_ending), (enc, LineEnding::Crlf), "{enc:?}");
+        }
     }
 
     #[test]

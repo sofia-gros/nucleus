@@ -132,11 +132,11 @@ impl Workspace {
                     let (path, text) = (path.clone(), text.clone());
                     cx.spawn_in(window, async move |this, cx| {
                         let result = async {
-                            let le = match editor::file::load(client.clone(), path.clone()).await {
-                                Ok(l) => l.line_ending,
-                                Err(_) => editor::LineEnding::Lf,
+                            let (le, enc) = match editor::file::load(client.clone(), path.clone()).await {
+                                Ok(l) => (l.line_ending, l.encoding),
+                                Err(_) => (editor::LineEnding::Lf, editor::TextEncoding::Utf8),
                             };
-                            let bytes = editor::file::encode(std::iter::once(text.as_str()), le);
+                            let bytes = editor::file::encode_as(std::iter::once(text.as_str()), le, enc);
                             client.write_file(&path, bytes).await
                         }
                         .await;

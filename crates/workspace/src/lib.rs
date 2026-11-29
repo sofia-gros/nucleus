@@ -965,7 +965,7 @@ impl Workspace {
                 .left(item(None, rel, cx))
                 .left(item(None, cursor, cx))
                 .right(item(None, e.line_ending().label(), cx))
-                .right(item(None, "UTF-8", cx))
+                .right(item(None, e.encoding().label(), cx))
                 .right(item(None, language, cx));
         }
         for (name, status) in &self.lsp.status {

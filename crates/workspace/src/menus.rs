@@ -317,6 +317,7 @@ impl Workspace {
         let ok = cx.t("core.clone.choose-folder");
         let hint = cx.t("core.clone.hint");
         url.update(cx, |s, cx| s.focus(window, cx));
+        let focus_url = url.clone();
         window.open_dialog(cx, move |dialog, window, cx| {
             let url = url.clone();
             let this = this.clone();
@@ -349,6 +350,8 @@ impl Workspace {
                         ),
                 )
         });
+        // ダイアログを開くとフォーカスが移るので、開いたあとで入力欄に戻す。
+        focus_url.update(cx, |s, cx| s.focus(window, cx));
     }
 
     fn clone_into_folder(&mut self, url: String, cx: &mut Context<Self>) {

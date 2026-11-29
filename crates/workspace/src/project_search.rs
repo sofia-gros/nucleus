@@ -127,7 +127,7 @@ impl Workspace {
                 if n == 0 {
                     continue;
                 }
-                let bytes = editor::file::encode(std::iter::once(new.as_str()), loaded.line_ending);
+                let bytes = editor::file::encode_as(std::iter::once(new.as_str()), loaded.line_ending, loaded.encoding);
                 match client.write_file(&path, bytes).await {
                     Ok(()) => {
                         total += n;

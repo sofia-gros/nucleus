@@ -1877,6 +1877,7 @@ version = "1.0.0-beta.2"
 dependencies = [
  "anyhow",
  "coedit",
+ "encoding_rs",
  "futures",
  "gpui-kit",
  "i18n",

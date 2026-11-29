@@ -37,7 +37,7 @@ use gpui_kit::{
 use settings::{AutoSave, CursorBlinking, Eol, MultiCursorModifier, RenderWhitespace};
 use theme::{Token, TokenColors as _};
 
-pub use file::{LineEnding, LoadError, Loaded};
+pub use file::{LineEnding, LoadError, Loaded, TextEncoding};
 use remote::RemoteExt as _;
 
 /// Extension（`language` 権限）が足した、ファイルと言語の対応（gpui の Global）。
@@ -113,6 +113,8 @@ pub struct EditorPanel {
     path: PathBuf,
     language: SharedString,
     line_ending: LineEnding,
+    /// 文字コード（読んだときのもので保存する）。
+    encoding: TextEncoding,
     state: Entity<EditorState>,
     focus: FocusHandle,
     version: u64,
@@ -159,6 +161,7 @@ impl EditorPanel {
             }
         };
         let disk_hash = coedit::text_hash(&loaded.text);
+        let encoding = loaded.encoding;
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language(language.clone())
@@ -212,6 +215,7 @@ impl EditorPanel {
             path,
             language,
             line_ending,
+            encoding,
             state,
             focus: cx.focus_handle(),
             version: 0,
@@ -310,6 +314,10 @@ impl EditorPanel {
         self.line_ending
     }
 
+    pub fn encoding(&self) -> TextEncoding {
+        self.encoding
+    }
+
     pub fn cursor(&self, cx: &App) -> Position {
         self.state.read(cx).cursor_position()
     }
@@ -356,6 +364,7 @@ impl EditorPanel {
                 .ok();
             })
             .ok();
+            let encoding = this.update(cx, |this, _| this.encoding).unwrap_or_default();
             let Ok((rope, version, path, line_ending, client)) = this.update(cx, |this, cx| {
                 // これから書く中身を、ディスク上の中身として覚える（自分の保存を、ほかでの変化と見なさない）。
                 this.disk_hash = coedit::text_hash(&this.state.read(cx).value());
@@ -370,7 +379,7 @@ impl EditorPanel {
                 return Err("closed".into());
             };
             let bytes = cx
-                .background_spawn(async move { file::encode(rope.chunks(), line_ending) })
+                .background_spawn(async move { file::encode_as(rope.chunks(), line_ending, encoding) })
                 .await;
             let result = client.write_file(&path, bytes).await.map_err(|e| e.to_string());
             this.update(cx, |this, cx| {
