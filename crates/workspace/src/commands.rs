@@ -53,6 +53,15 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
+        c("core.command.toggle-word-wrap", IconName::FileCode, || {
+            Box::new(crate::ToggleWordWrap)
+        }),
+        c("core.command.next-problem", IconName::TriangleAlert, || {
+            Box::new(crate::NextProblem)
+        }),
+        c("core.command.previous-problem", IconName::TriangleAlert, || {
+            Box::new(crate::PreviousProblem)
+        }),
         c("core.command.go-to-line", IconName::ArrowDown, || {
             Box::new(crate::GoToLine)
         }),

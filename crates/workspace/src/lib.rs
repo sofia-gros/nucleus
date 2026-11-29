@@ -115,6 +115,9 @@ actions!(
         ReopenClosedEditor,
         RenameSymbol,
         FindReferences,
+        ToggleWordWrap,
+        NextProblem,
+        PreviousProblem,
     ]
 );
 
@@ -170,6 +173,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-p", FindFile, Some(CONTEXT)),
         KeyBinding::new("ctrl-g", GoToLine, Some(CONTEXT)),
         KeyBinding::new("f2", RenameSymbol, Some(CONTEXT)),
+        KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
+        KeyBinding::new("f8", NextProblem, Some(CONTEXT)),
+        KeyBinding::new("shift-f8", PreviousProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f12", FindReferences, Some(CONTEXT)),
         KeyBinding::new("ctrl-=", ZoomIn, Some(CONTEXT)),
         KeyBinding::new("ctrl-+", ZoomIn, Some(CONTEXT)),
@@ -1098,6 +1104,16 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleWordWrap, window, cx| {
+                let mut editor = crate::settings_page::current("editor", cx);
+                let now = settings::ActiveSettings::get(cx).editor.soft_wrap;
+                if let Some(map) = editor.as_object_mut() {
+                    map.insert("soft_wrap".into(), serde_json::json!(!now));
+                }
+                this.choose_setting("editor", editor, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextProblem, window, cx| this.jump_to_problem(true, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousProblem, window, cx| this.jump_to_problem(false, window, cx)))
             .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
             .on_action(cx.listener(|this, _: &CloseAllEditors, window, cx| this.close_editors(false, window, cx)))
             .on_action(cx.listener(|this, _: &CloseOtherEditors, window, cx| this.close_editors(true, window, cx)))

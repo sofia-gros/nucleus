@@ -431,6 +431,41 @@ impl Workspace {
         }))
     }
 
+    /// 次（`forward`）か前の問題へ動く。いまのファイルの中を順に、端まで来たらほかのファイルへ。
+    pub(crate) fn jump_to_problem(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // すべての問題を、ファイル・位置の順に並べる。
+        let all: Vec<(PathBuf, Position)> = self
+            .lsp
+            .diagnostics
+            .iter()
+            .flat_map(|(p, ds)| {
+                let mut v: Vec<_> = ds.iter().map(|d| (p.clone(), d.range.start)).collect();
+                v.sort_by_key(|(_, pos)| (pos.line, pos.character));
+                v
+            })
+            .collect();
+        if all.is_empty() {
+            return;
+        }
+        let here = self.active_editor(cx).map(|e| {
+            let e = e.read(cx);
+            (e.path().to_path_buf(), e.cursor(cx))
+        });
+        let key = |p: &PathBuf, pos: &Position| (p.clone(), pos.line, pos.character);
+        let target = match &here {
+            Some((path, cur)) if forward => all.iter().find(|(p, pos)| key(p, pos) > key(path, cur)).or(all.first()),
+            Some((path, cur)) => all
+                .iter()
+                .rev()
+                .find(|(p, pos)| key(p, pos) < key(path, cur))
+                .or(all.last()),
+            None => all.first(),
+        };
+        if let Some((path, pos)) = target.cloned() {
+            self.open_file_at(path, Some(pos), window, cx);
+        }
+    }
+
     pub(crate) fn lsp_doc(&self, path: &Path) -> Option<Rc<DocSync>> {
         self.lsp.docs.get(path).cloned()
     }

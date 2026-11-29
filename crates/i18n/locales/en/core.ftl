@@ -508,3 +508,6 @@ core-lsp-rename-title = New name
 core-lsp-renamed = Renamed in { $files } files
 core-lsp-references-title = References ({ $count })
 core-lsp-no-references = No references found.
+core-command-toggle-word-wrap = Toggle word wrap
+core-command-next-problem = Go to next problem
+core-command-previous-problem = Go to previous problem

@@ -473,3 +473,6 @@ core-lsp-rename-title = 新しい名前
 core-lsp-renamed = { $files } 個のファイルで名前を変えました
 core-lsp-references-title = 使われている場所（{ $count }）
 core-lsp-no-references = 使われている場所は見つかりませんでした。
+core-command-toggle-word-wrap = 折り返しの切り替え
+core-command-next-problem = 次の問題へ
+core-command-previous-problem = 前の問題へ
