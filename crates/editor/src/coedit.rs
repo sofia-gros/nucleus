@@ -232,15 +232,16 @@ impl EditorPanel {
     }
 }
 
-/// 人ごとの色（つながった番号から。テーマの、見分けやすい色を順に）。
-fn peer_color(id: u64, cx: &gpui_kit::App) -> Hsla {
+/// 人ごとの色（つながった番号から。テーマの、見分けやすい色を順に）。カーソルとファイルの木の印で同じ色。
+pub fn peer_color(id: u64, cx: &gpui_kit::App) -> Hsla {
+    // 端末の色（青・赤・緑・黄・紫・水色）は、どのテーマでも色合いがはっきり違う。
     const COLORS: [Token; 6] = [
-        Token::Link,
-        Token::HighlightDeleted,
-        Token::HighlightCreated,
-        Token::HighlightWarning,
-        Token::HighlightModified,
-        Token::HighlightInfo,
+        Token::TerminalAnsiBlue,
+        Token::TerminalAnsiRed,
+        Token::TerminalAnsiGreen,
+        Token::TerminalAnsiYellow,
+        Token::TerminalAnsiMagenta,
+        Token::TerminalAnsiCyan,
     ];
     cx.token(COLORS[(id % COLORS.len() as u64) as usize])
 }

@@ -64,6 +64,7 @@ pub fn host_info() -> remote::HostInfo {
         home: dirs::home_dir().map(|h| remote::wire(&h)),
         os: std::env::consts::OS.to_string(),
         me: None,
+        presence: Vec::new(),
     }
 }
 

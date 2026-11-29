@@ -73,7 +73,11 @@ pub struct CollabHook {
     pub kick: Arc<dyn Fn(u64) + Send + Sync>,
     /// いまつながっている人（最初の一覧。あとは知らせで最新にする）。
     pub peers: Arc<dyn Fn() -> Vec<Peer> + Send + Sync>,
+    /// ほかの人が公開しているところへ入る（別のウィンドウで）。入れなかったら、理由を渡して呼ぶ。
+    pub join: Arc<JoinFn>,
 }
+
+type JoinFn = dyn Fn(String, Option<String>, Box<dyn FnOnce(String) + Send>) + Send + Sync;
 
 /// 共同開発のようす（gpui の Global）。
 #[derive(Default)]
@@ -192,6 +196,39 @@ impl Workspace {
         .detach();
     }
 
+    /// 誰がどのファイルにいるか（同時編集）を、ファイルの木に出す。入った人も、持ち主も。
+    pub(crate) fn watch_presence(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.remote().subscribe_where(|e| matches!(e, remote::Event::Presence(_)));
+        // 自分は出さない（持ち主は 0）。
+        let me = cx.host_info().me.as_ref().map(|p| p.id).unwrap_or(0);
+        // つないだときにいた人から。
+        let initial = cx.host_info().presence.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let first = futures::stream::iter([remote::Event::Presence(initial)]);
+            let mut rx = first.chain(rx);
+            while let Some(remote::Event::Presence(list)) = rx.next().await {
+                let ok = this.update(cx, |this, cx| {
+                    let mut by_path: std::collections::HashMap<std::path::PathBuf, Vec<(u64, String)>> =
+                        Default::default();
+                    for p in list.into_iter().filter(|p| p.peer != me) {
+                        by_path
+                            .entry(remote::unwire(&p.path))
+                            .or_default()
+                            .push((p.peer, p.name));
+                    }
+                    for people in by_path.values_mut() {
+                        people.sort_by_key(|(id, _)| *id);
+                    }
+                    this.project.update(cx, |p, cx| p.set_presence(by_path, cx));
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// 公開を始める。入りたい人が来たら、許した人ならそのまま、そうでなければ確かめる。
     pub(crate) fn start_publishing(&mut self, options: PublishOptions, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hook) = cx.try_global::<Collab>().and_then(|c| c.hook.clone()) else {
@@ -272,6 +309,37 @@ impl Workspace {
                 _ => e.update(cx, |e, cx| e.stop_coedit(cx)),
             }
         }
+    }
+
+    /// ほかの人が公開しているところへ、新しいウィンドウで入る。
+    fn join_other(&mut self, address: String, fingerprint: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hook) = cx.try_global::<Collab>().and_then(|c| c.hook.clone()) else {
+            return;
+        };
+        if address.trim().is_empty() {
+            return;
+        }
+        let (tx, rx) = oneshot::channel::<String>();
+        let fingerprint = Some(fingerprint.trim().to_string()).filter(|f| !f.is_empty());
+        (hook.join)(
+            address.trim().to_string(),
+            fingerprint,
+            Box::new(move |reason| {
+                let _ = tx.send(reason);
+            }),
+        );
+        let msg = cx.t("core.collab.joining");
+        window.push_notification(Notification::info(msg), cx);
+        cx.spawn_in(window, async move |_, cx| {
+            if let Ok(reason) = rx.await {
+                cx.update(|window, cx| {
+                    let msg = cx.t_args("core.collab.join-failed", &[("error", reason.into())]);
+                    window.push_notification(Notification::error(msg), cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn kick_peer(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -420,6 +488,9 @@ impl Workspace {
                 CollabPageEvent::Publish(o) => this.start_publishing(o.clone(), window, cx),
                 CollabPageEvent::Stop => this.stop_publishing(cx),
                 CollabPageEvent::Kick(id) => this.kick_peer(*id, cx),
+                CollabPageEvent::Join { address, fingerprint } => {
+                    this.join_other(address.clone(), fingerprint.clone(), window, cx)
+                }
             }));
         self.collab_page = Some(page.downgrade());
         self.dock_area.update(cx, |a, cx| {
@@ -438,6 +509,7 @@ pub enum CollabPageEvent {
     Publish(PublishOptions),
     Stop,
     Kick(u64),
+    Join { address: String, fingerprint: String },
 }
 
 pub struct CollabPage {
@@ -446,6 +518,8 @@ pub struct CollabPage {
     address: Entity<InputState>,
     port: Entity<InputState>,
     tls: bool,
+    join_address: Entity<InputState>,
+    join_fingerprint: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -458,6 +532,8 @@ impl CollabPage {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(current));
         let address = cx.new(|cx| InputState::new(window, cx).default_value("0.0.0.0"));
         let port = cx.new(|cx| InputState::new(window, cx).default_value("8443"));
+        let join_address = cx.new(|cx| InputState::new(window, cx).placeholder("https://192.168.1.10:8443/"));
+        let join_fingerprint = cx.new(|cx| InputState::new(window, cx).placeholder("AB:CD:…"));
         let subs = vec![
             cx.subscribe(&name, |_, input, e: &InputEvent, cx| {
                 // 入力を終えたら保存する。
@@ -485,6 +561,8 @@ impl CollabPage {
             address,
             port,
             tls: true,
+            join_address,
+            join_fingerprint,
             _subscriptions: subs,
         }
     }
@@ -694,6 +772,14 @@ impl Render for CollabPage {
                     .px_3()
                     .rounded_md()
                     .bg(cx.token(Token::MutedBackground))
+                    // カーソルやファイルの木の印と同じ色。
+                    .child(
+                        div()
+                            .size(px(10.))
+                            .flex_none()
+                            .rounded_full()
+                            .bg(editor::peer_color(p.id, cx)),
+                    )
                     .child(
                         Icon::new(if p.owner {
                             IconName::UserCheck
@@ -752,6 +838,45 @@ impl Render for CollabPage {
             })
             .children(rows);
 
+        let join = Self::section(cx.t("core.collab.join"), cx)
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.token(Token::MutedForeground))
+                    .child(cx.t("core.collab.join-hint")),
+            )
+            .child(
+                h_flex().gap_3().child(Self::label(cx.t("core.collab.url"), cx)).child(
+                    div()
+                        .w(px(420.))
+                        .child(editor::fields::input(&self.join_address, window, cx).small()),
+                ),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(Self::label(cx.t("core.collab.fingerprint"), cx))
+                    .child(
+                        div()
+                            .w(px(420.))
+                            .child(editor::fields::input(&self.join_fingerprint, window, cx).small()),
+                    ),
+            )
+            .child(
+                h_flex().child(
+                    Button::new("collab-join")
+                        .small()
+                        .outline()
+                        .icon(IconName::UserGroup)
+                        .label(cx.t("core.collab.join-button"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let address = this.join_address.read(cx).value().to_string();
+                            let fingerprint = this.join_fingerprint.read(cx).value().to_string();
+                            cx.emit(CollabPageEvent::Join { address, fingerprint });
+                        })),
+                ),
+            );
+
         div()
             .id("collab-page")
             .track_focus(&self.focus)
@@ -765,7 +890,8 @@ impl Render for CollabPage {
                     .py_6()
                     .child(me)
                     .child(publish)
-                    .child(people),
+                    .child(people)
+                    .child(join),
             )
     }
 }

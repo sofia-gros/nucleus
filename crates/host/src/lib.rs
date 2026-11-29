@@ -64,7 +64,13 @@ impl Host {
 
     /// 画面をつなぐ。`peer` があれば共同開発で入った人で、その `role` だけが許される。
     pub fn connect_as(&self, send: remote::Sender, peer: Option<remote::Peer>) -> Connection {
-        let id = self.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        // 入った人の番号は、いまいない人の中でいちばん小さいもの（色が重ならないように。持ち主は 0）。
+        let id = {
+            let peers = self.state.peers.lock().unwrap();
+            (1..)
+                .find(|n| !peers.iter().any(|(p, c)| p.id == *n && c.strong_count() > 0))
+                .expect("some number is free")
+        };
         let me = peer.map(|p| remote::Peer { id, ..p });
         let conn = Connection(Arc::new(ConnInner {
             host: self.clone(),
@@ -142,7 +148,11 @@ impl Host {
 
     /// つながっている全員に、いまの一覧を知らせる。
     fn broadcast_peers(&self) {
-        let list = self.peers();
+        self.broadcast(Event::Peers(self.peers()));
+    }
+
+    /// つながっている全員に知らせる。
+    pub(crate) fn broadcast(&self, event: Event) {
         let conns: Vec<_> = self
             .state
             .peers
@@ -152,8 +162,13 @@ impl Host {
             .filter_map(|(_, c)| c.upgrade())
             .collect();
         for c in conns {
-            Connection(c).event(Event::Peers(list.clone()));
+            Connection(c).event(event.clone());
         }
+    }
+
+    /// 誰がどのファイルにいるか（同時編集）。
+    pub fn presence(&self) -> Vec<remote::Presence> {
+        self.state.docs.presence()
     }
 }
 
@@ -273,8 +288,13 @@ impl Connection {
                 info.recent = None;
                 info.session = Some(serde_json::json!({ "root": root.map(fs::simplify) }).to_string());
                 info.me = Some(p.clone());
+                info.presence = self.0.host.presence();
                 return self.reply(id, Ok(Response::Bootstrap(info)));
             }
+        } else if matches!(request, Request::Bootstrap) {
+            let mut info = fs::host_info();
+            info.presence = self.0.host.presence();
+            return self.reply(id, Ok(Response::Bootstrap(info)));
         } else if let Request::Extension(bytes) = &request
             && let Ok(extension_host::wire::Call::SetRoot(root)) = extension_host::wire::decode(bytes)
         {
@@ -683,6 +703,10 @@ mod tests {
             panic!()
         };
         assert_eq!((peer, ranges), (0, vec![(5, 5)]));
+        // 誰がどのファイルにいるか: 持ち主（0）が a.txt に。
+        let here = host.presence();
+        assert_eq!(here.len(), 1);
+        assert_eq!((here[0].peer, here[0].path.ends_with("a.txt")), (0, true));
         // 閲覧のみの人は、開けるが変えられない。
         let c = coedit::SharedText::from_state(&block_on(viewer.doc_open(&f, None)).unwrap()).unwrap();
         let r = block_on(viewer.request(Request::DocUpdate {
@@ -696,6 +720,8 @@ mod tests {
             block_on(c.request(Request::DocClose { path: remote::wire(&f) })).unwrap();
         }
         assert!(host.state.docs.text(&remote::wire(&f)).is_none());
+        // 閉じたら、いなくなる。
+        assert!(host.presence().is_empty());
     }
 
     #[test]

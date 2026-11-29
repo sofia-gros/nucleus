@@ -288,6 +288,11 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
   `DocCursor`（名前つきで中継）・`DocClose` を扱う。エディタは自分の編集を `InputEditsEvent` から送り、
   ほかの人の変更は `apply_remote_edits`（vendor の手直し。カーソルを保ち、元に戻すの履歴に入れない）で入れる。
   入った人はいつも、持ち主は公開しているあいだ同時編集になる。
+- **誰がどこにいるか**: ホストはカーソルを送ってきたファイルを人ごとに覚え、変わるたびに `Event::Presence` を全員に送る
+  （つないだときの分は `HostInfo.presence`）。ファイルの木はその人の色（`editor::peer_color`、端末の 6 色。入った人の
+  番号は空いているいちばん小さいもの）で印を付ける。
+- **デスクトップから入る**: `nucleus --join <場所> --fingerprint <指紋>`。`nucleus_server::client::join` が WebSocket
+  （rustls。指紋を渡せば証明書の SHA-256 で確かめ、渡さなければふつうの認証局）でつなぎ、署名して入る。
 - `extension_host` は `native` 機能（wasmtime・ファイルからの読み込み・ダウンロード）を持たずにビルドでき、
   画面側はマニフェスト・ui の型・`ExtensionStore` と、ホストへの窓口（`WasmHost`）だけを使う。
 

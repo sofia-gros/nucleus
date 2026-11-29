@@ -122,6 +122,10 @@ pub struct ProjectPanel {
     marks: std::collections::HashMap<PathBuf, extension_host::FileState>,
     /// 状態のあるファイルを含むフォルダ（点を付ける）と、その中で一番目立たせる状態。
     marked_dirs: std::collections::HashMap<PathBuf, extension_host::FileState>,
+    /// 共同開発: ほかの人がいるファイル（人の番号と名前、番号順）。
+    presence: std::collections::HashMap<PathBuf, Vec<(u64, String)>>,
+    /// その人たちがいるファイルを含むフォルダ（閉じているときに印を出す）と、人とファイル。
+    presence_dirs: std::collections::HashMap<PathBuf, Vec<(u64, String, PathBuf)>>,
     /// 右クリックした項目（パス, フォルダか）。
     context_target: Option<(PathBuf, bool)>,
     /// ツリーの中で入力している名前（新しいファイル・フォルダ、名前の変更）。
@@ -158,6 +162,8 @@ impl ProjectPanel {
             scroll: UniformListScrollHandle::new(),
             context_target: None,
             marks: Default::default(),
+            presence: Default::default(),
+            presence_dirs: Default::default(),
             marked_dirs: Default::default(),
             editing: None,
             _watch_task: None,
@@ -239,6 +245,113 @@ impl ProjectPanel {
         self.marks = marks;
         self.marked_dirs = dirs;
         cx.notify();
+    }
+
+    /// 共同開発: ほかの人がいるファイルを置き換える。
+    pub fn set_presence(
+        &mut self,
+        presence: std::collections::HashMap<PathBuf, Vec<(u64, String)>>,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root();
+        let mut dirs: std::collections::HashMap<PathBuf, Vec<(u64, String, PathBuf)>> = Default::default();
+        for (path, people) in &presence {
+            for dir in path.ancestors().skip(1) {
+                if root.as_deref().is_some_and(|r| !dir.starts_with(r)) {
+                    break;
+                }
+                let list = dirs.entry(dir.to_path_buf()).or_default();
+                for (id, name) in people {
+                    if !list.iter().any(|(i, _, _)| i == id) {
+                        list.push((*id, name.clone(), path.clone()));
+                    }
+                }
+            }
+        }
+        for list in dirs.values_mut() {
+            list.sort_by_key(|(id, _, _)| *id);
+        }
+        self.presence = presence;
+        self.presence_dirs = dirs;
+        cx.notify();
+    }
+
+    /// 行に付ける、人の印（3 人まで少し重ねる）。マウスを乗せると、全員の名前（フォルダはファイルも）。
+    fn render_presence(&self, row: &Row, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        use gpui_kit::component::tooltip::Tooltip;
+        let people: Vec<(u64, String, Option<String>)> = if row.kind == EntryKind::Dir {
+            // 開いているフォルダは、中のファイルに出す。
+            if row.expanded {
+                return None;
+            }
+            self.presence_dirs
+                .get(&row.path)?
+                .iter()
+                .map(|(id, name, file)| {
+                    let rel = file.strip_prefix(&row.path).unwrap_or(file).display().to_string();
+                    (*id, name.clone(), Some(rel))
+                })
+                .collect()
+        } else {
+            self.presence
+                .get(&row.path)?
+                .iter()
+                .map(|(id, name)| (*id, name.clone(), None))
+                .collect()
+        };
+        if people.is_empty() {
+            return None;
+        }
+        let border = cx.token(Token::SidebarBackground);
+        let fg = cx.token(Token::Background);
+        let marks = people.iter().take(3).enumerate().map(|(i, (id, name, _))| {
+            let initial: String = name
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase().collect())
+                .unwrap_or_default();
+            div()
+                .size(px(16.))
+                .flex_none()
+                .rounded_full()
+                .border_1()
+                .border_color(border)
+                .bg(editor::peer_color(*id, cx))
+                .when(i > 0, |d| d.ml(px(-6.)))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(9.))
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .text_color(fg)
+                .child(initial)
+        });
+        let list: Vec<(gpui_kit::Hsla, String, Option<String>)> = people
+            .iter()
+            .map(|(id, name, file)| (editor::peer_color(*id, cx), name.clone(), file.clone()))
+            .collect();
+        let muted = cx.token(Token::MutedForeground);
+        Some(
+            h_flex()
+                .id(SharedString::from(format!("presence-{}", row.path.display())))
+                .flex_none()
+                .mr_1()
+                .children(marks)
+                .tooltip(move |window, cx| {
+                    let list = list.clone();
+                    Tooltip::element(move |_, _| {
+                        v_flex().gap_1().children(list.iter().map(|(color, name, file)| {
+                            h_flex()
+                                .gap_2()
+                                .child(div().size(px(8.)).rounded_full().bg(*color))
+                                .child(name.clone())
+                                .children(file.clone().map(|f| div().text_color(muted).child(f)))
+                        }))
+                    })
+                    .build(window, cx)
+                })
+                .into_any_element(),
+        )
     }
 
     /// フォルダを開く（閉じていれば。読み込みが要れば読む）。
@@ -526,6 +639,8 @@ impl ProjectPanel {
                         .child(SharedString::from(row.name.clone())),
                 )
             })
+            // 共同開発: ほかの人の印（Git の印より左）。
+            .children(self.render_presence(row, cx))
             // 右端の印: ファイルは状態の文字、フォルダは中に変更があれば点。
             .when_some(mark.filter(|m| *m != extension_host::FileState::Ignored), |d, m| {
                 let (letter, token) = mark_style(m);

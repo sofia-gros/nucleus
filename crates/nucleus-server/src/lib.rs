@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod cert;
+pub mod client;
 pub mod serve;
 
 use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};

@@ -660,6 +660,7 @@ impl Workspace {
             self.check_extension_updates(window, cx);
             self.check_app_update(window, cx);
             self.watch_peers(window, cx);
+            self.watch_presence(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();

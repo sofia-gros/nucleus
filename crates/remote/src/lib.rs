@@ -27,8 +27,8 @@ use futures::channel::{mpsc, oneshot};
 use project::{Entry, search::SearchOptions, search::SearchResult};
 use proto::Frame;
 pub use proto::{
-    CursorShape, ErrorKind, Event, HostInfo, Peer, ProcessOutput, ProcessSpec, RemoteError, Request, Response, Role,
-    TermCell, TermColor, TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
+    CursorShape, ErrorKind, Event, HostInfo, Peer, Presence, ProcessOutput, ProcessSpec, RemoteError, Request,
+    Response, Role, TermCell, TermColor, TermCursor, TermSize, TermUpdate, TerminalSpec, cell_flags, term_mode,
 };
 
 /// 送り出し口。符号化済みのフレームを相手に届ける。

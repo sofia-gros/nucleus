@@ -79,19 +79,14 @@ pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyho
         .fallback_service(ServeDir::new(&options.web_dir))
         .with_state(app.clone());
     let handle = axum_server::Handle::new();
-    let shown = if addr.ip().is_unspecified() {
-        SocketAddr::new([127, 0, 0, 1].into(), addr.port())
-    } else {
-        addr
-    };
-    let (url, fingerprint, task) = match &options.tls {
+    let (scheme, fingerprint, task) = match &options.tls {
         Tls::Off => {
             let server = axum_server::bind(addr).handle(handle.clone());
             let task = tokio::spawn(async move {
                 server.serve(router.into_make_service()).await?;
                 Ok(())
             });
-            (format!("http://{shown}/"), None, task)
+            ("http", None, task)
         }
         tls => {
             let (cert, key) = match tls {
@@ -107,19 +102,26 @@ pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyho
                 server.serve(router.into_make_service()).await?;
                 Ok(())
             });
-            (format!("https://{shown}/"), fingerprint, task)
+            ("https", fingerprint, task)
         }
     };
     // 待ち受けが始まるまで待つ（ポートが使われているなどの失敗を、ここで返す）。
-    match tokio::time::timeout(Duration::from_secs(5), handle.listening()).await {
-        Ok(Some(_)) => {}
+    let bound = match tokio::time::timeout(Duration::from_secs(5), handle.listening()).await {
+        Ok(Some(a)) => a,
         _ => {
             return match task.await {
                 Ok(Err(e)) => Err(e),
                 _ => Err(anyhow::anyhow!("{addr} で待ち受けられない")),
             };
         }
-    }
+    };
+    // 0.0.0.0 で待つときも、このマシンの場所で見せる（ポート 0 なら、決まったポートで）。
+    let shown = if bound.ip().is_unspecified() {
+        SocketAddr::new([127, 0, 0, 1].into(), bound.port())
+    } else {
+        bound
+    };
+    let url = format!("{scheme}://{shown}/");
     Ok(Running {
         url,
         fingerprint,

@@ -25,6 +25,7 @@ remote = { workspace = true, features = ["gpui"] }
 identity.workspace = true
 nucleus-server = { path = "../nucleus-server" }
 rand = "0.8"
+background.workspace = true
 
 [lints]
 workspace = true

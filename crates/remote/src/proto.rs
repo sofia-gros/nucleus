@@ -197,6 +197,8 @@ pub struct HostInfo {
     pub recent: Option<String>,
     /// このつながり（共同開発で入った人なら、その人と許されたこと）。
     pub me: Option<Peer>,
+    /// 同時編集: つないだときに、誰がどのファイルにいたか（あとは [`Event::Presence`]）。
+    pub presence: Vec<Presence>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -376,6 +378,17 @@ pub enum Event {
         name: String,
         ranges: Vec<(u32, u32)>,
     },
+    /// 同時編集: 誰がどのファイルを触っているか（カーソルのあるファイル）。全員に届く。
+    Presence(Vec<Presence>),
+}
+
+/// 同時編集で、ある人がいまいるファイル。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Presence {
+    /// [`Peer::id`]（持ち主は 0）。
+    pub peer: u64,
+    pub name: String,
+    pub path: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

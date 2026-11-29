@@ -8,27 +8,66 @@
 
 use gpui_kit::App;
 
+/// `--join <場所> [--fingerprint <指紋>]`: ほかの人が公開しているところへ入る。
+struct JoinArgs {
+    address: String,
+    fingerprint: Option<String>,
+}
+
+fn join_args() -> Option<JoinArgs> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let i = args.iter().position(|a| a == "--join")?;
+    let address = args.get(i + 1)?.clone();
+    let fingerprint = args
+        .iter()
+        .position(|a| a == "--fingerprint")
+        .and_then(|j| args.get(j + 1).cloned())
+        .filter(|f| !f.trim().is_empty());
+    Some(JoinArgs { address, fingerprint })
+}
+
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
+    // 入る: 持ち主が許すまで待ってから、ウィンドウを開く。だめなら理由を出して終える（呼んだ側が知らせる）。
+    let joined = join_args().map(|j| {
+        let data_dir = remote::unwire(&host::fs::host_info().data_dir);
+        let me = load_identity(&data_dir);
+        match nucleus_server::client::join(&j.address, j.fingerprint.as_deref(), &me) {
+            Ok(client) => client,
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        }
+    });
+
     gpui_kit::application()
         .with_assets(workspace::Assets)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             gpui_kit::init(cx);
-            // デスクトップ版は、ホストを同じプロセスの中で動かしてつなぐ。
-            let host = host::Host::new();
-            let client = host::local(&host);
-            // 同じプロセスのホストなので、すぐに答えが返る。
-            let info = match futures::executor::block_on(client.bootstrap()) {
-                Ok(i) => i,
-                Err(e) => {
-                    log::error!("ホストにつなげなかった: {e}");
-                    Default::default()
-                }
+            let paths = if let Some(client) = joined.clone() {
+                // ほかの人のところ: そのホストにつなぐ（開くのは、持ち主が開いているフォルダ）。
+                let info = futures::executor::block_on(client.bootstrap()).unwrap_or_default();
+                remote::set_global(client, info, cx);
+                Vec::new()
+            } else {
+                // デスクトップ版は、ホストを同じプロセスの中で動かしてつなぐ。
+                let host = host::Host::new();
+                let client = host::local(&host);
+                // 同じプロセスのホストなので、すぐに答えが返る。
+                let info = match futures::executor::block_on(client.bootstrap()) {
+                    Ok(i) => i,
+                    Err(e) => {
+                        log::error!("ホストにつなげなかった: {e}");
+                        Default::default()
+                    }
+                };
+                let data_dir = remote::unwire(&info.data_dir);
+                remote::set_global(client, info, cx);
+                workspace::collab::set_hook(collab_hook(&host, &data_dir), cx);
+                std::env::args_os().skip(1).map(std::path::PathBuf::from).collect()
             };
-            let data_dir = remote::unwire(&info.data_dir);
-            remote::set_global(client, info, cx);
-            workspace::collab::set_hook(collab_hook(&host, &data_dir), cx);
             if let Err(e) = cx.text_system().add_fonts(workspace::fonts()) {
                 log::error!("同梱フォントを読み込めなかった: {e}");
             }
@@ -41,7 +80,6 @@ fn main() {
             // Extension は起動後にバックグラウンドで読み込み、終わったものから反映する（最初のフレームは待たない）。
             workspace::start_extensions(cx);
 
-            let paths = std::env::args_os().skip(1).map(std::path::PathBuf::from).collect();
             if let Err(e) = workspace::open_main_window(paths, cx) {
                 log::error!("ウィンドウを開けなかった: {e}");
                 cx.quit();
@@ -171,11 +209,49 @@ fn collab_hook(host: &host::Host, data_dir: &std::path::Path) -> workspace::coll
         let host = host.clone();
         Arc::new(move || host.peers())
     };
+    // 入る: 別のプロセスで、このアプリをもう 1 つ開く。入れなかったら、その理由を知らせる。
+    let join = Arc::new(
+        |address: String, fingerprint: Option<String>, failed: Box<dyn FnOnce(String) + Send>| {
+            let exe = match std::env::current_exe() {
+                Ok(e) => e,
+                Err(e) => return failed(e.to_string()),
+            };
+            let mut cmd = background::command(&exe);
+            cmd.arg("--join").arg(&address);
+            if let Some(f) = &fingerprint {
+                cmd.arg("--fingerprint").arg(f);
+            }
+            cmd.stderr(std::process::Stdio::piped());
+            match cmd.spawn() {
+                Ok(mut child) => {
+                    std::thread::spawn(move || {
+                        // 最後の行だけ覚えておく（入れなかったときの理由）。
+                        let mut last = String::new();
+                        if let Some(e) = child.stderr.take() {
+                            use std::io::BufRead as _;
+                            for line in std::io::BufReader::new(e).lines().map_while(Result::ok) {
+                                if !line.trim().is_empty() {
+                                    last = line;
+                                }
+                            }
+                        }
+                        if let Ok(status) = child.wait()
+                            && status.code() == Some(2)
+                        {
+                            failed(last);
+                        }
+                    });
+                }
+                Err(e) => failed(e.to_string()),
+            }
+        },
+    );
     CollabHook {
         me: (name, uuid),
         rename,
         publish,
         kick,
         peers,
+        join,
     }
 }

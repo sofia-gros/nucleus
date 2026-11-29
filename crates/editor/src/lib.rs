@@ -1,6 +1,7 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
 mod coedit;
+pub use coedit::peer_color;
 pub mod diff;
 pub mod diff_view;
 pub mod fields;
