@@ -267,11 +267,16 @@ mod tests {
     fn builtin_extensions_load() {
         let (loaded, failed) = discover(None);
         assert!(failed.is_empty(), "{failed:?}");
-        let nord = loaded
-            .iter()
-            .find(|e| e.manifest.id == "nucleus.theme-nord")
-            .expect("nord is bundled");
-        assert!(nord.builtin);
+        // 組み込みは、なくてはならないもの（Git・Word Tools）だけ。ほかは一覧から入れる。
+        let mut ids: Vec<_> = loaded.iter().filter(|e| e.builtin).map(|e| e.manifest.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["nucleus.git", "nucleus.word-tools"]);
+    }
+
+    #[test]
+    fn theme_extensions_load_from_a_folder() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions-src/theme-nord");
+        let nord = load(Source::Dir(dir)).expect("nord loads");
         assert_eq!(nord.themes[0].name, "Nord");
         assert!(nord.warnings.is_empty(), "{:?}", nord.warnings);
     }

@@ -1,4 +1,4 @@
-# 組み込みのテーマ Extension の例。データだけなので WASM は持たない。
+# Nord のテーマ。データだけなので WASM は持たない（拡張機能の一覧から入れる）。
 id: nucleus.theme-nord
 name: Nord Theme
 version: 1.0.0

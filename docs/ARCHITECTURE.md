@@ -330,10 +330,10 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
    - 段階1（データ系の権限）を起動後にバックグラウンドで読み、UI スレッドで1回だけ反映する: `theme.colors`（テーマ一覧に追加）、`theme.tokens`（拡張 Token）、`locale.messages` / `locale.pack`（Fluent）、`language.grammars`（ファイルと言語の対応）。
    - テーマ・表示言語はパレットから選べる（`Theme: Select Theme…` / `Display Language: Select…`）。選んだ値はユーザー設定に1行だけ書き込む（コメントは残す）。
    - 設定 `disabled_extensions` で Extension を無効にできる。
-   - 例: 組み込みのテーマ Extension `extensions/nucleus.theme-nord`、言語パックの例 `examples/extensions/locale-es`。
+   - 例: テーマ Extension `extensions-src/theme-nord`（一覧から入れる）、言語パックの例 `examples/extensions/locale-es`。
    - 未対応: `theme.icons`（アイコンテーマ）、Extension からの tree-sitter 文法の読み込み（文法は今も Core に同梱。対応付けだけ Extension で足せる）。
 6. **P5 WASM:** `core@1` の API、コマンド、言語サーバーの起動設定 → LSP — **完了**
-   - `lsp`: 自前の LSP クライアント（JSON-RPC、読み書きは専用スレッド、位置は utf-32 を優先して交渉）。`contributes.language_servers` と `language: [servers]` + `process: [<コマンド>]` で起動する。組み込みの `extensions/nucleus.lang-rust`（rust-analyzer）。
+   - `lsp`: 自前の LSP クライアント（JSON-RPC、読み書きは専用スレッド、位置は utf-32 を優先して交渉）。`contributes.language_servers` と `language: [servers]` + `process: [<コマンド>]` で起動する。Rust は `extensions-src/lang-rust`（rust-analyzer。一覧から入れる）。組み込みは Git と Word Tools だけ。
    - エディタ: 診断（下線と Problems パネル、ステータスバーの件数）、補完、ホバー、定義へ移動（`F12`、別ファイルにも飛ぶ）。
    - WASM: wasmtime の Component Model。WIT は `crates/extension_api/wit/nucleus.wit`（`nucleus:extension@1.0.0`）、Extension 作者向けの SDK は `crates/extension_api`（crate 名 `nucleus-extension-api`、`export_extension!`）。`wasm32-wasip2` でビルドする。
    - ホスト関数（`core@1`）: `log` / `notify` / `workspace-root` / `read-file`（`workspace: [fs.read]`）/ `write-file`（`workspace: [fs.write]`）/ `active-document`（`editor: [read]`）/ `replace-active-text`（`editor: [edit]`、元に戻せる）/ `run-process`（`process: [<コマンド>]`、名前だけ。パスは不可）。権限は呼ぶたびに確かめ、なければエラーを返す。ファイルはワークスペースの中だけ（`..`・外への絶対パス・シンボリックリンクでの脱出を拒む）。

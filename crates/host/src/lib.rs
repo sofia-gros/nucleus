@@ -101,14 +101,24 @@ impl Host {
         self.state.owner.lock().unwrap().as_ref().map(|(n, _)| n.clone())
     }
 
-    /// つながっている人（持ち主を含む）。
+    /// つながっている人（持ち主を含む）。持ち主のアプリやパスワードで入ったブラウザは、まとめて 1 人にする。
     pub fn peers(&self) -> Vec<remote::Peer> {
         let owner = self.state.owner.lock().unwrap().clone();
+        let mut owner_seen = false;
         self.state
             .peers
             .lock()
             .unwrap()
             .iter()
+            .filter(|(p, c)| {
+                if c.strong_count() == 0 {
+                    return false;
+                }
+                if p.owner {
+                    return !std::mem::replace(&mut owner_seen, true);
+                }
+                true
+            })
             .map(|(p, _)| match (&owner, p.owner) {
                 (Some((name, uuid)), true) => remote::Peer {
                     name: name.clone(),
@@ -141,8 +151,14 @@ impl Host {
         self.broadcast_peers();
     }
 
-    fn remove_peer(&self, id: u64) {
-        self.state.peers.lock().unwrap().retain(|(p, _)| p.id != id);
+    /// つながりが切れた: 一覧から消す（入った人も、持ち主と同じ扱いの画面も。番号ではなく、つながりで見分ける）。
+    fn remove_peer(&self, conn: &Arc<ConnInner>) {
+        let me = Arc::downgrade(conn);
+        self.state
+            .peers
+            .lock()
+            .unwrap()
+            .retain(|(_, c)| !c.ptr_eq(&me) && c.strong_count() > 0);
         self.broadcast_peers();
     }
 
@@ -230,10 +246,7 @@ impl Connection {
         if self.0.closed.swap(true, Ordering::SeqCst) {
             return;
         }
-        let id = self.0.me.lock().unwrap().as_ref().map(|p| p.id);
-        if let Some(id) = id {
-            self.0.host.remove_peer(id);
-        }
+        self.0.host.remove_peer(&self.0);
         self.0.host.state.docs.close_all(self);
         self.0.watcher.lock().unwrap().take();
         self.0.terminals.lock().unwrap().clear();
@@ -842,6 +855,14 @@ mod tests {
         assert!(info.session.unwrap().contains("shared"));
         assert_eq!(info.me.unwrap().role, remote::Role::Edit);
         // 一覧: 持ち主はいない（このテストでは）、入った人は 2 人。
+        assert_eq!(host.peers().len(), 2);
+        // 持ち主と同じ扱いの画面（パスワードで入ったブラウザなど）も、切れたら一覧から消える。
+        let browser = host.connect(Box::new(|_| {}));
+        let app = host.connect(Box::new(|_| {}));
+        // 持ち主と同じ扱いの画面は、いくつあっても 1 人として出す。
+        assert_eq!(host.peers().len(), 3);
+        browser.close();
+        app.close();
         assert_eq!(host.peers().len(), 2);
     }
 
