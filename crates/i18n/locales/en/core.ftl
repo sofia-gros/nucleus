@@ -496,3 +496,6 @@ core-command-zoom-out = Zoom out
 core-command-zoom-reset = Reset zoom
 core-command-open-keybindings = Open keyboard shortcuts (keybindings.json)
 core-keymap-errors = Some key bindings could not be read: { $errors }
+core-command-close-all-tabs = Close all tabs
+core-command-close-other-tabs = Close other tabs
+core-command-reopen-closed-tab = Reopen closed tab

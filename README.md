@@ -109,7 +109,8 @@ cargo run -p nucleus -- path/to/project
 | `Ctrl+W` | タブを閉じる |
 | `Ctrl+F` / `Ctrl+H` | ファイル内を検索 / 置換（`F3` / `Shift+F3` で次 / 前） |
 | `Ctrl+,` | 設定ファイルを開く |
-| `Ctrl+`` ` `` / `Ctrl+Shift+T` | ターミナルの表示切り替え / 新しいターミナル |
+| `Ctrl+`` ` `` / `Ctrl+Shift+`` ` `` | ターミナルの表示切り替え / 新しいターミナル |
+| `Ctrl+Shift+T` | 閉じたタブを開き直す |
 | `Ctrl+Shift+V`（ターミナル内） | 貼り付け |
 | `F12` | 定義へ移動 |
 | `Ctrl+Alt+S` | 行を並べ替える（組み込み Extension「Word Tools」） |

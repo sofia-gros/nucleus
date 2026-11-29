@@ -123,8 +123,73 @@ impl Workspace {
         .detach();
     }
 
+    /// タブをまとめて閉じる（`others` なら、いまのタブ以外）。未保存のものがあれば、まとめて確かめる。
+    pub(crate) fn close_editors(&mut self, others: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let keep = if others {
+            self.active_editor(cx).map(|e| e.entity_id())
+        } else {
+            None
+        };
+        let targets: Vec<Entity<EditorPanel>> = self
+            .editors
+            .values()
+            .filter_map(|e| e.upgrade())
+            .filter(|e| Some(e.entity_id()) != keep)
+            .collect();
+        let dirty: Vec<_> = targets.iter().filter(|e| e.read(cx).is_dirty()).cloned().collect();
+        if dirty.is_empty() {
+            for e in targets {
+                self.remove_editor(e, window, cx);
+            }
+            return;
+        }
+        let message = cx.t_args("core.prompt.unsaved-many", &[("count", dirty.len().into())]);
+        let detail = cx.t("core.prompt.unsaved-detail");
+        let answers = [
+            cx.t("core.prompt.save-all"),
+            cx.t("core.prompt.dont-save"),
+            cx.t("core.prompt.cancel"),
+        ];
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &message,
+            Some(&detail),
+            &answers.iter().map(|a| a.as_ref()).collect::<Vec<&str>>(),
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(choice) = answer.await else { return };
+            match choice {
+                0 => {
+                    for e in &dirty {
+                        let Ok(save) = this.update(cx, |_, cx| e.update(cx, |e, cx| e.save(cx))) else {
+                            return;
+                        };
+                        if save.await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                1 => {}
+                _ => return,
+            }
+            this.update_in(cx, |this, window, cx| {
+                for e in targets {
+                    this.remove_editor(e, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn remove_editor(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
         let path = editor.read(cx).path().to_path_buf();
+        self.closed_tabs.retain(|p| *p != path);
+        self.closed_tabs.push(path.clone());
+        if self.closed_tabs.len() > 30 {
+            self.closed_tabs.remove(0);
+        }
         editor.update(cx, |e, cx| e.stop_coedit(cx));
         self.editors.remove(&path);
         self.open_order.retain(|p| *p != path);

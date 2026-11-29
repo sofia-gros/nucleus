@@ -109,6 +109,9 @@ actions!(
         ZoomOut,
         ZoomReset,
         OpenKeybindings,
+        CloseAllEditors,
+        CloseOtherEditors,
+        ReopenClosedEditor,
     ]
 );
 
@@ -176,7 +179,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-`", ToggleTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-`", NewTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-~", NewTerminal, Some(CONTEXT)),
-        KeyBinding::new("ctrl-shift-t", NewTerminal, Some(CONTEXT)),
+        // VS Code と同じく、Ctrl+Shift+T は閉じたタブを開き直す（新しいターミナルは Ctrl+Shift+`）。
+        KeyBinding::new("ctrl-shift-t", ReopenClosedEditor, Some(CONTEXT)),
+        KeyBinding::new("ctrl-k ctrl-w", CloseAllEditors, Some(CONTEXT)),
         KeyBinding::new("ctrl-q", Quit, None),
     ]);
     cx.on_action(|_: &Quit, cx| cx.quit());
@@ -289,6 +294,8 @@ pub struct Workspace {
     pending_active: Option<PathBuf>,
     /// 読み込み後に移動する位置（定義へのジャンプ、Problems から開いたとき）。
     pending_positions: HashMap<PathBuf, lsp_types::Position>,
+    /// 閉じたタブ（新しいものが後ろ。開き直すため）。
+    closed_tabs: Vec<PathBuf>,
     lsp: language_support::LanguageSupport,
     problems: Entity<problems::ProblemsPanel>,
     search: Entity<search_panel::SearchPanel>,
@@ -448,6 +455,7 @@ impl Workspace {
             loading: HashSet::new(),
             pending_active: None,
             pending_positions: HashMap::new(),
+            closed_tabs: Vec::new(),
             lsp: Default::default(),
             problems: problems_panel,
             search: search_panel,
@@ -1083,6 +1091,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))
             .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseAllEditors, window, cx| this.close_editors(false, window, cx)))
+            .on_action(cx.listener(|this, _: &CloseOtherEditors, window, cx| this.close_editors(true, window, cx)))
+            .on_action(cx.listener(|this, _: &ReopenClosedEditor, window, cx| {
+                if let Some(path) = this.closed_tabs.pop() {
+                    this.open_file(path, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &OpenKeybindings, window, cx| this.open_keybindings(window, cx)))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.0), window, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.0), window, cx)))

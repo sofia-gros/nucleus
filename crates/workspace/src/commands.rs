@@ -66,6 +66,15 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.open-collab", IconName::UserGroup, || {
             Box::new(crate::OpenCollab)
         }),
+        c("core.command.close-all-tabs", IconName::X, || {
+            Box::new(crate::CloseAllEditors)
+        }),
+        c("core.command.close-other-tabs", IconName::X, || {
+            Box::new(crate::CloseOtherEditors)
+        }),
+        c("core.command.reopen-closed-tab", IconName::RefreshCw, || {
+            Box::new(crate::ReopenClosedEditor)
+        }),
         c("core.command.close-tab", IconName::X, || Box::new(CloseActiveEditor)),
         c("core.command.toggle-terminal", IconName::Terminal, || {
             Box::new(ToggleTerminal)

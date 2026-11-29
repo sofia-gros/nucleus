@@ -461,3 +461,6 @@ core-command-zoom-out = 文字を小さく
 core-command-zoom-reset = 文字の大きさを元に戻す
 core-command-open-keybindings = キーの割り当てを開く（keybindings.json）
 core-keymap-errors = キーの割り当てに読めないものがありました: { $errors }
+core-command-close-all-tabs = すべてのタブを閉じる
+core-command-close-other-tabs = ほかのタブを閉じる
+core-command-reopen-closed-tab = 閉じたタブを開き直す
