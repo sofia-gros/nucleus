@@ -584,8 +584,9 @@ impl Workspace {
         self.attach_editor_views(&panel, window, cx);
         self.refresh_diff_base(&panel, cx);
         // 共同開発のあいだは、同時編集にする（入った人はいつも、持ち主は公開しているあいだ）。
-        if is_guest(cx) || collab::Collab::published(cx).is_some() {
-            let owner = !is_guest(cx);
+        // ブラウザ版はいつも（アプリと同じフォルダを、スマホなどから開いていることがある）。
+        if is_guest(cx) || collab::Collab::sharing(cx) || cfg!(target_family = "wasm") {
+            let owner = !is_guest(cx) && !cfg!(target_family = "wasm");
             panel.update(cx, |e, cx| e.start_coedit(owner, window, cx));
         }
         // 閲覧のみで入っているときは、書き換えられないようにしておく。

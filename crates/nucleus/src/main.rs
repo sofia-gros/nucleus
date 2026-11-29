@@ -193,10 +193,23 @@ fn collab_hook(host: &host::Host, data_dir: &std::path::Path) -> workspace::coll
                     });
                     Box::pin(async move { rx.await.ok().flatten() })
                 });
+                let any_address = o.host == "0.0.0.0";
+                // パスワードが空なら作る。
+                let password = o.password.map(|p| {
+                    if p.trim().is_empty() {
+                        nucleus_server::auth::generate_password()
+                    } else {
+                        p
+                    }
+                });
+                let gate = match &password {
+                    Some(p) => nucleus_server::Gate::Password(p.clone()),
+                    None => nucleus_server::Gate::Approval(approve),
+                };
                 let options = nucleus_server::Options {
                     host: o.host,
                     port: o.port,
-                    gate: nucleus_server::Gate::Approval(approve),
+                    gate,
                     tls: if o.tls {
                         nucleus_server::Tls::SelfSigned
                     } else {
@@ -205,8 +218,15 @@ fn collab_hook(host: &host::Host, data_dir: &std::path::Path) -> workspace::coll
                     web_dir: web_dir(),
                 };
                 let running = nucleus_server::start(options, host.clone()).map_err(|e| format!("{e:#}"))?;
+                // ほかの機器から開く場所: この PC の LAN の IP アドレスで。
+                let lan_url = any_address
+                    .then(lan_ip)
+                    .flatten()
+                    .map(|ip| running.url.replace("127.0.0.1", &ip));
                 Ok(Published {
                     url: running.url.clone(),
+                    lan_url,
+                    password,
                     fingerprint: running.fingerprint.clone(),
                     stop: Box::new(move || running.stop()),
                 })
@@ -266,4 +286,12 @@ fn collab_hook(host: &host::Host, data_dir: &std::path::Path) -> workspace::coll
         peers,
         join,
     }
+}
+
+/// この PC の LAN の IP アドレス（外へ出るときに使うもの。実際には何も送らない）。
+fn lan_ip() -> Option<String> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:80").ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then(|| ip.to_string())
 }

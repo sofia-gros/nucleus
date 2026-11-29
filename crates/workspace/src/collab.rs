@@ -43,12 +43,19 @@ pub struct PublishOptions {
     pub host: String,
     pub port: u16,
     pub tls: bool,
+    /// あれば、パスワードで入るサーバー（ほかの機器のブラウザから自分で使う。入った人は持ち主と同じにすべてできる）。
+    /// なければ、名前と UUID を見て許すサーバー（共同開発）。
+    pub password: Option<String>,
 }
 
 /// 公開中のサーバー。
 pub struct Published {
     pub url: String,
+    /// ほかの機器から開く場所（この PC の LAN の IP アドレスで）。
+    pub lan_url: Option<String>,
     pub fingerprint: Option<String>,
+    /// パスワードで入るサーバーの、実際のパスワード（空で頼んだときは作ったもの）。
+    pub password: Option<String>,
     pub stop: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -86,6 +93,8 @@ pub struct Collab {
     pub name: String,
     pub uuid: String,
     published: Option<Arc<Published>>,
+    /// Web サーバー（パスワードつき）と、そのパスワード。
+    personal: Option<(Arc<Published>, String)>,
     pub peers: Vec<Peer>,
 }
 
@@ -98,6 +107,16 @@ impl Collab {
 
     pub fn published(cx: &App) -> Option<Arc<Published>> {
         cx.try_global::<Collab>().and_then(|c| c.published.clone())
+    }
+
+    /// Web サーバー（起動していれば）と、そのパスワード。
+    pub fn personal(cx: &App) -> Option<(Arc<Published>, String)> {
+        cx.try_global::<Collab>().and_then(|c| c.personal.clone())
+    }
+
+    /// 同時編集にするか（公開しているか、Web サーバーが動いているか）。
+    pub fn sharing(cx: &App) -> bool {
+        Collab::published(cx).is_some() || Collab::personal(cx).is_some()
     }
 
     /// 自分以外につながっている人の数。
@@ -117,6 +136,7 @@ pub fn set_hook(hook: CollabHook, cx: &mut App) {
         name,
         uuid,
         published: None,
+        personal: None,
         peers,
     });
 }
@@ -296,7 +316,52 @@ impl Workspace {
         if cx.has_global::<Collab>() {
             cx.global_mut::<Collab>().published = None;
         }
-        self.set_coedit(false, &mut None, cx);
+        if !Collab::sharing(cx) {
+            self.set_coedit(false, &mut None, cx);
+        }
+        cx.notify();
+    }
+
+    /// Web サーバーを公開する（パスワードで入り、ほかの機器のブラウザから使う）。
+    pub(crate) fn start_personal(&mut self, options: PublishOptions, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hook) = cx.try_global::<Collab>().and_then(|c| c.hook.clone()) else {
+            return;
+        };
+        if Collab::personal(cx).is_some() {
+            return;
+        }
+        let (tx, _rx) = mpsc::unbounded::<JoinAsk>();
+        let task = cx.background_spawn(async move { (hook.publish)(options, tx) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            cx.update(|window, cx| match result {
+                Ok(p) => {
+                    let password = p.password.clone().unwrap_or_default();
+                    cx.global_mut::<Collab>().personal = Some((Arc::new(p), password));
+                    cx.refresh_windows();
+                    this.update(cx, |this, cx| this.set_coedit(true, &mut Some(window), cx))
+                        .ok();
+                }
+                Err(e) => {
+                    let msg = cx.t_args("core.collab.publish-failed", &[("error", e.into())]);
+                    window.push_notification(Notification::error(msg), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn stop_personal(&mut self, cx: &mut Context<Self>) {
+        if let Some((p, _)) = Collab::personal(cx) {
+            (p.stop)();
+        }
+        if cx.has_global::<Collab>() {
+            cx.global_mut::<Collab>().personal = None;
+        }
+        if !Collab::sharing(cx) {
+            self.set_coedit(false, &mut None, cx);
+        }
         cx.notify();
     }
 
@@ -488,6 +553,8 @@ impl Workspace {
                 CollabPageEvent::Publish(o) => this.start_publishing(o.clone(), window, cx),
                 CollabPageEvent::Stop => this.stop_publishing(cx),
                 CollabPageEvent::Kick(id) => this.kick_peer(*id, cx),
+                CollabPageEvent::StartPersonal(o) => this.start_personal(o.clone(), window, cx),
+                CollabPageEvent::StopPersonal => this.stop_personal(cx),
                 CollabPageEvent::Join { address, fingerprint } => {
                     this.join_other(address.clone(), fingerprint.clone(), window, cx)
                 }
@@ -510,6 +577,8 @@ pub enum CollabPageEvent {
     Stop,
     Kick(u64),
     Join { address: String, fingerprint: String },
+    StartPersonal(PublishOptions),
+    StopPersonal,
 }
 
 pub struct CollabPage {
@@ -520,6 +589,8 @@ pub struct CollabPage {
     tls: bool,
     join_address: Entity<InputState>,
     join_fingerprint: Entity<InputState>,
+    personal_port: Entity<InputState>,
+    personal_password: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -532,6 +603,9 @@ impl CollabPage {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(current));
         let address = cx.new(|cx| InputState::new(window, cx).default_value("0.0.0.0"));
         let port = cx.new(|cx| InputState::new(window, cx).default_value("8443"));
+        let personal_port = cx.new(|cx| InputState::new(window, cx).default_value("8444"));
+        let personal_password =
+            cx.new(|cx| InputState::new(window, cx).placeholder(cx.t("core.collab.personal-password-auto")));
         let join_address = cx.new(|cx| InputState::new(window, cx).placeholder("https://192.168.1.10:8443/"));
         let join_fingerprint = cx.new(|cx| InputState::new(window, cx).placeholder("AB:CD:…"));
         let subs = vec![
@@ -563,6 +637,8 @@ impl CollabPage {
             tls: true,
             join_address,
             join_fingerprint,
+            personal_port,
+            personal_password,
             _subscriptions: subs,
         }
     }
@@ -581,6 +657,124 @@ impl CollabPage {
             .text_sm()
             .text_color(cx.token(Token::MutedForeground))
             .child(text)
+    }
+}
+
+impl CollabPage {
+    /// 「Web サーバーを公開」: アプリの中にパスワードで入るサーバーを建て、ほかの機器のブラウザから使う。
+    fn render_personal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::Div {
+        let section = Self::section(cx.t("core.collab.personal"), cx).child(
+            div()
+                .text_sm()
+                .text_color(cx.token(Token::MutedForeground))
+                .child(cx.t("core.collab.personal-hint")),
+        );
+        let copyable = |id: &'static str, text: String, cx: &mut Context<Self>| {
+            h_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_family("JetBrains Mono")
+                        .text_color(cx.token(Token::Foreground))
+                        .child(text.clone()),
+                )
+                .child(
+                    Button::new(id)
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::Copy)
+                        .tooltip(cx.t("core.collab.copy"))
+                        .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))),
+                )
+        };
+        match Collab::personal(cx) {
+            Some((p, password)) => {
+                let open = p.lan_url.clone().unwrap_or_else(|| p.url.clone());
+                section
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(Self::label(cx.t("core.collab.personal-open"), cx))
+                            .child(copyable("copy-personal-url", open, cx)),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(Self::label(cx.t("core.collab.personal-password"), cx))
+                            .child(copyable("copy-personal-password", password, cx)),
+                    )
+                    .children(p.fingerprint.clone().map(|f| {
+                        h_flex()
+                            .gap_3()
+                            .items_start()
+                            .child(Self::label(cx.t("core.collab.fingerprint"), cx))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .font_family("JetBrains Mono")
+                                    .child(f),
+                            )
+                    }))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.token(Token::MutedForeground))
+                            .child(cx.t("core.collab.personal-running-hint")),
+                    )
+                    .child(
+                        h_flex().child(
+                            Button::new("personal-stop")
+                                .small()
+                                .danger()
+                                .label(cx.t("core.collab.personal-stop"))
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(CollabPageEvent::StopPersonal))),
+                        ),
+                    )
+            }
+            None => section
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .child(Self::label(cx.t("core.collab.personal-port"), cx))
+                        .child(
+                            div()
+                                .w(px(90.))
+                                .child(editor::fields::input(&self.personal_port, window, cx).small()),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .child(Self::label(cx.t("core.collab.personal-password"), cx))
+                        .child(
+                            div()
+                                .w(px(320.))
+                                .child(editor::fields::input(&self.personal_password, window, cx).small()),
+                        ),
+                )
+                .child(
+                    h_flex().child(
+                        Button::new("personal-start")
+                            .small()
+                            .primary()
+                            .icon(IconName::RadioTower)
+                            .label(cx.t("core.collab.personal-start"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let port = this.personal_port.read(cx).value().trim().parse().unwrap_or(8444);
+                                let password = this.personal_password.read(cx).value().trim().to_string();
+                                cx.emit(CollabPageEvent::StartPersonal(PublishOptions {
+                                    host: "0.0.0.0".into(),
+                                    port,
+                                    tls: true,
+                                    password: Some(password),
+                                }));
+                            })),
+                    ),
+                ),
+        }
     }
 }
 
@@ -756,6 +950,7 @@ impl Render for CollabPage {
                                     host,
                                     port,
                                     tls: this.tls,
+                                    password: None,
                                 }));
                             })),
                     ),
@@ -838,6 +1033,7 @@ impl Render for CollabPage {
             })
             .children(rows);
 
+        let personal = self.render_personal(window, cx);
         let join = Self::section(cx.t("core.collab.join"), cx)
             .child(
                 div()
@@ -891,6 +1087,7 @@ impl Render for CollabPage {
                     .child(me)
                     .child(publish)
                     .child(people)
+                    .child(personal)
                     .child(join),
             )
     }
