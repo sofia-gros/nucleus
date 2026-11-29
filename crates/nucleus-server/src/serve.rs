@@ -114,7 +114,9 @@ pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyho
                 .then(|| crate::cert::fingerprint(&cert))
                 .transpose()?;
             let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
-            let server = axum_server::bind_rustls(addr, config).handle(handle.clone());
+            // 「https://」を付けずに開かれても（http で来ても）、https へ案内する。
+            let acceptor = axum_server::tls_rustls::RustlsAcceptor::new(config).acceptor(RedirectPlainHttp);
+            let server = axum_server::bind(addr).acceptor(acceptor).handle(handle.clone());
             let task = tokio::spawn(async move {
                 server.serve(router.into_make_service()).await?;
                 Ok(())
@@ -361,4 +363,71 @@ input:focus{{outline:none;border-color:#61afef}} button{{margin-top:14px;width:1
 <input type="password" name="password" placeholder="パスワード / Password" autofocus autocomplete="current-password">
 <button type="submit">ログイン / Log in</button></form></body></html>"#
     )
+}
+
+/// TLS の前に置く受け付け。最初のバイトが TLS の始まり（0x16）でなければ、http で来たとみなして
+/// 同じ場所の https へ案内して閉じる（ブラウザで「https://」を付けずに開いたとき、TLS のエラーの
+/// バイト列が文字化けして見えるのを防ぐ）。
+#[derive(Clone, Copy)]
+struct RedirectPlainHttp;
+
+impl<S: Send + 'static> axum_server::accept::Accept<tokio::net::TcpStream, S> for RedirectPlainHttp {
+    type Stream = tokio::net::TcpStream;
+    type Service = S;
+    type Future =
+        std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<(tokio::net::TcpStream, S)>> + Send>>;
+
+    fn accept(&self, stream: tokio::net::TcpStream, service: S) -> Self::Future {
+        Box::pin(async move {
+            let mut first = [0u8; 1];
+            let n = tokio::time::timeout(Duration::from_secs(10), stream.peek(&mut first))
+                .await
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "何も届かない"))??;
+            if n == 1 && first[0] != 0x16 {
+                redirect_to_https(stream).await;
+                return Err(std::io::Error::other("http で来たので https へ案内した"));
+            }
+            Ok((stream, service))
+        })
+    }
+}
+
+async fn redirect_to_https(mut stream: tokio::net::TcpStream) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let mut buf = vec![0u8; 8192];
+    let mut len = 0;
+    // 頼みごとの見出し（空行まで）を読む。
+    while len < buf.len() {
+        match tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf[len..])).await {
+            Ok(Ok(0)) | Err(_) | Ok(Err(_)) => break,
+            Ok(Ok(n)) => len += n,
+        }
+        if buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
+    }
+    let head = String::from_utf8_lossy(&buf[..len]);
+    let path = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .filter(|p| p.starts_with('/'))
+        .unwrap_or("/");
+    let host = head
+        .lines()
+        .find_map(|l| {
+            l.split_once(':')
+                .filter(|(k, _)| k.eq_ignore_ascii_case("host"))
+                .map(|(_, v)| v.trim())
+        })
+        .filter(|h| !h.is_empty() && !h.contains(['\r', '\n', ' ']));
+    let response = match host {
+        Some(host) => format!(
+            "HTTP/1.1 301 Moved Permanently\r\nLocation: https://{host}{path}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ),
+        None => "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 34\r\nConnection: close\r\n\r\nPlease open this address with https://"
+            .to_string(),
+    };
+    let _ = stream.write_all(response.as_bytes()).await;
+    let _ = stream.shutdown().await;
 }
