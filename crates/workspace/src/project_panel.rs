@@ -302,28 +302,29 @@ impl ProjectPanel {
         if people.is_empty() {
             return None;
         }
-        let border = cx.token(Token::SidebarBackground);
-        let fg = cx.token(Token::Background);
+        // 輪の中に頭文字（Git の印の小さな点・文字と見分けがつくように）。重なっても見えるよう、中は木の背景色で塗る。
+        let back = cx.token(Token::SidebarBackground);
         let marks = people.iter().take(3).enumerate().map(|(i, (id, name, _))| {
             let initial: String = name
                 .chars()
                 .next()
                 .map(|c| c.to_uppercase().collect())
                 .unwrap_or_default();
+            let color = editor::peer_color(*id, cx);
             div()
                 .size(px(16.))
                 .flex_none()
                 .rounded_full()
-                .border_1()
-                .border_color(border)
-                .bg(editor::peer_color(*id, cx))
-                .when(i > 0, |d| d.ml(px(-6.)))
+                .border_2()
+                .border_color(color)
+                .bg(back)
+                .when(i > 0, |d| d.ml(px(-5.)))
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(px(9.))
                 .font_weight(gpui_kit::FontWeight::BOLD)
-                .text_color(fg)
+                .text_color(color)
                 .child(initial)
         });
         let list: Vec<(gpui_kit::Hsla, String, Option<String>)> = people
@@ -335,7 +336,6 @@ impl ProjectPanel {
             h_flex()
                 .id(SharedString::from(format!("presence-{}", row.path.display())))
                 .flex_none()
-                .mr_1()
                 .children(marks)
                 .tooltip(move |window, cx| {
                     let list = list.clone();
@@ -570,6 +570,7 @@ impl ProjectPanel {
         let selected = self.selected.as_ref() == Some(&row.path);
         let is_dir = row.kind == EntryKind::Dir;
         let mark = self.marks.get(&row.path).copied();
+        let presence = self.render_presence(row, cx);
         let dir_mark = if is_dir {
             self.marked_dirs.get(&row.path).copied()
         } else {
@@ -623,24 +624,30 @@ impl ProjectPanel {
                 if renaming {
                     return d.child(self.render_edit_input(window, cx));
                 }
+                // 名前のすぐ後ろに、ほかの人の印（右端は Git の印だけにする）。
                 d.child(
-                    div()
+                    h_flex()
                         .flex_1()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_sm()
-                        .when(row.depth == 0, |d| d.font_weight(gpui_kit::FontWeight::MEDIUM))
-                        .text_color(match mark.or(dir_mark) {
-                            Some(m) => cx.token(mark_style(m).1),
-                            None if selected => cx.token(Token::SidebarAccentForeground),
-                            None => cx.token(Token::SidebarForeground),
-                        })
-                        .child(SharedString::from(row.name.clone())),
+                        .min_w_0()
+                        .gap_1()
+                        .child(
+                            div()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_sm()
+                                .when(row.depth == 0, |d| d.font_weight(gpui_kit::FontWeight::MEDIUM))
+                                .text_color(match mark.or(dir_mark) {
+                                    Some(m) => cx.token(mark_style(m).1),
+                                    None if selected => cx.token(Token::SidebarAccentForeground),
+                                    None => cx.token(Token::SidebarForeground),
+                                })
+                                .child(SharedString::from(row.name.clone())),
+                        )
+                        .children(presence),
                 )
             })
-            // 共同開発: ほかの人の印（Git の印より左）。
-            .children(self.render_presence(row, cx))
             // 右端の印: ファイルは状態の文字、フォルダは中に変更があれば点。
             .when_some(mark.filter(|m| *m != extension_host::FileState::Ignored), |d, m| {
                 let (letter, token) = mark_style(m);

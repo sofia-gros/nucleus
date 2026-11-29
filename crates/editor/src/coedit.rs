@@ -234,14 +234,14 @@ impl EditorPanel {
 
 /// 人ごとの色（つながった番号から。テーマの、見分けやすい色を順に）。カーソルとファイルの木の印で同じ色。
 pub fn peer_color(id: u64, cx: &gpui_kit::App) -> Hsla {
-    // 端末の色（青・赤・緑・黄・紫・水色）は、どのテーマでも色合いがはっきり違う。
+    // 端末の色の青・紫・水色（Git の印が使う赤・黄・緑は使わない）。明るいほうも足して 6 色。
     const COLORS: [Token; 6] = [
         Token::TerminalAnsiBlue,
-        Token::TerminalAnsiRed,
-        Token::TerminalAnsiGreen,
-        Token::TerminalAnsiYellow,
         Token::TerminalAnsiMagenta,
         Token::TerminalAnsiCyan,
+        Token::TerminalAnsiBrightBlue,
+        Token::TerminalAnsiBrightMagenta,
+        Token::TerminalAnsiBrightCyan,
     ];
     cx.token(COLORS[(id % COLORS.len() as u64) as usize])
 }
