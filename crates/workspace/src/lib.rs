@@ -27,6 +27,7 @@ mod extension_bridge;
 mod extension_view;
 mod extensions_page;
 mod finder;
+mod keymap;
 mod language_support;
 mod menus;
 mod palette;
@@ -103,6 +104,11 @@ actions!(
         OpenSettingsJson,
         UpdateApp,
         OpenCollab,
+        GoToLine,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
+        OpenKeybindings,
     ]
 );
 
@@ -156,6 +162,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-shift-p", CommandPalette, Some(CONTEXT)),
         KeyBinding::new("f1", CommandPalette, Some(CONTEXT)),
         KeyBinding::new("ctrl-p", FindFile, Some(CONTEXT)),
+        KeyBinding::new("ctrl-g", GoToLine, Some(CONTEXT)),
+        KeyBinding::new("ctrl-=", ZoomIn, Some(CONTEXT)),
+        KeyBinding::new("ctrl-+", ZoomIn, Some(CONTEXT)),
+        KeyBinding::new("ctrl--", ZoomOut, Some(CONTEXT)),
+        KeyBinding::new("ctrl-0", ZoomReset, Some(CONTEXT)),
         KeyBinding::new("ctrl-n", menus::NewFile, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-f", ProjectSearch, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-x", OpenExtensions, Some(CONTEXT)),
@@ -579,6 +590,14 @@ impl Workspace {
                 }
                 EditorEvent::Saved => {
                     let path = panel.read(cx).path().to_path_buf();
+                    if path == keymap::path(cx) {
+                        let text = panel.read(cx).text(cx);
+                        let errors = keymap::apply(&text, cx);
+                        if !errors.is_empty() {
+                            let msg = cx.t_args("core.keymap.errors", &[("errors", errors.join(" / ").into())]);
+                            window.push_notification(Notification::error(msg), cx);
+                        }
+                    }
                     this.lsp_saved(&path);
                     this.refresh_diff_base(panel, cx);
                     this.extension_file_saved(&path, cx);
@@ -702,6 +721,7 @@ impl Workspace {
             self.watch_peers(window, cx);
             self.watch_presence(window, cx);
             self.watch_open_files(window, cx);
+            self.load_keybindings(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();
@@ -1062,6 +1082,11 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenExtensions, window, cx| this.open_extensions(window, cx)))
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))
             .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
+            .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenKeybindings, window, cx| this.open_keybindings(window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.0), window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.0), window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))
             .on_action(cx.listener(|this, _: &menus::NewFile, window, cx| this.new_file(window, cx)))
             .on_action(cx.listener(|this, _: &menus::CloneRepository, window, cx| this.clone_repository(window, cx)))
             .on_action(cx.listener(|this, a: &menus::OpenRecent, window, cx| this.open_recent(a, window, cx)))

@@ -1,7 +1,9 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
 mod coedit;
+mod line_ops;
 pub use coedit::peer_color;
+pub use line_ops::{DeleteLine, DuplicateLine, MoveLineDown, MoveLineUp, ToggleComment};
 pub mod diff;
 pub mod diff_view;
 pub mod fields;
@@ -80,6 +82,12 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-s", Save, Some(CONTEXT)),
         KeyBinding::new("f12", GoToDefinition, Some(CONTEXT)),
         KeyBinding::new("ctrl-d", AddNextOccurrence, Some(CONTEXT)),
+        KeyBinding::new("alt-up", MoveLineUp, Some(CONTEXT)),
+        KeyBinding::new("alt-down", MoveLineDown, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-d", DuplicateLine, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-k", DeleteLine, Some(CONTEXT)),
+        KeyBinding::new("ctrl-/", ToggleComment, Some(CONTEXT)),
+        KeyBinding::new("cmd-/", ToggleComment, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-l", SelectAllOccurrences, Some(CONTEXT)),
         KeyBinding::new("cmd-d", AddNextOccurrence, Some(CONTEXT)),
         KeyBinding::new("cmd-shift-l", SelectAllOccurrences, Some(CONTEXT)),
@@ -560,6 +568,16 @@ impl EditorPanel {
         });
     }
 
+    /// いまの中身。
+    pub fn text(&self, cx: &App) -> String {
+        self.state.read(cx).value().to_string()
+    }
+
+    /// 行の数。
+    pub fn line_count(&self, cx: &App) -> usize {
+        self.state.read(cx).text().lines_len()
+    }
+
     pub fn is_saving(&self) -> bool {
         self.saving
     }
@@ -652,6 +670,11 @@ impl Render for EditorPanel {
             .key_context(CONTEXT)
             .on_action(cx.listener(|this, _: &Save, _, cx| this.save(cx).detach()))
             .on_action(cx.listener(|this, _: &AddNextOccurrence, _, cx| this.add_next_occurrence(cx)))
+            .on_action(cx.listener(|this, _: &MoveLineUp, window, cx| this.move_line(false, window, cx)))
+            .on_action(cx.listener(|this, _: &MoveLineDown, window, cx| this.move_line(true, window, cx)))
+            .on_action(cx.listener(|this, _: &DuplicateLine, window, cx| this.duplicate_line(window, cx)))
+            .on_action(cx.listener(|this, _: &DeleteLine, window, cx| this.delete_line(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleComment, window, cx| this.toggle_line_comment(window, cx)))
             .on_action(cx.listener(|this, _: &SelectAllOccurrences, _, cx| this.select_all_occurrences(cx)))
             .on_action(cx.listener(|this, _: &Search, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))

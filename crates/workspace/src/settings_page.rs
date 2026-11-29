@@ -243,7 +243,7 @@ const ITEMS: &[Item] = &[
 ];
 
 /// いまの設定を JSON で読む（`editor.x` は入れ子）。
-fn current(key: &str, cx: &App) -> Value {
+pub(crate) fn current(key: &str, cx: &App) -> Value {
     let s = serde_json::to_value(settings::ActiveSettings::get(cx).clone()).unwrap_or_default();
     key.split('.').fold(s, |v, k| v.get(k).cloned().unwrap_or(Value::Null))
 }

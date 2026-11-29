@@ -39,6 +39,30 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.open-extensions", IconName::Puzzle, || {
             Box::new(OpenExtensions)
         }),
+        c("core.command.open-keybindings", IconName::Keyboard, || {
+            Box::new(crate::OpenKeybindings)
+        }),
+        c("core.command.zoom-in", IconName::Search, || Box::new(crate::ZoomIn)),
+        c("core.command.zoom-out", IconName::Search, || Box::new(crate::ZoomOut)),
+        c("core.command.zoom-reset", IconName::Search, || {
+            Box::new(crate::ZoomReset)
+        }),
+        c("core.command.go-to-line", IconName::ArrowDown, || {
+            Box::new(crate::GoToLine)
+        }),
+        c("core.command.toggle-comment", IconName::FileCode, || {
+            Box::new(editor::ToggleComment)
+        }),
+        c("core.command.move-line-up", IconName::ArrowUp, || {
+            Box::new(editor::MoveLineUp)
+        }),
+        c("core.command.move-line-down", IconName::ArrowDown, || {
+            Box::new(editor::MoveLineDown)
+        }),
+        c("core.command.duplicate-line", IconName::FileCode, || {
+            Box::new(editor::DuplicateLine)
+        }),
+        c("core.command.delete-line", IconName::X, || Box::new(editor::DeleteLine)),
         c("core.command.open-collab", IconName::UserGroup, || {
             Box::new(crate::OpenCollab)
         }),

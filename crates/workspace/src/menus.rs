@@ -236,6 +236,75 @@ impl Workspace {
         .detach();
     }
 
+    /// エディタの文字の大きさを変える（`editor.font_size`。None なら初めの大きさ）。ユーザー設定に書く。
+    pub(crate) fn zoom(&mut self, step: Option<f32>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut editor = crate::settings_page::current("editor", cx);
+        let now = settings::ActiveSettings::get(cx).editor.font_size;
+        let size = match step {
+            Some(d) => (now + d).clamp(6.0, 72.0),
+            None => settings::EditorSettings::default().font_size,
+        };
+        if let Some(map) = editor.as_object_mut() {
+            map.insert("font_size".into(), serde_json::json!(size));
+        }
+        self.choose_setting("editor", editor, window, cx);
+    }
+
+    /// 行へ移動（Ctrl+G）: 「行」か「行:列」を入れてもらい、いまのエディタでそこへ動く。
+    pub(crate) fn go_to_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor(cx) else { return };
+        let line_count = editor.read(cx).line_count(cx);
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(cx.t_args("core.goto.placeholder", &[("lines", line_count.into())]))
+        });
+        let weak = editor.downgrade();
+        let title = cx.t("core.goto.title");
+        input.update(cx, |s, cx| s.focus(window, cx));
+        let go = {
+            let input = input.clone();
+            move |window: &mut Window, cx: &mut gpui_kit::App| {
+                let text = input.read(cx).value().trim().to_string();
+                let mut parts = text.split([':', ',', ' ']).filter(|p| !p.is_empty());
+                let Some(line) = parts.next().and_then(|l| l.parse::<u32>().ok()) else {
+                    return;
+                };
+                let column = parts.next().and_then(|c| c.parse::<u32>().ok()).unwrap_or(1);
+                window.close_dialog(cx);
+                weak.update(cx, |e, cx| {
+                    e.go_to(
+                        lsp_types::Position {
+                            line: line.saturating_sub(1),
+                            character: column.saturating_sub(1),
+                        },
+                        window,
+                        cx,
+                    )
+                })
+                .ok();
+            }
+        };
+        let go = std::rc::Rc::new(go);
+        let sub = {
+            let go = go.clone();
+            cx.subscribe_in(
+                &input,
+                window,
+                move |_, _, e: &gpui_kit::component::input::InputEvent, window, cx| {
+                    if matches!(e, gpui_kit::component::input::InputEvent::PressEnter { .. }) {
+                        go(window, cx);
+                    }
+                },
+            )
+        };
+        self._subscriptions.push(sub);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            dialog
+                .title(title.clone())
+                .w(gpui_kit::px(360.))
+                .child(editor::fields::input(&input, window, cx))
+        });
+    }
+
     /// リポジトリをクローンする: URL を入れてもらい、置き場所のフォルダを選んで `git clone` し、開く。
     pub(crate) fn clone_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let url = cx.new(|cx| InputState::new(window, cx).placeholder("https://github.com/owner/repo.git"));
