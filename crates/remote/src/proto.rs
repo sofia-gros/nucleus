@@ -372,6 +372,8 @@ pub enum Event {
     DocCursor {
         path: String,
         peer: u64,
+        /// その人の名前（カーソルに出す）。
+        name: String,
         ranges: Vec<(u32, u32)>,
     },
 }

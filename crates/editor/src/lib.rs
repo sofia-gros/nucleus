@@ -179,7 +179,7 @@ impl EditorPanel {
             // 同時編集: 自分の編集をホストへ。
             cx.subscribe(
                 &state,
-                |this, _, event: &gpui_kit::component::input::InputEditsEvent, _| this.coedit_local(event),
+                |this, _, event: &gpui_kit::component::input::InputEditsEvent, cx| this.coedit_local(event, cx),
             ),
             // カーソル移動も含め、エディタの状態が変わったらステータスバーへ伝える。
             cx.observe(&state, |this: &mut Self, state, cx| {

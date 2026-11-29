@@ -22,3 +22,6 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 （追加）共同開発の同時編集: gpui-base の `src/input/base/state.rs` に `apply_remote_edits`（ほかの人の編集を、
 カーソルを保ったまま・元に戻すの履歴に残さずに入れる）と `InputEditsEvent::is_remote`、
 `src/input/base/undo_manager.rs` に `rebase_for_remote`（履歴をほかの人の編集の分だけずらす。重なったところより古い履歴は捨てる）。
+
+（追加）ほかの人のカーソル: `src/input/base/state.rs` の `set_remote_carets`（位置・色・名前）と、
+`src/input/base/element.rs` の `layout_remote_carets`（色の縦線と、上に名前の札。いちばん上の行では下に）。

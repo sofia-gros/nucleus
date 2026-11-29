@@ -83,11 +83,17 @@ impl Docs {
             let Some(doc) = docs.get(&key(path)) else { return };
             others(doc, conn)
         };
-        let peer = conn.peer().id;
+        let me = conn.peer();
+        let name = if me.owner {
+            conn.0.host.owner_name().unwrap_or_default()
+        } else {
+            me.name
+        };
         for (c, p) in targets {
             c.event(Event::DocCursor {
                 path: p,
-                peer,
+                peer: me.id,
+                name: name.clone(),
                 ranges: ranges.clone(),
             });
         }

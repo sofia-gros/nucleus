@@ -91,6 +91,10 @@ impl Host {
         *self.state.shared_root.lock().unwrap() = root.map(|r| std::fs::canonicalize(&r).unwrap_or(r));
     }
 
+    pub(crate) fn owner_name(&self) -> Option<String> {
+        self.state.owner.lock().unwrap().as_ref().map(|(n, _)| n.clone())
+    }
+
     /// つながっている人（持ち主を含む）。
     pub fn peers(&self) -> Vec<remote::Peer> {
         let owner = self.state.owner.lock().unwrap().clone();

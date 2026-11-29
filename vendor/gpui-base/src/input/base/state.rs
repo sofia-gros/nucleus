@@ -459,6 +459,8 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) replaying_history: bool,
     /// Nucleus: applying edits made by someone else (see `apply_remote_edits`).
     pub(super) applying_remote: bool,
+    /// Nucleus: other people's carets (byte offset, color, name).
+    pub(super) remote_carets: Vec<(usize, Hsla, SharedString)>,
     pub(super) validated_token_edit: bool,
     pub(super) document_revision: u64,
     pub(super) token_presentation: super::InlineTokenPresentation,
@@ -1022,6 +1024,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             pending_token: None,
             replaying_history: false,
             applying_remote: false,
+            remote_carets: Vec::new(),
             validated_token_edit: false,
             document_revision: 0,
             token_presentation: Default::default(),
@@ -1599,6 +1602,14 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.selections.merge_overlapping();
         self.ime_marked_range.take();
         cx.notify();
+    }
+
+    /// Nucleus: show other people's carets (co-editing): byte offset, color and name.
+    pub fn set_remote_carets(&mut self, carets: Vec<(usize, Hsla, SharedString)>, cx: &mut Context<Self>) {
+        if self.remote_carets != carets {
+            self.remote_carets = carets;
+            cx.notify();
+        }
     }
 
     /// Set true to clear the input by pressing Escape key.

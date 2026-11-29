@@ -8,7 +8,11 @@ use std::ops::Range;
 
 use coedit::SharedText;
 use futures::StreamExt as _;
-use gpui_kit::{Context, Task, Window, component::input::InputEditsEvent};
+use gpui_kit::{
+    Context, Hsla, SharedString, Task, Window,
+    component::input::{InputEditsEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle},
+};
+use theme::{Token, TokenColors as _};
 use remote::RemoteExt as _;
 
 use crate::EditorPanel;
@@ -16,8 +20,10 @@ use crate::EditorPanel;
 pub(crate) struct CoEdit {
     text: SharedText,
     client: remote::Client,
-    /// ほかの人のカーソル（[`remote::Peer::id`] → 選んでいるところ）。
-    pub(crate) cursors: HashMap<u64, Vec<(u32, u32)>>,
+    /// ほかの人のカーソル（[`remote::Peer::id`] → 名前と、選んでいるところ）。
+    pub(crate) cursors: HashMap<u64, (String, Vec<(u32, u32)>)>,
+    /// ほかの人が選んでいるところ（薄く塗る）。
+    selections: Option<RangeDecorationCollection>,
     /// 最後に送った自分のカーソル。
     sent_cursor: Option<(u32, u32)>,
     _events: Task<()>,
@@ -79,6 +85,7 @@ impl EditorPanel {
                     text,
                     client,
                     cursors: HashMap::new(),
+                    selections: None,
                     sent_cursor: None,
                     _events: task,
                 });
@@ -94,6 +101,10 @@ impl EditorPanel {
     pub fn stop_coedit(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = self.coedit.take() {
             c.client.doc_close(&self.path);
+            if let Some(sel) = c.selections {
+                sel.set(Vec::new(), cx);
+            }
+            self.state.update(cx, |s, cx| s.set_remote_carets(Vec::new(), cx));
             cx.notify();
         }
     }
@@ -109,22 +120,81 @@ impl EditorPanel {
                 Ok(_) => {}
                 Err(e) => log::warn!("同時編集の変更を入れられない: {e}"),
             },
-            remote::Event::DocCursor { peer, ranges, .. } => {
+            remote::Event::DocCursor { peer, name, ranges, .. } => {
                 if ranges.is_empty() {
                     c.cursors.remove(&peer);
                 } else {
-                    c.cursors.insert(peer, ranges);
+                    c.cursors.insert(peer, (name, ranges));
                 }
-                cx.notify();
+                self.show_remote_cursors(cx);
             }
             _ => {}
         }
     }
 
+    /// ほかの人のカーソルと選んでいるところを、エディタに描いてもらう。
+    fn show_remote_cursors(&mut self, cx: &mut Context<Self>) {
+        let Some(c) = &mut self.coedit else { return };
+        let mut carets = Vec::new();
+        let mut fills = Vec::new();
+        let mut peers: Vec<_> = c.cursors.iter().collect();
+        peers.sort_by_key(|(id, _)| **id);
+        for (id, (name, ranges)) in peers {
+            let color = peer_color(*id, cx);
+            for &(anchor, head) in ranges {
+                carets.push((head as usize, color, SharedString::from(name.clone())));
+                let (a, b) = (anchor.min(head) as usize, anchor.max(head) as usize);
+                if a < b {
+                    fills.push(
+                        RangeDecoration::new(a..b)
+                            .with_style(RangeDecorationStyle::Fill)
+                            .with_color(color.opacity(0.25)),
+                    );
+                }
+            }
+        }
+        if c.selections.is_none() {
+            c.selections = Some(
+                self.state
+                    .update(cx, |s, cx| s.create_range_decorations_collection(Vec::new(), cx)),
+            );
+        }
+        if let Some(sel) = &c.selections {
+            sel.set(fills, cx);
+        }
+        self.state.update(cx, |s, cx| s.set_remote_carets(carets, cx));
+        cx.notify();
+    }
+
     /// 自分の編集を文書に入れて、ホストへ送る。
-    pub(crate) fn coedit_local(&mut self, event: &InputEditsEvent) {
+    pub(crate) fn coedit_local(&mut self, event: &InputEditsEvent, cx: &mut Context<Self>) {
         if event.is_remote() {
             return;
+        }
+        // ほかの人のカーソルも、自分の編集の分だけずらしておく（次の知らせまで）。
+        if let Some(c) = &mut self.coedit {
+            for (edit, _) in event.edits() {
+                let (start, old_end, new_end) = (edit.start_byte, edit.old_end_byte, edit.new_end_byte);
+                let shift = |o: u32| {
+                    let o = o as usize;
+                    let o = if o >= old_end {
+                        o + new_end - old_end
+                    } else if o > start {
+                        new_end.min(o)
+                    } else {
+                        o
+                    };
+                    o as u32
+                };
+                for (_, ranges) in c.cursors.values_mut() {
+                    for r in ranges.iter_mut() {
+                        *r = (shift(r.0), shift(r.1));
+                    }
+                }
+            }
+            if !c.cursors.is_empty() {
+                self.show_remote_cursors(cx);
+            }
         }
         let Some(c) = &self.coedit else { return };
         for (edit, after) in event.edits() {
@@ -160,14 +230,19 @@ impl EditorPanel {
             c.client.doc_cursor(&self.path, vec![now]);
         }
     }
+}
 
-    /// ほかの人のカーソル（描くため）。
-    pub fn remote_cursors(&self) -> Vec<(u64, Vec<(u32, u32)>)> {
-        self.coedit
-            .as_ref()
-            .map(|c| c.cursors.iter().map(|(k, v)| (*k, v.clone())).collect())
-            .unwrap_or_default()
-    }
+/// 人ごとの色（つながった番号から。テーマの、見分けやすい色を順に）。
+fn peer_color(id: u64, cx: &gpui_kit::App) -> Hsla {
+    const COLORS: [Token; 6] = [
+        Token::Link,
+        Token::HighlightDeleted,
+        Token::HighlightCreated,
+        Token::HighlightWarning,
+        Token::HighlightModified,
+        Token::HighlightInfo,
+    ];
+    cx.token(COLORS[(id % COLORS.len() as u64) as usize])
 }
 
 /// `old` を `new` にする、いちばん小さな 1 つの置き換え（前と後ろの同じところを除く）。

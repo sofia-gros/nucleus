@@ -1385,6 +1385,80 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         (!corners.is_empty()).then_some(corners)
     }
 
+    /// Nucleus: other people's carets (co-editing): a bar in their color and their name above it.
+    fn layout_remote_carets(
+        &self,
+        last_layout: &LastLayout,
+        bounds: &Bounds<Pixels>,
+        window: &mut Window,
+        cx: &App,
+    ) -> Vec<(Bounds<Pixels>, Hsla, Option<(ShapedLine, Bounds<Pixels>)>)> {
+        let state = self.state.read(cx);
+        if state.remote_carets.is_empty() {
+            return Vec::new();
+        }
+        let origin = bounds.origin + point(last_layout.line_number_width, px(0.));
+        let line_height = last_layout.line_height;
+        let text_style = window.text_style();
+        let font_size = text_style.font_size.to_pixels(window.rem_size()) * 0.75;
+        let mut out = Vec::new();
+        for (offset, color, name) in &state.remote_carets {
+            let offset = *offset;
+            let mut row_offset: isize = 0;
+            let mut found = None;
+            'lines: for (&line_offset, line) in last_layout
+                .visible_line_byte_offsets
+                .iter()
+                .zip(last_layout.lines.iter())
+            {
+                let mut start = line_offset;
+                for (row, shaped) in line.wrapped_lines.iter().enumerate() {
+                    let end = start + shaped.len;
+                    let is_last = row + 1 == line.wrapped_lines.len();
+                    if offset >= start && (offset < end || (is_last && offset == end)) {
+                        let x = line.row_x(row, last_layout.content_width) + shaped.x_for_index(offset - start);
+                        found = Some(point(x, last_layout.local_row_y(row_offset)));
+                        break 'lines;
+                    }
+                    start = end;
+                    row_offset += 1;
+                }
+                // The newline after the line.
+                start += 1;
+                let _ = start;
+            }
+            let Some(at) = found else { continue };
+            let at = origin + at;
+            let bar = Bounds::new(at, size(px(2.), line_height));
+            let label = (!name.is_empty()).then(|| {
+                let shaped = window.text_system().shape_line(
+                    name.clone(),
+                    font_size,
+                    &[TextRun {
+                        len: name.len(),
+                        font: text_style.font(),
+                        color: gpui::white(),
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    }],
+                    None,
+                );
+                let height = font_size * 1.4;
+                // Above the line, or below it on the first visible row.
+                let y = if at.y - height >= bounds.top() {
+                    at.y - height
+                } else {
+                    at.y + line_height
+                };
+                let back = Bounds::new(point(at.x, y), size(shaped.width + px(8.), height));
+                (shaped, back)
+            });
+            out.push((bar, *color, label));
+        }
+        out
+    }
+
     fn layout_range_decorations(
         &self,
         last_layout: &LastLayout,
@@ -3161,6 +3235,8 @@ pub(super) struct PrepaintState {
     hover_definition_hitbox: Option<Hitbox>,
     indent_guides_path: Option<Path>,
     rulers_path: Option<Path>,
+    /// Nucleus: other people's carets (co-editing).
+    remote_carets: Vec<(Bounds<Pixels>, Hsla, Option<(ShapedLine, Bounds<Pixels>)>)>,
     /// The whole input, for deciding whether a long press started in it.
     hitbox: Hitbox,
     bounds: Bounds<Pixels>,
@@ -3855,6 +3931,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         let hover_highlight_path = self.layout_hover_highlight(&last_layout, &mut bounds, cx);
         let document_color_paths =
             self.layout_document_colors(&document_colors, &last_layout, &bounds, cx);
+        let remote_carets = self.layout_remote_carets(&last_layout, &bounds, window, cx);
         let (range_decoration_fills, range_decoration_frames) = self.layout_range_decorations(
             &last_layout,
             &bounds,
@@ -4047,6 +4124,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             gutter_decorations,
             indent_guides_path,
             rulers_path,
+            remote_carets,
             fold_icon_layout,
             folded_lines,
             ghost_first_line,
@@ -4329,6 +4407,16 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                         snap_caret_to_device_pixels(cursor_info.bounds, window.scale_factor()),
                         editor_style.caret,
                     ));
+                }
+            }
+
+            // Nucleus: other people's carets, with their names.
+            for (bar, color, label) in &prepaint.remote_carets {
+                window.paint_quad(fill(*bar, *color));
+                if let Some((shaped, back)) = label {
+                    window.paint_quad(fill(*back, *color).corner_radii(px(3.)));
+                    let text_at = point(back.origin.x + px(4.), back.origin.y);
+                    _ = shaped.paint(text_at, back.size.height, TextAlign::Left, None, window, cx);
                 }
             }
 
