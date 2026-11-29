@@ -368,10 +368,20 @@ impl ExtensionsPage {
                     );
                 }
             }
-            out.push(card(m, badges, actions, cx));
-            if self.expanded.contains(&id) {
-                out.push(self.settings_form(m, ix, window, cx));
-            }
+            // 設定はその拡張機能の区切りの中に入れる（下の拡張機能のものに見えないように）。
+            let settings = self
+                .expanded
+                .contains(&id)
+                .then(|| self.settings_form(m, ix, window, cx));
+            out.push(
+                v_flex()
+                    .pb_2()
+                    .border_b_1()
+                    .border_color(cx.token(Token::Border))
+                    .child(card(m, badges, actions, cx))
+                    .children(settings)
+                    .into_any_element(),
+            );
         }
         for f in failed {
             out.push(
@@ -626,7 +636,13 @@ impl ExtensionsPage {
                     ]
                 })
                 .unwrap_or_default();
-            out.push(card(&manifest_like(entry), badges, actions, cx));
+            out.push(
+                div()
+                    .border_b_1()
+                    .border_color(cx.token(Token::Border))
+                    .child(card(&manifest_like(entry), badges, actions, cx))
+                    .into_any_element(),
+            );
         }
         if out.is_empty() {
             out.push(message(cx.t("core.extensions.empty"), None, cx));
@@ -701,8 +717,6 @@ fn card(m: &Manifest, badges: Vec<(SharedString, Token)>, actions: Vec<AnyElemen
         .items_start()
         .gap_3()
         .p_3()
-        .border_b_1()
-        .border_color(cx.token(Token::Border))
         .child(
             div()
                 .size(px(40.))

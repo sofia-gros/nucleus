@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, AppContext as _, Context, FocusHandle, Focusable as _, IntoElement, ParentElement, Styled, Window,
+    App, AppContext as _, Context, FocusHandle, IntoElement, ParentElement, Styled, Window,
     component::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -79,11 +79,11 @@ const SHORTCUTS: &[(&str, &str)] = &[
 
 impl Workspace {
     /// メニューの操作を送る先（開いているエディタがあればそこ、なければワークスペース）。
+    /// いまフォーカスのあるところ（エディタなら編集の操作もそこへ）。なければワークスペース。
+    /// 前に開いたエディタのタブが、ほかのタブ（共同開発の画面・プレビューなど）の後ろに隠れていると、
+    /// そこへ送った操作はどこにも届かないため、隠れたエディタには送らない。
     fn menu_context(&self, window: &Window, cx: &App) -> FocusHandle {
-        let _ = window;
-        self.active_editor(cx)
-            .map(|e| e.read(cx).state().focus_handle(cx))
-            .unwrap_or_else(|| self.focus.clone())
+        window.focused(cx).unwrap_or_else(|| self.focus.clone())
     }
 
     pub(crate) fn render_menus(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

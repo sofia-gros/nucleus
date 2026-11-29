@@ -268,7 +268,11 @@ mod tests {
         let (loaded, failed) = discover(None);
         assert!(failed.is_empty(), "{failed:?}");
         // 組み込みは、なくてはならないもの（Git・Word Tools）だけ。ほかは一覧から入れる。
-        let mut ids: Vec<_> = loaded.iter().filter(|e| e.builtin).map(|e| e.manifest.id.as_str()).collect();
+        let mut ids: Vec<_> = loaded
+            .iter()
+            .filter(|e| e.builtin)
+            .map(|e| e.manifest.id.as_str())
+            .collect();
         ids.sort();
         assert_eq!(ids, ["nucleus.git", "nucleus.word-tools"]);
     }
