@@ -302,7 +302,15 @@ pub(crate) fn minimal_edit(old: &str, new: &str) -> (Range<usize>, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::minimal_edit;
+    use super::{minimal_edit, text_hash};
+
+    #[test]
+    fn saved_text_hash_is_stable() {
+        // どの環境でも同じ値（FNV-1a の決まった値）。中身が違えば違う値。
+        assert_eq!(text_hash(""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(text_hash("a"), 0xaf63_dc4c_8601_ec8c);
+        assert_ne!(text_hash("日本語"), text_hash("日本"));
+    }
 
     #[test]
     fn minimal_edit_keeps_the_same_parts() {

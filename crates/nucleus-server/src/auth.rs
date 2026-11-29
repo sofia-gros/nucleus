@@ -88,4 +88,23 @@ mod tests {
         assert!(!a.check(None));
         assert_eq!(generate_password().len(), 20);
     }
+
+    #[test]
+    fn wrong_passwords_wait_longer_each_time() {
+        use std::time::Duration;
+        let a = Auth::new("secret");
+        let mut waits = Vec::new();
+        for _ in 0..9 {
+            a.login("wrong");
+            waits.push(a.penalty());
+        }
+        assert_eq!(waits[0], Duration::from_secs(1));
+        assert_eq!(waits[1], Duration::from_secs(2));
+        assert_eq!(waits[2], Duration::from_secs(4));
+        assert_eq!(*waits.last().unwrap(), Duration::from_secs(60));
+        // 正しく入れたら、もとに戻る。
+        a.login("secret").unwrap();
+        a.login("wrong");
+        assert_eq!(a.penalty(), Duration::from_secs(1));
+    }
 }

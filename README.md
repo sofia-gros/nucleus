@@ -37,6 +37,8 @@ Core は小さく速く保ち、機能はすべて Extension で足します。
 
 `SHA256SUMS.txt` で配布物を確かめられます。リリースは `v*` のタグを push すると CI（`.github/workflows/release.yml`）が作ります。
 
+使い方の説明は [docs/GUIDE.md](docs/GUIDE.md) にまとめています。
+
 ## リモート版（ブラウザから使う）
 
 サーバーのマシンで `nucleus-server` を動かすと、そのマシンのファイル・ターミナル・Git・言語サーバー・拡張機能を、
