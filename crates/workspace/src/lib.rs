@@ -108,6 +108,36 @@ actions!(
 
 const CONTEXT: &str = "Workspace";
 
+impl Workspace {
+    /// 開いているファイルのあるフォルダが変わったら、そのファイルのタブに確かめさせる。
+    fn watch_open_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use futures::StreamExt as _;
+        let mut rx = cx
+            .remote()
+            .subscribe_where(|e| matches!(e, remote::Event::DirChanged(_)));
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(remote::Event::DirChanged(dir)) = rx.next().await {
+                let dir = remote::unwire(&dir);
+                let ok = this.update_in(cx, |this, window, cx| {
+                    let editors: Vec<_> = this
+                        .editors
+                        .iter()
+                        .filter(|(p, _)| p.parent() == Some(dir.as_path()))
+                        .filter_map(|(_, e)| e.upgrade())
+                        .collect();
+                    for e in editors {
+                        e.update(cx, |e, cx| e.check_disk(window, cx));
+                    }
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+}
+
 /// 共同開発で、ほかの人のところに入っているか（持ち主の設定・セッション・最近の一覧には書かない）。
 pub(crate) fn is_guest(cx: &App) -> bool {
     cx.host_info().me.is_some()
@@ -559,6 +589,11 @@ impl Workspace {
                         cx.notify();
                     }
                 }
+                EditorEvent::ChangedOnDisk => {
+                    let file = display_name(panel.read(cx).path());
+                    let msg = cx.t_args("core.notify.changed-on-disk", &[("file", file.into())]);
+                    window.push_notification(Notification::warning(msg), cx);
+                }
                 EditorEvent::SaveFailed(error) => {
                     let file = display_name(panel.read(cx).path());
                     let msg = cx.t_args(
@@ -588,6 +623,10 @@ impl Workspace {
         if is_guest(cx) || collab::Collab::sharing(cx) || cfg!(target_family = "wasm") {
             let owner = !is_guest(cx) && !cfg!(target_family = "wasm");
             panel.update(cx, |e, cx| e.start_coedit(owner, window, cx));
+        }
+        // ディスク上でほかに変えられたら分かるように、ファイルのあるフォルダを見張る。
+        if let Some(dir) = panel.read(cx).path().parent() {
+            cx.remote().watch(dir);
         }
         // 閲覧のみで入っているときは、書き換えられないようにしておく。
         if cx.host_info().me.as_ref().is_some_and(|p| p.role == remote::Role::View) {
@@ -662,6 +701,7 @@ impl Workspace {
             self.check_app_update(window, cx);
             self.watch_peers(window, cx);
             self.watch_presence(window, cx);
+            self.watch_open_files(window, cx);
             self.refresh_all_diff_bases(cx);
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();

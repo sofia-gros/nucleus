@@ -164,7 +164,12 @@ impl Extensions {
             move |r: Result<Reply, String>| conn.extension_reply(id, r)
         };
         // 共同開発で入った人: 拡張機能は持ち主のものを見せるだけ（起動し直したり、ルートや設定を変えたりしない）。
-        if !conn.peer().owner {
+        // 拡張機能を動かしているのは、最初に Start した画面（持ち主のアプリなど）。それがまだつながっていれば、
+        // ほかの画面（入った人や、パスワードで入ったブラウザ）は、拡張機能を見せてもらうだけにする
+        // （起動し直したり、お願いの送り先を取ったり、ルートや設定を変えたりしない）。
+        let driver = self.owner.lock().unwrap().clone();
+        let follower = !conn.peer().owner || driver.is_some_and(|d| !d.is_closed() && !d.same(conn));
+        if follower {
             match call {
                 Call::SetRoot(_) | Call::SetSettings(_) => return reply(Ok(Reply::Bool(false))),
                 Call::Start { .. } => {

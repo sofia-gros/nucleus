@@ -97,6 +97,8 @@ pub enum EditorEvent {
     Edited,
     Saved,
     SaveFailed(String),
+    /// 未保存の変更があるうちに、ディスク上のファイルがほかで変わった。
+    ChangedOnDisk,
 }
 
 pub struct EditorPanel {
@@ -127,6 +129,8 @@ pub struct EditorPanel {
     coedit_starting: bool,
     /// 書き換えられない（共同開発で、閲覧のみ）。
     readonly: bool,
+    /// ディスク上の中身として知っているもの（最後に読んだか保存したもの）の印。ほかで変わったかを見分ける。
+    disk_hash: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -146,6 +150,7 @@ impl EditorPanel {
                 Eol::Auto => LineEnding::Lf,
             }
         };
+        let disk_hash = coedit::text_hash(&loaded.text);
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language(language.clone())
@@ -215,6 +220,7 @@ impl EditorPanel {
             coedit: None,
             coedit_starting: false,
             readonly: false,
+            disk_hash,
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -223,6 +229,51 @@ impl EditorPanel {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// ディスク上のファイルが変わったかもしれない（フォルダの見張りから）。ほかで変わっていて、未保存の変更が
+    /// なければ、その中身にする（元に戻すで戻せる）。未保存の変更があれば [`EditorEvent::ChangedOnDisk`] で知らせる。
+    /// 同時編集で入っている人は読み直さない（持ち主のアプリが読み直して、その変更が届く）。
+    pub fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.saving {
+            return;
+        }
+        let guest = remote::RemoteExt::host_info(&**cx).me.is_some();
+        if self.coedit.is_some() && (guest || cfg!(target_family = "wasm")) {
+            return;
+        }
+        let load = file::load(cx.remote(), self.path.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(loaded) = load.await else { return };
+            this.update_in(cx, |this, window, cx| {
+                let hash = coedit::text_hash(&loaded.text);
+                if hash == this.disk_hash {
+                    return;
+                }
+                this.disk_hash = hash;
+                let mine = this.state.read(cx).value().to_string();
+                if mine == loaded.text {
+                    return;
+                }
+                if this.is_dirty() {
+                    cx.emit(EditorEvent::ChangedOnDisk);
+                    return;
+                }
+                let (range, text) = coedit::minimal_edit(&mine, &loaded.text);
+                this.apply_edits(vec![(range, text)], window, cx);
+                // 編集の知らせ（版が上がる）のあとで、保存済みにする。
+                cx.spawn(async move |this, cx| {
+                    this.update(cx, |this, cx| {
+                        this.saved_version = this.version;
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// 書き換えられないようにする（共同開発で、閲覧のみのとき）。
@@ -298,6 +349,8 @@ impl EditorPanel {
             })
             .ok();
             let Ok((rope, version, path, line_ending, client)) = this.update(cx, |this, cx| {
+                // これから書く中身を、ディスク上の中身として覚える（自分の保存を、ほかでの変化と見なさない）。
+                this.disk_hash = coedit::text_hash(&this.state.read(cx).value());
                 (
                     this.state.read(cx).text().clone(),
                     this.version,

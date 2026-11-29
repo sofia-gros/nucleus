@@ -447,3 +447,4 @@ core-collab-personal-start = 起動する
 core-collab-personal-stop = 止める
 core-collab-personal-open = ブラウザで開く場所
 core-collab-personal-running-hint = 同じ LAN の機器のブラウザで上の場所を開き、パスワードを入れてください。初めは証明書の警告が出ます。指紋が同じなら進んでください。
+core-notify-changed-on-disk = { $file } がほかで変更されました。未保存の変更があるので、読み直していません（保存すると上書きします）。

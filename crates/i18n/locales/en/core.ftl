@@ -482,3 +482,4 @@ core-collab-personal-start = Start
 core-collab-personal-stop = Stop
 core-collab-personal-open = Open in a browser
 core-collab-personal-running-hint = Open the address above in a browser on the same LAN and enter the password. The certificate warning appears at first; continue if the fingerprint matches.
+core-notify-changed-on-disk = { $file } was changed elsewhere. It has unsaved changes, so it was not reloaded (saving will overwrite it).

@@ -204,6 +204,16 @@ impl Connection {
         }
     }
 
+    /// もう切れたか。
+    pub fn is_closed(&self) -> bool {
+        self.0.closed.load(Ordering::SeqCst)
+    }
+
+    /// 同じつながりか。
+    pub fn same(&self, other: &Connection) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// このつながりの人（持ち主ならすべてできる）。
     pub fn peer(&self) -> remote::Peer {
         self.0.me.lock().unwrap().clone().unwrap_or(remote::Peer {
