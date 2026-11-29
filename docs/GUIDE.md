@@ -110,7 +110,7 @@ macOS では Ctrl の代わりに Cmd です。
 
 - **記録（ログ）**: データの置き場の `logs/nucleus.log` に書いています（Windows は `%APPDATA%\nucleus\logs`、
   macOS は `~/Library/Application Support/nucleus/logs`、Linux は `~/.local/share/nucleus/logs`）。
-  前回の分は `nucleus.old.log` です。不具合を知らせるときに添えてください
+  前回の分は `nucleus.old.log` です（`nucleus-server` は `nucleus-server.log`）。不具合を知らせるときに添えてください
 
 - **ブラウザ版が映らない**: WebGPU のないブラウザでは自動で WebGL にします。それでも映らなければ、場所の後ろに
   `?webgl` を付けてください

@@ -81,7 +81,7 @@ fn parse_args() -> anyhow::Result<Args> {
 }
 
 fn main() -> anyhow::Result<()> {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    nucleus_server::log::init("nucleus-server");
     let Args {
         options,
         password,
