@@ -52,7 +52,7 @@ pub enum ServerStatus {
 
 /// 1つの文書と言語サーバーの同期状態。UI スレッドだけで使う。
 pub(crate) struct DocSync {
-    server: Arc<LanguageServer>,
+    pub(crate) server: Arc<LanguageServer>,
     uri: Uri,
     editor_version: Rc<Cell<u64>>,
     synced: Cell<u64>,
@@ -61,7 +61,7 @@ pub(crate) struct DocSync {
 
 impl DocSync {
     /// 編集があれば全文を送る（要求の直前にも呼んで、最新の内容で答えてもらう）。
-    fn sync(&self, text: &Rope) {
+    pub(crate) fn sync(&self, text: &Rope) {
         let v = self.editor_version.get();
         if v == self.synced.get() {
             return;
@@ -91,7 +91,7 @@ impl DocSync {
         }
     }
 
-    fn text_position(&self, text: &Rope, offset: usize) -> TextDocumentPositionParams {
+    pub(crate) fn text_position(&self, text: &Rope, offset: usize) -> TextDocumentPositionParams {
         TextDocumentPositionParams {
             text_document: TextDocumentIdentifier { uri: self.uri.clone() },
             position: self.position(text, offset),
@@ -134,7 +134,7 @@ async fn start_server(
 }
 
 /// 言語サーバーの位置を、テキストのバイト位置にする。
-fn lsp_offset(text: &Rope, p: Position, utf32: bool) -> usize {
+pub(crate) fn lsp_offset(text: &Rope, p: Position, utf32: bool) -> usize {
     if utf32 {
         return text.position_to_offset(&p);
     }
@@ -429,6 +429,15 @@ impl Workspace {
             out.sort_by_key(|e| std::cmp::Reverse(e.0.start));
             Ok(out)
         }))
+    }
+
+    pub(crate) fn lsp_doc(&self, path: &Path) -> Option<Rc<DocSync>> {
+        self.lsp.docs.get(path).cloned()
+    }
+
+    /// 言語サーバーの位置がコードポイント単位か（どれか 1 つのサーバーで決める。ふつうは UTF-16）。
+    pub(crate) fn lsp_utf32(&self) -> bool {
+        self.lsp.docs.values().next().is_some_and(|d| d.server.uses_utf32())
     }
 
     pub(crate) fn lsp_saved(&mut self, path: &Path) {

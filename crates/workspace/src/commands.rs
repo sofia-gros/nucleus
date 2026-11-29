@@ -47,6 +47,12 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.zoom-reset", IconName::Search, || {
             Box::new(crate::ZoomReset)
         }),
+        c("core.command.rename-symbol", IconName::Replace, || {
+            Box::new(crate::RenameSymbol)
+        }),
+        c("core.command.find-references", IconName::Search, || {
+            Box::new(crate::FindReferences)
+        }),
         c("core.command.go-to-line", IconName::ArrowDown, || {
             Box::new(crate::GoToLine)
         }),

@@ -29,6 +29,7 @@ mod extensions_page;
 mod finder;
 mod keymap;
 mod language_support;
+mod lsp_actions;
 mod menus;
 mod palette;
 mod panels;
@@ -112,6 +113,8 @@ actions!(
         CloseAllEditors,
         CloseOtherEditors,
         ReopenClosedEditor,
+        RenameSymbol,
+        FindReferences,
     ]
 );
 
@@ -166,6 +169,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("f1", CommandPalette, Some(CONTEXT)),
         KeyBinding::new("ctrl-p", FindFile, Some(CONTEXT)),
         KeyBinding::new("ctrl-g", GoToLine, Some(CONTEXT)),
+        KeyBinding::new("f2", RenameSymbol, Some(CONTEXT)),
+        KeyBinding::new("shift-f12", FindReferences, Some(CONTEXT)),
         KeyBinding::new("ctrl-=", ZoomIn, Some(CONTEXT)),
         KeyBinding::new("ctrl-+", ZoomIn, Some(CONTEXT)),
         KeyBinding::new("ctrl--", ZoomOut, Some(CONTEXT)),
@@ -1092,6 +1097,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))
             .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
+            .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
+            .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
             .on_action(cx.listener(|this, _: &CloseAllEditors, window, cx| this.close_editors(false, window, cx)))
             .on_action(cx.listener(|this, _: &CloseOtherEditors, window, cx| this.close_editors(true, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenClosedEditor, window, cx| {

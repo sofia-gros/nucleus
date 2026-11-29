@@ -290,25 +290,23 @@ impl Workspace {
             }
         };
         let go = std::rc::Rc::new(go);
-        let sub = {
-            let go = go.clone();
-            cx.subscribe_in(
-                &input,
-                window,
-                move |_, _, e: &gpui_kit::component::input::InputEvent, window, cx| {
-                    if matches!(e, gpui_kit::component::input::InputEvent::PressEnter { .. }) {
-                        go(window, cx);
-                    }
-                },
-            )
-        };
-        self._subscriptions.push(sub);
+        let focus_input = input.clone();
         window.open_dialog(cx, move |dialog, window, cx| {
             dialog
                 .title(title.clone())
                 .w(gpui_kit::px(360.))
+                // Enter はダイアログの「決定」になる。
+                .on_ok({
+                    let go = go.clone();
+                    move |_, window, cx| {
+                        go(window, cx);
+                        false
+                    }
+                })
                 .child(editor::fields::input(&input, window, cx))
         });
+        // ダイアログを開くとフォーカスが移るので、開いたあとで入力欄に戻す。
+        focus_input.update(cx, |s, cx| s.focus(window, cx));
     }
 
     /// リポジトリをクローンする: URL を入れてもらい、置き場所のフォルダを選んで `git clone` し、開く。
