@@ -4,6 +4,7 @@
 //! デスクトップ版は同じプロセスの中で [`local`] を使ってつなぎ、サーバー版はネットワーク越しにつなぐ。
 //! どちらも同じ符号化を通るので、動きは変わらない。
 
+mod docs;
 pub mod extensions;
 pub mod fs;
 pub mod lsp;
@@ -47,6 +48,8 @@ struct HostState {
     owner: Mutex<Option<(String, String)>>,
     /// 持ち主が開いているフォルダ。入った人が触れてよいのは、この中だけ。
     shared_root: Mutex<Option<PathBuf>>,
+    /// 同時編集の文書。
+    docs: docs::Docs,
 }
 
 impl Host {
@@ -202,6 +205,7 @@ impl Connection {
         if let Some(id) = id {
             self.0.host.remove_peer(id);
         }
+        self.0.host.state.docs.close_all(self);
         self.0.watcher.lock().unwrap().take();
         self.0.terminals.lock().unwrap().clear();
         self.0.servers.lock().unwrap().clear();
@@ -283,6 +287,23 @@ impl Connection {
                 if let Some(w) = self.0.watcher.lock().unwrap().as_mut() {
                     w.unwatch(Path::new(&dir));
                 }
+                return self.reply(id, Ok(Response::Done));
+            }
+            // 同時編集: 届いた順に、その場で。
+            Request::DocOpen { path, text } => {
+                let r = self.0.host.state.docs.open(self, &path, text).map(Response::Doc);
+                return self.reply(id, r);
+            }
+            Request::DocUpdate { path, update } => {
+                self.0.host.state.docs.update(self, &path, &update);
+                return self.reply(id, Ok(Response::Done));
+            }
+            Request::DocCursor { path, ranges } => {
+                self.0.host.state.docs.cursor(self, &path, ranges);
+                return self.reply(id, Ok(Response::Done));
+            }
+            Request::DocClose { path } => {
+                self.0.host.state.docs.close(self, &path);
                 return self.reply(id, Ok(Response::Done));
             }
             // ターミナルへの入力などは、届いた順に、その場で渡す。
@@ -422,7 +443,11 @@ fn paths_of(request: &Request) -> Vec<&str> {
         | Request::CreateDir { path }
         | Request::Trash { path }
         | Request::Exists { path }
-        | Request::Resolve { path } => vec![path],
+        | Request::Resolve { path }
+        | Request::DocOpen { path, .. }
+        | Request::DocUpdate { path, .. }
+        | Request::DocClose { path }
+        | Request::DocCursor { path, .. } => vec![path],
         Request::Rename { from, to } => vec![from, to],
         Request::Watch { dir } | Request::Unwatch { dir } => vec![dir],
         Request::ListFiles { root } | Request::Search { root, .. } => vec![root],
@@ -470,7 +495,10 @@ fn allowed(role: remote::Role, request: &Request) -> bool {
         | Request::Search { .. }
         | Request::Bootstrap
         | Request::Resolve { .. }
-        | Request::Join { .. } => View,
+        | Request::Join { .. }
+        | Request::DocOpen { .. }
+        | Request::DocClose { .. }
+        | Request::DocCursor { .. } => View,
         Request::WriteFile { .. }
         | Request::CreateFile { .. }
         | Request::CreateDir { .. }
@@ -478,7 +506,8 @@ fn allowed(role: remote::Role, request: &Request) -> bool {
         | Request::Trash { .. }
         | Request::LspStart { .. }
         | Request::LspSend { .. }
-        | Request::LspStop { .. } => Edit,
+        | Request::LspStop { .. }
+        | Request::DocUpdate { .. } => Edit,
         // 拡張機能: 描く・設定やルートを伝える・お願いに答えるのは見るだけで足りる。ほかは全部。
         Request::Extension(bytes) => match extension_host::wire::decode::<extension_host::wire::Call>(bytes) {
             Ok(
@@ -559,7 +588,11 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
                 path: remote::wire(&p),
             }
         }
-        Request::Watch { .. }
+        Request::DocOpen { .. }
+        | Request::DocUpdate { .. }
+        | Request::DocClose { .. }
+        | Request::DocCursor { .. }
+        | Request::Watch { .. }
         | Request::Unwatch { .. }
         | Request::TerminalOpen(_)
         | Request::TerminalInput { .. }
@@ -597,6 +630,69 @@ pub fn local_as(host: &Host, peer: Option<remote::Peer>) -> remote::Client {
 mod tests {
     use super::*;
     use futures::executor::block_on;
+
+    #[test]
+    fn two_editors_share_one_document() {
+        use futures::StreamExt as _;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("a.txt");
+        std::fs::write(&f, "hello\n").unwrap();
+        let host = Host::new();
+        host.share(Some(d.path().to_path_buf()));
+        let owner = local(&host);
+        let guest = local_as(
+            &host,
+            Some(remote::Peer {
+                id: 0,
+                name: "g".into(),
+                uuid: "u".into(),
+                role: remote::Role::Edit,
+                owner: false,
+            }),
+        );
+        let viewer = local_as(
+            &host,
+            Some(remote::Peer {
+                id: 0,
+                name: "v".into(),
+                uuid: "v".into(),
+                role: remote::Role::View,
+                owner: false,
+            }),
+        );
+        // 持ち主は、画面の中身（まだ保存していない）で開く。入った人は、それを受け取る。
+        let a = coedit::SharedText::from_state(&block_on(owner.doc_open(&f, Some("hello world\n".into()))).unwrap())
+            .unwrap();
+        let mut guest_events =
+            guest.subscribe_where(|e| matches!(e, Event::DocUpdate { .. } | Event::DocCursor { .. }));
+        let b = coedit::SharedText::from_state(&block_on(guest.doc_open(&f, None)).unwrap()).unwrap();
+        assert_eq!(b.text(), "hello world\n");
+        // 持ち主の編集が、入った人に届く。
+        owner.doc_update(&f, a.edit(0..5, "HELLO"));
+        owner.doc_cursor(&f, vec![(5, 5)]);
+        let Some(Event::DocUpdate { update, .. }) = block_on(guest_events.next()) else {
+            panic!()
+        };
+        b.apply(&update).unwrap();
+        assert_eq!(b.text(), "HELLO world\n");
+        let Some(Event::DocCursor { peer, ranges, .. }) = block_on(guest_events.next()) else {
+            panic!()
+        };
+        assert_eq!((peer, ranges), (0, vec![(5, 5)]));
+        // 閲覧のみの人は、開けるが変えられない。
+        let c = coedit::SharedText::from_state(&block_on(viewer.doc_open(&f, None)).unwrap()).unwrap();
+        let r = block_on(viewer.request(Request::DocUpdate {
+            path: remote::wire(&f),
+            update: c.edit(0..0, "x"),
+        }));
+        assert_eq!(r.unwrap_err().kind, ErrorKind::NotAllowed);
+        assert_eq!(host.state.docs.text(&remote::wire(&f)).unwrap(), "HELLO world\n");
+        // みんな閉じたら、文書はなくなる。
+        for c in [&owner, &guest, &viewer] {
+            block_on(c.request(Request::DocClose { path: remote::wire(&f) })).unwrap();
+        }
+        assert!(host.state.docs.text(&remote::wire(&f)).is_none());
+    }
 
     #[test]
     fn local_client_reaches_the_file_system() {

@@ -125,6 +125,7 @@ impl Workspace {
 
     pub(crate) fn remove_editor(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
         let path = editor.read(cx).path().to_path_buf();
+        editor.update(cx, |e, cx| e.stop_coedit(cx));
         self.editors.remove(&path);
         self.open_order.retain(|p| *p != path);
         self.lsp_closed(&path);

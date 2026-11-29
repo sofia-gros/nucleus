@@ -319,6 +319,40 @@ impl Client {
         }
     }
 
+    /// 同時編集: 文書を開く（ホストになければ `text` かファイルの中身で作る）。いまの全体を返す。
+    pub fn doc_open(
+        &self,
+        path: &Path,
+        text: Option<String>,
+    ) -> impl Future<Output = Result<Vec<u8>, RemoteError>> + use<> {
+        let p = self.request(Request::DocOpen { path: wire(path), text });
+        async move {
+            match p.await? {
+                Response::Doc(state) => Ok(state),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
+    /// 同時編集: 自分の変更を送る（返事は待たない。送った順に届く）。
+    pub fn doc_update(&self, path: &Path, update: Vec<u8>) {
+        self.send(Request::DocUpdate {
+            path: wire(path),
+            update,
+        });
+    }
+
+    pub fn doc_close(&self, path: &Path) {
+        self.send(Request::DocClose { path: wire(path) });
+    }
+
+    pub fn doc_cursor(&self, path: &Path, ranges: Vec<(u32, u32)>) {
+        self.send(Request::DocCursor {
+            path: wire(path),
+            ranges,
+        });
+    }
+
     /// 共同開発: 公開している人のところへ入る。許されるまで待つ。
     pub fn join(
         &self,

@@ -134,6 +134,25 @@ pub enum Request {
         public: Vec<u8>,
         signature: Vec<u8>,
     },
+    /// 同時編集: ファイルの文書を開く。ホストにまだなければ `text`（開いた人の中身）か、ファイルの中身で作る。
+    /// 返事は [`Response::Doc`]（いまの全体）。ほかの人の変更は [`Event::DocUpdate`] で届く。
+    DocOpen {
+        path: String,
+        text: Option<String>,
+    },
+    /// 自分の変更（coedit の update）。ホストは入れて、開いているほかの人へ送る。
+    DocUpdate {
+        path: String,
+        update: Vec<u8>,
+    },
+    DocClose {
+        path: String,
+    },
+    /// 自分のカーソルと選んでいるところ（バイト）。開いているほかの人へ [`Event::DocCursor`] で送る。
+    DocCursor {
+        path: String,
+        ranges: Vec<(u32, u32)>,
+    },
 }
 
 /// 共同開発で、入った人に許すこと。
@@ -301,7 +320,12 @@ pub enum Response {
     Terminal(u64),
     Server(u64),
     Bootstrap(HostInfo),
-    Resolved { path: String, is_dir: bool },
+    Resolved {
+        path: String,
+        is_dir: bool,
+    },
+    /// 同時編集の文書の全体（coedit の state）。
+    Doc(Vec<u8>),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -339,6 +363,17 @@ pub enum Event {
     Peers(Vec<Peer>),
     /// 公開している人のところへ入るときの合図（[`Request::Join`] で署名して返す）。
     JoinChallenge(Vec<u8>),
+    /// 同時編集: ほかの人の変更。
+    DocUpdate {
+        path: String,
+        update: Vec<u8>,
+    },
+    /// 同時編集: ほかの人（[`Peer::id`]）のカーソル。空なら閉じた。
+    DocCursor {
+        path: String,
+        peer: u64,
+        ranges: Vec<(u32, u32)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -153,9 +153,16 @@ pub enum InputEvent {
 #[derive(Clone)]
 pub struct InputEditsEvent {
     edits: Vec<(InputEdit, Rope)>,
+    /// Nucleus: made by someone else (`apply_remote_edits`).
+    remote: bool,
 }
 
 impl InputEditsEvent {
+    /// Nucleus: true when these edits came from someone else (co-editing).
+    pub fn is_remote(&self) -> bool {
+        self.remote
+    }
+
     /// The edits and the text after each edit, in application order.
     pub fn edits(&self) -> &[(InputEdit, Rope)] {
         &self.edits
@@ -450,6 +457,8 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
     pub(super) pending_token: Option<super::InlineToken>,
     pub(super) replaying_history: bool,
+    /// Nucleus: applying edits made by someone else (see `apply_remote_edits`).
+    pub(super) applying_remote: bool,
     pub(super) validated_token_edit: bool,
     pub(super) document_revision: u64,
     pub(super) token_presentation: super::InlineTokenPresentation,
@@ -1012,6 +1021,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             inline_tokens: None,
             pending_token: None,
             replaying_history: false,
+            applying_remote: false,
             validated_token_edit: false,
             document_revision: 0,
             token_presentation: Default::default(),
@@ -1516,6 +1526,81 @@ impl<M: InputModeKind> InputBaseState<M> {
         !self.disabled && !self.readonly
     }
 
+    /// Nucleus: apply edits made by someone else (co-editing).
+    ///
+    /// `edits` are `(byte range in the current document, replacement)` pairs
+    /// and must not overlap. Unlike typing, this keeps every cursor where it
+    /// was relative to the text around it, records nothing in the undo
+    /// history (the existing history is shifted past the edits, or cut where
+    /// it touched them), and works on read-only inputs too. The emitted
+    /// [`InputEditsEvent`] is marked with [`InputEditsEvent::is_remote`].
+    pub fn apply_remote_edits(
+        &mut self,
+        edits: &[(Range<usize>, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if edits.is_empty() {
+            return;
+        }
+        let mut ascending: Vec<(Range<usize>, &str)> = edits
+            .iter()
+            .map(|(range, text)| {
+                let len = self.text.len();
+                (range.start.min(len)..range.end.min(len), text.as_str())
+            })
+            .collect();
+        ascending.sort_by_key(|edit| edit.0.start);
+        // Where an offset in the current text ends up after the edits.
+        let map = |offset: usize| {
+            let mut delta = 0isize;
+            for (range, text) in &ascending {
+                if offset <= range.start {
+                    break;
+                }
+                if offset < range.end {
+                    return (range.start as isize + delta) as usize + text.len();
+                }
+                delta += text.len() as isize - range.len() as isize;
+            }
+            (offset as isize + delta) as usize
+        };
+        let selections: Vec<CursorSelection> = self
+            .selections
+            .iter()
+            .map(|sel| {
+                let mut sel = *sel;
+                sel.start = map(sel.start);
+                sel.end = map(sel.end);
+                sel
+            })
+            .collect();
+        let (disabled, readonly) = (self.disabled, self.readonly);
+        self.disabled = false;
+        self.readonly = false;
+        self.applying_remote = true;
+        self.undo_manager.set_ignoring(true);
+        let owned: Vec<(Range<usize>, String)> = ascending
+            .iter()
+            .map(|(range, text)| (range.clone(), text.to_string()))
+            .collect();
+        self.replace_text_in_ranges(&owned, window, cx);
+        self.undo_manager.set_ignoring(false);
+        self.applying_remote = false;
+        self.disabled = disabled;
+        self.readonly = readonly;
+        // Earlier edits (highest first, so each range is still in the
+        // coordinates of the history that follows it).
+        for (range, text) in ascending.iter().rev() {
+            self.undo_manager.rebase_for_remote(range.clone(), text.len());
+        }
+        self.undo_manager.break_transaction_coalescing();
+        self.selections.replace_all(selections);
+        self.selections.merge_overlapping();
+        self.ime_marked_range.take();
+        cx.notify();
+    }
+
     /// Set true to clear the input by pressing Escape key.
     ///
     /// Not on Android, where Escape is also the back button.
@@ -1730,6 +1815,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
         cx.emit(InputEditsEvent {
             edits: self.last_input_edits.clone(),
+            remote: self.applying_remote,
         });
         cx.emit(InputEvent::Change);
     }

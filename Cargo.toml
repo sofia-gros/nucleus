@@ -51,6 +51,7 @@ remote = { path = "crates/remote" }
 background = { path = "crates/background" }
 updater = { path = "crates/updater" }
 identity = { path = "crates/identity" }
+coedit = { path = "crates/coedit" }
 host = { path = "crates/host" }
 wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation", "cache", "addr2line"] }
 wasmtime-wasi = "51"

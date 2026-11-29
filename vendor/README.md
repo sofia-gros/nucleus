@@ -18,3 +18,7 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 
 （追加）gpui-base の `src/input/editor/indent.rs`: 構文の色（`syntax_styles`）と既定の文字色（`foreground`）を
 外から読めるようにした。拡張機能の API `editor-lines`（MiniMap の文字表示）に使う。
+
+（追加）共同開発の同時編集: gpui-base の `src/input/base/state.rs` に `apply_remote_edits`（ほかの人の編集を、
+カーソルを保ったまま・元に戻すの履歴に残さずに入れる）と `InputEditsEvent::is_remote`、
+`src/input/base/undo_manager.rs` に `rebase_for_remote`（履歴をほかの人の編集の分だけずらす。重なったところより古い履歴は捨てる）。

@@ -329,6 +329,48 @@ impl UndoManager {
         }
     }
 
+    /// Nucleus: someone else replaced `range` (current document) with
+    /// `new_len` bytes. History after the edit is shifted; a transaction that
+    /// touched the replaced text, and everything older, is dropped (it can no
+    /// longer be undone safely). Redo is dropped.
+    pub(super) fn rebase_for_remote(&mut self, range: std::ops::Range<usize>, new_len: usize) {
+        self.commit_all_transactions();
+        self.redo_transactions.clear();
+        let delta = new_len as isize - range.len() as isize;
+        let mut cut = None;
+        for (i, t) in self.undo_transactions.iter_mut().enumerate().rev() {
+            let mut conflict = false;
+            for change in &mut t.changes {
+                let lo = change.old_range.start.min(change.new_range.start);
+                let hi = change.old_range.end.max(change.new_range.end);
+                if range.end <= lo {
+                    *change = change.shifted(delta);
+                } else if range.start < hi {
+                    conflict = true;
+                }
+            }
+            if conflict {
+                cut = Some(i);
+                break;
+            }
+            for sel in t
+                .selections_before
+                .iter_mut()
+                .chain(t.selections_after.iter_mut())
+                .flatten()
+            {
+                for offset in [&mut sel.start, &mut sel.end] {
+                    if *offset >= range.end && *offset > range.start {
+                        *offset = (*offset as isize + delta).max(0) as usize;
+                    }
+                }
+            }
+        }
+        if let Some(i) = cut {
+            self.undo_transactions.drain(..=i);
+        }
+    }
+
     pub(super) fn clear(&mut self) {
         self.undo_transactions.clear();
         self.redo_transactions.clear();

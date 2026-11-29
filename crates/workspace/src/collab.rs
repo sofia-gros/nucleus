@@ -213,6 +213,9 @@ impl Workspace {
                         let msg = cx.t_args("core.collab.published", &[("url", published.url.clone().into())]);
                         cx.global_mut::<Collab>().published = Some(Arc::new(published));
                         window.push_notification(Notification::success(msg), cx);
+                        // 開いているファイルを、同時編集にする（いまの中身で）。
+                        this.update(cx, |this, cx| this.set_coedit(true, &mut Some(window), cx))
+                            .ok();
                         cx.refresh_windows();
                         true
                     }
@@ -256,7 +259,19 @@ impl Workspace {
         if cx.has_global::<Collab>() {
             cx.global_mut::<Collab>().published = None;
         }
+        self.set_coedit(false, &mut None, cx);
         cx.notify();
+    }
+
+    /// 開いているエディタの同時編集を、始める・やめる。
+    fn set_coedit(&mut self, on: bool, window: &mut Option<&mut Window>, cx: &mut Context<Self>) {
+        let editors: Vec<_> = self.editors.values().filter_map(|e| e.upgrade()).collect();
+        for e in editors {
+            match window.as_deref_mut() {
+                Some(window) if on => e.update(cx, |e, cx| e.start_coedit(true, window, cx)),
+                _ => e.update(cx, |e, cx| e.stop_coedit(cx)),
+            }
+        }
     }
 
     pub(crate) fn kick_peer(&mut self, id: u64, cx: &mut Context<Self>) {

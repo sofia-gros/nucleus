@@ -1,5 +1,6 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
+mod coedit;
 pub mod diff;
 pub mod diff_view;
 pub mod fields;
@@ -120,6 +121,9 @@ pub struct EditorPanel {
     window: AnyWindowHandle,
     /// カーソルのある行（1 始まり。行番号の相対表示が読む）。
     cursor_line: Rc<std::cell::Cell<usize>>,
+    /// 同時編集（共同開発のあいだ）。
+    coedit: Option<coedit::CoEdit>,
+    coedit_starting: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -172,9 +176,15 @@ impl EditorPanel {
                 }
                 _ => {}
             }),
+            // 同時編集: 自分の編集をホストへ。
+            cx.subscribe(
+                &state,
+                |this, _, event: &gpui_kit::component::input::InputEditsEvent, _| this.coedit_local(event),
+            ),
             // カーソル移動も含め、エディタの状態が変わったらステータスバーへ伝える。
             cx.observe(&state, |this: &mut Self, state, cx| {
                 this.cursor_line.set(state.read(cx).cursor_position().line as usize + 1);
+                this.send_cursor(cx);
                 cx.emit(EditorEvent::Changed)
             }),
             // 設定が変わったら、開いているエディタにもすぐ反映する。
@@ -199,6 +209,8 @@ impl EditorPanel {
             auto_save: None,
             window: window.window_handle(),
             cursor_line: Rc::new(std::cell::Cell::new(1)),
+            coedit: None,
+            coedit_starting: false,
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);

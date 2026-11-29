@@ -19,6 +19,7 @@ project.workspace = true
 remote.workspace = true
 extension_host = { workspace = true, features = ["native"] }
 serde_json.workspace = true
+coedit.workspace = true
 dirs.workspace = true
 background.workspace = true
 alacritty_terminal = "0.26"

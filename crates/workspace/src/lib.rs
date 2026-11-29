@@ -583,6 +583,11 @@ impl Workspace {
         }
         self.attach_editor_views(&panel, window, cx);
         self.refresh_diff_base(&panel, cx);
+        // 共同開発のあいだは、同時編集にする（入った人はいつも、持ち主は公開しているあいだ）。
+        if is_guest(cx) || collab::Collab::published(cx).is_some() {
+            let owner = !is_guest(cx);
+            panel.update(cx, |e, cx| e.start_coedit(owner, window, cx));
+        }
         self.lsp_attach(panel, window, cx);
         self.save_session(cx);
         cx.notify();

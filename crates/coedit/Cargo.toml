@@ -1,0 +1,15 @@
+[package]
+name = "coedit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 共同開発の同時編集: みんなが持つ同じ文書（CRDT、yrs）。デスクトップでもブラウザでもビルドできる。
+
+[dependencies]
+# sync: ホストでは複数のスレッドから使う。
+yrs = { version = "0.28", features = ["sync"] }
+
+[lints]
+workspace = true
