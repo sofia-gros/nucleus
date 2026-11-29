@@ -582,6 +582,13 @@ impl EditorPanel {
         self.state.read(cx).value().to_string()
     }
 
+    /// 控えの中身に戻す（全体を置き換える。未保存のまま、元に戻すで戻せる）。
+    pub fn restore_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mine = self.text(cx);
+        let (range, new) = coedit::minimal_edit(&mine, text);
+        self.apply_edits(vec![(range, new)], window, cx);
+    }
+
     /// 行の数。
     pub fn line_count(&self, cx: &App) -> usize {
         self.state.read(cx).text().lines_len()

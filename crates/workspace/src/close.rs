@@ -185,6 +185,8 @@ impl Workspace {
 
     pub(crate) fn remove_editor(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
         let path = editor.read(cx).path().to_path_buf();
+        // 閉じた（保存したか、保存しないと決めた）: 控えは要らない。
+        self.clear_backup(&path, cx);
         self.closed_tabs.retain(|p| *p != path);
         self.closed_tabs.push(path.clone());
         if self.closed_tabs.len() > 30 {

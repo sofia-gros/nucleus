@@ -513,3 +513,4 @@ core-command-next-problem = Go to next problem
 core-command-previous-problem = Go to previous problem
 core-command-save-all = Save all
 core-command-save-as = Save as
+core-notify-restored-backup = Restored unsaved changes to { $file } from last time (not saved yet). Undo them or close without saving if you do not need them.

@@ -103,6 +103,9 @@ macOS では Ctrl の代わりに Cmd です。
 
 ## 困ったとき
 
+- **落ちたときの未保存の変更**: 未保存の変更は、編集が止まって 2 秒たつとデータの置き場の `backups` に控えます。
+  アプリが落ちても、次にそのファイルを開くと戻ります（まだ保存はしていない状態です）
+
 - **記録（ログ）**: データの置き場の `logs/nucleus.log` に書いています（Windows は `%APPDATA%\nucleus\logs`、
   macOS は `~/Library/Application Support/nucleus/logs`、Linux は `~/.local/share/nucleus/logs`）。
   前回の分は `nucleus.old.log` です。不具合を知らせるときに添えてください

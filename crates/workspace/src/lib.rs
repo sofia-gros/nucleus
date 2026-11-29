@@ -19,6 +19,7 @@ mod app_update {
     }
 }
 mod assets;
+mod backup;
 mod close;
 pub mod collab;
 mod commands;
@@ -311,6 +312,8 @@ pub struct Workspace {
     pending_positions: HashMap<PathBuf, lsp_types::Position>,
     /// 閉じたタブ（新しいものが後ろ。開き直すため）。
     closed_tabs: Vec<PathBuf>,
+    /// 未保存の変更の控えを書く予定（ファイルごと。編集のたびに置き換えて、止まってから書く）。
+    backup_tasks: HashMap<PathBuf, Task<()>>,
     lsp: language_support::LanguageSupport,
     problems: Entity<problems::ProblemsPanel>,
     search: Entity<search_panel::SearchPanel>,
@@ -471,6 +474,7 @@ impl Workspace {
             pending_active: None,
             pending_positions: HashMap::new(),
             closed_tabs: Vec::new(),
+            backup_tasks: HashMap::new(),
             lsp: Default::default(),
             problems: problems_panel,
             search: search_panel,
@@ -608,11 +612,13 @@ impl Workspace {
                 }
                 EditorEvent::Edited => {
                     this.lsp_edited(cx);
+                    this.schedule_backup(panel, cx);
                     let path = panel.read(cx).path().to_path_buf();
                     this.refresh_diff(&path, cx);
                 }
                 EditorEvent::Saved => {
                     let path = panel.read(cx).path().to_path_buf();
+                    this.clear_backup(&path, cx);
                     if path == keymap::path(cx) {
                         let text = panel.read(cx).text(cx);
                         let errors = keymap::apply(&text, cx);
@@ -660,6 +666,7 @@ impl Workspace {
         }
         self.attach_editor_views(&panel, window, cx);
         self.refresh_diff_base(&panel, cx);
+        self.restore_backup(&panel, window, cx);
         // 共同開発のあいだは、同時編集にする（入った人はいつも、持ち主は公開しているあいだ）。
         // ブラウザ版はいつも（アプリと同じフォルダを、スマホなどから開いていることがある）。
         if is_guest(cx) || collab::Collab::sharing(cx) || cfg!(target_family = "wasm") {
