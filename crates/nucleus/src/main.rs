@@ -6,7 +6,7 @@
 // Windows のリリース版では、黒いコンソール画面を一緒に出さない（開発版はログを見るために出す）。
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use gpui_kit::App;
+use gpui_kit::{App, AppContext as _};
 
 /// `--join <場所> [--fingerprint <指紋>]`: ほかの人が公開しているところへ入る。
 struct JoinArgs {
@@ -27,6 +27,8 @@ fn join_args() -> Option<JoinArgs> {
 }
 
 fn main() {
+    // 起動の速さを測る（設計書 §8 の目標: 最初のフレームまで 300ms 未満）。
+    let started = std::time::Instant::now();
     init_log();
 
     // 入る: 持ち主が許すまで待ってから、ウィンドウを開く。だめなら理由を出して終える（呼んだ側が知らせる）。
@@ -85,6 +87,14 @@ fn main() {
                 cx.quit();
             }
             cx.activate(true);
+            // 最初のフレームが描かれたところで、かかった時間を記録に残す。
+            if let Some(w) = cx.windows().first().copied() {
+                let _ = cx.update_window(w, |_, window, _| {
+                    window.on_next_frame(move |_, _| {
+                        log::info!("起動してから最初の画面まで: {} ms", started.elapsed().as_millis());
+                    })
+                });
+            }
         });
 }
 
