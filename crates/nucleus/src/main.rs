@@ -125,7 +125,19 @@ fn restrict(path: &std::path::Path) {
         use std::os::unix::fs::PermissionsExt as _;
         let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
     }
-    #[cfg(not(unix))]
+    // Windows: 引き継いだ権限を外して、いまの利用者だけに読み書きを許す。
+    #[cfg(windows)]
+    if let Ok(user) = std::env::var("USERNAME") {
+        let result = background::command("icacls")
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r"])
+            .arg(format!("{user}:F"))
+            .output();
+        if !result.is_ok_and(|o| o.status.success()) {
+            log::warn!("鍵のファイルを自分だけのものにできなかった: {}", path.display());
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = path;
 }
 

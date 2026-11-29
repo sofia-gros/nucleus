@@ -230,10 +230,14 @@ impl EditorPanel {
     pub(crate) fn send_cursor(&mut self, cx: &mut Context<Self>) {
         let Some(c) = &mut self.coedit else { return };
         let s = self.state.read(cx);
+        // 選んだ向き（逆向きならカーソルは始まり）で、動かない端とカーソルを決める。
         let sel = s.selected_range();
-        let cursor = s.cursor();
-        let anchor = if cursor == sel.start { sel.end } else { sel.start };
-        let now = (anchor as u32, cursor as u32);
+        let (anchor, head) = if s.is_selection_reversed() {
+            (sel.end, sel.start)
+        } else {
+            (sel.start, sel.end)
+        };
+        let now = (anchor as u32, head as u32);
         if c.sent_cursor != Some(now) {
             c.sent_cursor = Some(now);
             c.client.doc_cursor(&self.path, vec![now]);
