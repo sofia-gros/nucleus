@@ -130,6 +130,9 @@ actions!(
 
 const CONTEXT: &str = "Workspace";
 
+/// これより狭い画面（論理ピクセル）は、スマホなどの表示にする。
+const NARROW_WIDTH: f32 = 720.0;
+
 impl Workspace {
     /// 開いているファイルのあるフォルダが変わったら、そのファイルのタブに確かめさせる。
     fn watch_open_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -323,6 +326,10 @@ pub struct Workspace {
     closed_tabs: Vec<PathBuf>,
     /// 未保存の変更の控えを書く予定（ファイルごと。編集のたびに置き換えて、止まってから書く）。
     backup_tasks: HashMap<PathBuf, Task<()>>,
+    /// 狭い画面（スマホなど）の表示にしているか。
+    narrow: bool,
+    /// 広い画面に戻すときの、左のパネルの幅。
+    wide_left_size: Option<gpui_kit::Pixels>,
     lsp: language_support::LanguageSupport,
     problems: Entity<problems::ProblemsPanel>,
     search: Entity<search_panel::SearchPanel>,
@@ -393,7 +400,13 @@ impl Workspace {
         }
         let subs = vec![
             cx.subscribe_in(&project, window, |this, _, event, window, cx| match event {
-                ProjectPanelEvent::OpenFile(path) => this.open_file(path.clone(), window, cx),
+                ProjectPanelEvent::OpenFile(path) => {
+                    this.open_file(path.clone(), window, cx);
+                    // 狭い画面では、ファイルを選んだら木を閉じて、エディタを広く見せる。
+                    if this.narrow && this.dock_area.read(cx).is_dock_open(DockPlacement::Left) {
+                        this.toggle(DockPlacement::Left, window, cx);
+                    }
+                }
                 ProjectPanelEvent::OpenFolderRequested => this.prompt_open_folder(window, cx),
                 ProjectPanelEvent::OpenTerminal(dir) => this.new_terminal_in(Some(dir.clone()), window, cx),
                 ProjectPanelEvent::Renamed(old, new) => this.file_moved(old, Some(new), window, cx),
@@ -484,6 +497,8 @@ impl Workspace {
             pending_positions: HashMap::new(),
             closed_tabs: Vec::new(),
             backup_tasks: HashMap::new(),
+            narrow: false,
+            wide_left_size: None,
             lsp: Default::default(),
             problems: problems_panel,
             search: search_panel,
@@ -853,11 +868,46 @@ impl Workspace {
     }
 
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
+        // 狭い画面: 左（木）や下（ターミナル）を開くときは、画面のほとんどを使う。
+        if self.narrow && !self.dock_area.read(cx).is_dock_open(placement) {
+            let size = window.viewport_size();
+            let px_size = match placement {
+                DockPlacement::Left | DockPlacement::Right => Some(size.width * 0.85),
+                DockPlacement::Bottom => Some(size.height * 0.45),
+                _ => None,
+            };
+            if let Some(s) = px_size {
+                self.dock_area
+                    .update(cx, |area, cx| area.set_dock_size(placement, s, window, cx));
+            }
+        }
         self.dock_area
             .update(cx, |area, cx| area.toggle_dock(placement, window, cx));
     }
 
-    fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    /// 狭い画面の表示に切り替える（パネルを閉じる）。広い画面に戻ったら、左のパネルを元の幅で開く。
+    fn set_narrow(&mut self, narrow: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if narrow {
+            self.wide_left_size = self.dock_area.read(cx).dock_size(DockPlacement::Left);
+            for p in [DockPlacement::Left, DockPlacement::Bottom, DockPlacement::Right] {
+                if self.dock_area.read(cx).is_dock_open(p) {
+                    self.dock_area.update(cx, |a, cx| a.toggle_dock(p, window, cx));
+                }
+            }
+        } else {
+            if let Some(s) = self.wide_left_size.take() {
+                self.dock_area
+                    .update(cx, |a, cx| a.set_dock_size(DockPlacement::Left, s, window, cx));
+            }
+            if !self.dock_area.read(cx).is_dock_open(DockPlacement::Left) {
+                self.dock_area
+                    .update(cx, |a, cx| a.toggle_dock(DockPlacement::Left, window, cx));
+            }
+        }
+        cx.notify();
+    }
+
+    fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let dock_button =
             |id: &'static str, icon: IconName, key: &str, placement: DockPlacement, cx: &mut Context<Self>| {
                 Button::new(id)
@@ -880,6 +930,69 @@ impl Workspace {
             (Some(e), None) => e.read(cx).file_name(),
             (None, None) => cx.t("core.window-title-empty"),
         };
+        // 狭い画面（スマホなど）: メニューの列の代わりに、☰（ファイルの木）・ファイル名・よく使うボタンだけ。
+        if self.narrow {
+            let icon_button = |id: &'static str, icon: IconName, key: &str, cx: &mut Context<Self>| {
+                Button::new(id)
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(icon).text_color(cx.token(Token::MutedForeground)))
+                    .tooltip(cx.t(key))
+            };
+            return TitleBar::new()
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(
+                            icon_button("narrow-tree", IconName::Menu, "core.dock.toggle-left", cx).on_click(
+                                cx.listener(|this, _, window, cx| this.toggle(DockPlacement::Left, window, cx)),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_sm()
+                                .text_color(cx.token(Token::Foreground))
+                                .child(title),
+                        ),
+                )
+                .child(div().flex_1())
+                .child(
+                    h_flex()
+                        .gap_0p5()
+                        .pr_1()
+                        .child(
+                            icon_button("narrow-save", IconName::Save, "core.command.save", cx).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    if let Some(e) = this.active_editor(cx) {
+                                        e.update(cx, |e, cx| e.save(cx).detach());
+                                    }
+                                },
+                            )),
+                        )
+                        .child(
+                            icon_button(
+                                "narrow-terminal",
+                                IconName::Terminal,
+                                "core.command.toggle-terminal",
+                                cx,
+                            )
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.toggle(DockPlacement::Bottom, window, cx)),
+                            ),
+                        )
+                        .child(
+                            icon_button("narrow-palette", IconName::Command, "core.command.command-palette", cx)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_palette(PaletteKind::Commands, window, cx)
+                                })),
+                        ),
+                )
+                .into_any_element();
+        }
         TitleBar::new()
             .child(
                 h_flex()
@@ -956,6 +1069,7 @@ impl Workspace {
                         cx,
                     )),
             )
+            .into_any_element()
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -988,7 +1102,7 @@ impl Workspace {
                 l => language_label(l).into(),
             };
             bar = bar
-                .left(item(None, rel, cx))
+                .when(!self.narrow, |b| b.left(item(None, rel, cx)))
                 .left(item(None, cursor, cx))
                 .right(item(None, e.line_ending().label(), cx))
                 .right(item(None, e.encoding().label(), cx))
@@ -1077,6 +1191,12 @@ impl Render for Workspace {
         let rem = gpui_kit::px(16.0 * s.window.zoom());
         if window.rem_size() != rem {
             window.set_rem_size(rem);
+        }
+        // 狭い画面（スマホなど）では、パネルを隠して、☰ で開く形にする（Acode のように）。
+        let narrow = window.viewport_size().width < px(NARROW_WIDTH);
+        if narrow != self.narrow {
+            self.narrow = narrow;
+            cx.defer_in(window, move |this, window, cx| this.set_narrow(narrow, window, cx));
         }
         v_flex()
             .key_context(CONTEXT)
