@@ -51,7 +51,8 @@ pub fn apply(theme: &ThemeFile, ext: &ExtTokenSet, cx: &mut App) -> Diagnostics 
             }
             cx.background_spawn(async move {
                 if let Err(e) = cache::save(&resolved) {
-                    log::warn!("テーマのキャッシュを保存できなかった: {e}");
+                    // ブラウザ版にはキャッシュの場所がない（そのときは何もしない）。
+                    log::debug!("テーマのキャッシュを保存できなかった: {e}");
                 }
             })
             .detach();

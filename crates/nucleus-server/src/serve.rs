@@ -208,8 +208,8 @@ async fn login(State(app): State<App>, Form(form): Form<LoginForm>) -> Response 
             r
         }
         None => {
-            // 当て推量を遅くする。
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            // 当て推量を遅くする（続けて間違えるほど長く待たせる）。
+            tokio::time::sleep(auth.penalty()).await;
             (StatusCode::UNAUTHORIZED, Html(login_page(true))).into_response()
         }
     }

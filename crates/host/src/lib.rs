@@ -326,6 +326,10 @@ impl Connection {
                 self.0.host.state.docs.cursor(self, &path, ranges);
                 return self.reply(id, Ok(Response::Done));
             }
+            Request::DocSaved { path, hash } => {
+                self.0.host.state.docs.saved(self, &path, hash);
+                return self.reply(id, Ok(Response::Done));
+            }
             Request::DocClose { path } => {
                 self.0.host.state.docs.close(self, &path);
                 return self.reply(id, Ok(Response::Done));
@@ -471,7 +475,8 @@ fn paths_of(request: &Request) -> Vec<&str> {
         | Request::DocOpen { path, .. }
         | Request::DocUpdate { path, .. }
         | Request::DocClose { path }
-        | Request::DocCursor { path, .. } => vec![path],
+        | Request::DocCursor { path, .. }
+        | Request::DocSaved { path, .. } => vec![path],
         Request::Rename { from, to } => vec![from, to],
         Request::Watch { dir } | Request::Unwatch { dir } => vec![dir],
         Request::ListFiles { root } | Request::Search { root, .. } => vec![root],
@@ -531,7 +536,8 @@ fn allowed(role: remote::Role, request: &Request) -> bool {
         | Request::LspStart { .. }
         | Request::LspSend { .. }
         | Request::LspStop { .. }
-        | Request::DocUpdate { .. } => Edit,
+        | Request::DocUpdate { .. }
+        | Request::DocSaved { .. } => Edit,
         // 拡張機能: 描く・設定やルートを伝える・お願いに答えるのは見るだけで足りる。ほかは全部。
         Request::Extension(bytes) => match extension_host::wire::decode::<extension_host::wire::Call>(bytes) {
             Ok(
@@ -616,6 +622,7 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
         | Request::DocUpdate { .. }
         | Request::DocClose { .. }
         | Request::DocCursor { .. }
+        | Request::DocSaved { .. }
         | Request::Watch { .. }
         | Request::Unwatch { .. }
         | Request::TerminalOpen(_)

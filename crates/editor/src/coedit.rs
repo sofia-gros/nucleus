@@ -47,7 +47,9 @@ impl EditorPanel {
         let open = client.doc_open(&path, text);
         let wire = remote::wire(&path);
         let events = client.subscribe_where(move |e| match e {
-            remote::Event::DocUpdate { path, .. } | remote::Event::DocCursor { path, .. } => *path == wire,
+            remote::Event::DocUpdate { path, .. }
+            | remote::Event::DocCursor { path, .. }
+            | remote::Event::DocSaved { path, .. } => *path == wire,
             _ => false,
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -120,6 +122,13 @@ impl EditorPanel {
                 Ok(_) => {}
                 Err(e) => log::warn!("同時編集の変更を入れられない: {e}"),
             },
+            // ほかの人が保存した: 中身が同じなら、こちらも「保存済み」にする。
+            remote::Event::DocSaved { hash, .. } => {
+                if text_hash(&self.state.read(cx).value()) == hash {
+                    self.saved_version = self.version;
+                    cx.notify();
+                }
+            }
             remote::Event::DocCursor { peer, name, ranges, .. } => {
                 if ranges.is_empty() {
                     c.cursors.remove(&peer);
@@ -244,6 +253,22 @@ pub fn peer_color(id: u64, cx: &gpui_kit::App) -> Hsla {
         Token::TerminalAnsiBrightCyan,
     ];
     cx.token(COLORS[(id % COLORS.len() as u64) as usize])
+}
+
+/// 保存した中身の印（どの環境でも同じ値になる FNV-1a）。
+pub(crate) fn text_hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+impl EditorPanel {
+    /// 保存したことを、同じファイルを開いているほかの人へ知らせる。
+    pub(crate) fn coedit_saved(&self, text: &str) {
+        if let Some(c) = &self.coedit {
+            c.client.doc_saved(&self.path, text_hash(text));
+        }
+    }
 }
 
 /// `old` を `new` にする、いちばん小さな 1 つの置き換え（前と後ろの同じところを除く）。

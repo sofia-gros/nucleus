@@ -102,6 +102,17 @@ impl Docs {
         }
     }
 
+    pub(crate) fn saved(&self, conn: &Connection, path: &str, hash: u64) {
+        let targets = {
+            let docs = self.docs.lock().unwrap();
+            let Some(doc) = docs.get(&key(path)) else { return };
+            others(doc, conn)
+        };
+        for (c, p) in targets {
+            c.event(Event::DocSaved { path: p, hash });
+        }
+    }
+
     pub(crate) fn close(&self, conn: &Connection, path: &str) {
         // ほかの人に、カーソルを消してもらう。
         self.cursor(conn, path, Vec::new());

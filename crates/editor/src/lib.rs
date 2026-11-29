@@ -317,6 +317,10 @@ impl EditorPanel {
                 match &result {
                     Ok(()) => {
                         this.saved_version = this.saved_version.max(version);
+                        if this.version == version {
+                            let text = this.state.read(cx).value().to_string();
+                            this.coedit_saved(&text);
+                        }
                         cx.emit(EditorEvent::Saved);
                     }
                     Err(e) => {

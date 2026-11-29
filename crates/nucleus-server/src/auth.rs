@@ -21,6 +21,8 @@ pub fn generate_password() -> String {
 pub struct Auth {
     password: [u8; 32],
     sessions: Arc<Mutex<HashSet<String>>>,
+    /// 続けて間違えた回数（当て推量を遅くする。正しく入れると 0 に戻る）。
+    failures: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl Auth {
@@ -28,6 +30,7 @@ impl Auth {
         Auth {
             password: Sha256::digest(password.as_bytes()).into(),
             sessions: Arc::default(),
+            failures: Arc::default(),
         }
     }
 
@@ -41,13 +44,21 @@ impl Auth {
             .fold(0u8, |acc, (a, b)| acc | (a ^ b))
             == 0;
         if !same {
+            self.failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return None;
         }
+        self.failures.store(0, std::sync::atomic::Ordering::Relaxed);
         let mut bytes = [0u8; 32];
         rand::Rng::fill(&mut rand::rngs::OsRng, &mut bytes);
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         self.sessions.lock().unwrap().insert(token.clone());
         Some(token)
+    }
+
+    /// 間違えたあとに待たせる時間（続けて間違えるほど長く。1 秒から倍々で、最大 60 秒）。
+    pub fn penalty(&self) -> std::time::Duration {
+        let n = self.failures.load(std::sync::atomic::Ordering::Relaxed).clamp(1, 7);
+        std::time::Duration::from_secs((1u64 << (n - 1)).min(60))
     }
 
     /// `Cookie` ヘッダーに、有効なセッションの印があるか。

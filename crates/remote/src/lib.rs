@@ -342,6 +342,10 @@ impl Client {
         });
     }
 
+    pub fn doc_saved(&self, path: &Path, hash: u64) {
+        self.send(Request::DocSaved { path: wire(path), hash });
+    }
+
     pub fn doc_close(&self, path: &Path) {
         self.send(Request::DocClose { path: wire(path) });
     }

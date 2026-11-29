@@ -45,7 +45,11 @@ async fn run() -> Result<(), String> {
     let href = web_sys::window()
         .and_then(|w| w.location().href().ok())
         .unwrap_or_default();
-    let backend = if href.contains("webgl") {
+    // WebGPU のないブラウザでは、自動で WebGL にする。
+    let has_webgpu = web_sys::window()
+        .map(|w| js_sys::Reflect::has(&w.navigator(), &"gpu".into()).unwrap_or(false))
+        .unwrap_or(false);
+    let backend = if href.contains("webgl") || !has_webgpu {
         gpui_kit::web::WebBackendPreference::WebGl
     } else {
         gpui_kit::web::WebBackendPreference::Auto

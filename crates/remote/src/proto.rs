@@ -153,6 +153,11 @@ pub enum Request {
         path: String,
         ranges: Vec<(u32, u32)>,
     },
+    /// 同時編集: 保存した（`hash` は保存した中身の印）。ほかの人も、同じ中身なら「保存済み」にする。
+    DocSaved {
+        path: String,
+        hash: u64,
+    },
 }
 
 /// 共同開発で、入った人に許すこと。
@@ -377,6 +382,11 @@ pub enum Event {
         /// その人の名前（カーソルに出す）。
         name: String,
         ranges: Vec<(u32, u32)>,
+    },
+    /// 同時編集: ほかの人が保存した。
+    DocSaved {
+        path: String,
+        hash: u64,
     },
     /// 同時編集: 誰がどのファイルを触っているか（カーソルのあるファイル）。全員に届く。
     Presence(Vec<Presence>),
