@@ -479,3 +479,6 @@ core-command-previous-problem = 前の問題へ
 core-command-save-all = すべて保存
 core-command-save-as = 名前を付けて保存
 core-notify-restored-backup = { $file } に、前に保存しなかった変更を戻しました（まだ保存していません）。要らなければ、元に戻すか、保存せずに閉じてください。
+core-command-markdown-preview = Markdown のプレビュー
+core-markdown-preview-title = プレビュー: { $file }
+core-markdown-not-markdown = Markdown のファイルで使ってください。

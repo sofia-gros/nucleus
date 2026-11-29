@@ -181,6 +181,10 @@ impl Workspace {
                 .menu(t("core.command.zoom-out", cx), Box::new(crate::ZoomOut))
                 .menu(t("core.command.zoom-reset", cx), Box::new(crate::ZoomReset))
                 .menu(t("core.command.toggle-word-wrap", cx), Box::new(crate::ToggleWordWrap))
+                .menu(
+                    t("core.command.markdown-preview", cx),
+                    Box::new(crate::OpenMarkdownPreview),
+                )
                 .separator()
                 .menu(t("core.command.open-collab", cx), Box::new(crate::OpenCollab))
                 .menu(t("core.command.open-keybindings", cx), Box::new(crate::OpenKeybindings))

@@ -53,6 +53,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
+        c("core.command.markdown-preview", IconName::FileCode, || {
+            Box::new(crate::OpenMarkdownPreview)
+        }),
         c("core.command.save-as", IconName::Save, || Box::new(crate::SaveAs)),
         c("core.command.save-all", IconName::Save, || Box::new(crate::SaveAll)),
         c("core.command.toggle-word-wrap", IconName::FileCode, || {

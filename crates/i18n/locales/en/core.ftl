@@ -514,3 +514,6 @@ core-command-previous-problem = Go to previous problem
 core-command-save-all = Save all
 core-command-save-as = Save as
 core-notify-restored-backup = Restored unsaved changes to { $file } from last time (not saved yet). Undo them or close without saving if you do not need them.
+core-command-markdown-preview = Markdown preview
+core-markdown-preview-title = Preview: { $file }
+core-markdown-not-markdown = Use this on a Markdown file.

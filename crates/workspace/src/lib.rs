@@ -31,6 +31,7 @@ mod finder;
 mod keymap;
 mod language_support;
 mod lsp_actions;
+mod markdown_preview;
 mod menus;
 mod palette;
 mod panels;
@@ -119,6 +120,7 @@ actions!(
         ToggleWordWrap,
         SaveAll,
         SaveAs,
+        OpenMarkdownPreview,
         NextProblem,
         PreviousProblem,
     ]
@@ -179,6 +181,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-s", SaveAs, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-v", OpenMarkdownPreview, Some(CONTEXT)),
         KeyBinding::new("f8", NextProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f8", PreviousProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f12", FindReferences, Some(CONTEXT)),
@@ -1125,6 +1128,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &NextProblem, window, cx| this.jump_to_problem(true, window, cx)))
             .on_action(cx.listener(|this, _: &SaveAs, window, cx| this.save_as(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenMarkdownPreview, window, cx| this.open_markdown_preview(window, cx)))
             .on_action(cx.listener(|this, _: &SaveAll, _, cx| {
                 for e in this.dirty_editors(cx) {
                     e.update(cx, |e, cx| e.save(cx).detach());
