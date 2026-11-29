@@ -35,6 +35,8 @@ pub enum TreeOp {
     CopyPath,
     CopyRelativePath,
     OpenInTerminal,
+    /// OS のファイルの画面（エクスプローラー・Finder など）で見せる。デスクトップ版の持ち主だけ。
+    RevealInOs,
 }
 
 /// 右クリックメニュー。`is_dir` ならその中に、ファイルなら同じフォルダに新しく作る。
@@ -60,6 +62,10 @@ pub fn menu(m: PopupMenu, path: &Path, is_dir: bool, is_root: bool, cx: &gpui_ki
     let mut m = m
         .menu(t("core.tree.copy-path"), a(TreeOp::CopyPath))
         .menu(t("core.tree.copy-relative-path"), a(TreeOp::CopyRelativePath));
+    // ファイルがこの PC にあるとき（デスクトップ版の持ち主）だけ。
+    if !crate::is_guest(cx) && !cfg!(target_family = "wasm") {
+        m = m.menu(t("core.tree.reveal-in-os"), a(TreeOp::RevealInOs));
+    }
     if is_dir {
         m = m
             .separator()
@@ -135,6 +141,7 @@ impl ProjectPanel {
                 .detach();
             }
             TreeOp::CopyPath => cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string())),
+            TreeOp::RevealInOs => cx.reveal_path(&path),
             TreeOp::CopyRelativePath => {
                 let rel = self
                     .root()

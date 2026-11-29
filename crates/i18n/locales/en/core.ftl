@@ -519,3 +519,4 @@ core-markdown-preview-title = Preview: { $file }
 core-markdown-not-markdown = Use this on a Markdown file.
 core-command-next-tab = Next tab
 core-command-previous-tab = Previous tab
+core-tree-reveal-in-os = Reveal in file manager
