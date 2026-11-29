@@ -27,7 +27,7 @@ fn join_args() -> Option<JoinArgs> {
 }
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    init_log();
 
     // 入る: 持ち主が許すまで待ってから、ウィンドウを開く。だめなら理由を出して終える（呼んだ側が知らせる）。
     let joined = join_args().map(|j| {
@@ -298,4 +298,34 @@ fn lan_ip() -> Option<String> {
     s.connect("192.0.2.1:80").ok()?;
     let ip = s.local_addr().ok()?.ip();
     (!ip.is_loopback() && !ip.is_unspecified()).then(|| ip.to_string())
+}
+
+/// 記録は、画面（端末）と、データの置き場の `logs/nucleus.log` の両方に書く。Windows のリリース版は端末を
+/// 出さないので、困ったときはこのファイルを見る（起動のたびに書き直す。前回の分は `nucleus.old.log`）。
+fn init_log() {
+    struct Tee(Option<std::fs::File>);
+    impl std::io::Write for Tee {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let _ = std::io::stderr().write_all(buf);
+            if let Some(f) = &mut self.0 {
+                let _ = f.write_all(buf);
+            }
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            if let Some(f) = &mut self.0 {
+                f.flush()?;
+            }
+            Ok(())
+        }
+    }
+    let dir = remote::unwire(&host::fs::host_info().data_dir).join("logs");
+    let file = std::fs::create_dir_all(&dir).ok().and_then(|_| {
+        let path = dir.join("nucleus.log");
+        let _ = std::fs::rename(&path, dir.join("nucleus.old.log"));
+        std::fs::File::create(path).ok()
+    });
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+        .target(env_logger::Target::Pipe(Box::new(Tee(file))))
+        .init();
 }

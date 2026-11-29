@@ -476,3 +476,4 @@ core-lsp-no-references = 使われている場所は見つかりませんでし�
 core-command-toggle-word-wrap = 折り返しの切り替え
 core-command-next-problem = 次の問題へ
 core-command-previous-problem = 前の問題へ
+core-command-save-all = すべて保存

@@ -19,7 +19,7 @@
 | コマンドパレット | Ctrl+Shift+P または F1 |
 | ファイルを探して開く | Ctrl+P |
 | プロジェクト全体を検索 | Ctrl+Shift+F |
-| 保存 / タブを閉じる | Ctrl+S / Ctrl+W |
+| 保存 / すべて保存 / タブを閉じる | Ctrl+S / Ctrl+K S / Ctrl+W |
 | ターミナルの表示・非表示 / 新しいターミナル | Ctrl+` / Ctrl+Shift+` |
 | 左・下・右のパネル | Ctrl+B / Ctrl+J / Ctrl+Alt+B |
 | 設定 | Ctrl+, |
@@ -102,6 +102,10 @@ macOS では Ctrl の代わりに Cmd です。
 ルーターで公開したポートを転送（ポート開放）してください。
 
 ## 困ったとき
+
+- **記録（ログ）**: データの置き場の `logs/nucleus.log` に書いています（Windows は `%APPDATA%\nucleus\logs`、
+  macOS は `~/Library/Application Support/nucleus/logs`、Linux は `~/.local/share/nucleus/logs`）。
+  前回の分は `nucleus.old.log` です。不具合を知らせるときに添えてください
 
 - **ブラウザ版が映らない**: WebGPU のないブラウザでは自動で WebGL にします。それでも映らなければ、場所の後ろに
   `?webgl` を付けてください
