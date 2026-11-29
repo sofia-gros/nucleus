@@ -512,3 +512,4 @@ core-command-toggle-word-wrap = Toggle word wrap
 core-command-next-problem = Go to next problem
 core-command-previous-problem = Go to previous problem
 core-command-save-all = Save all
+core-command-save-as = Save as

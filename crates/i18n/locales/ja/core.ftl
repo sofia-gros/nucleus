@@ -477,3 +477,4 @@ core-command-toggle-word-wrap = 折り返しの切り替え
 core-command-next-problem = 次の問題へ
 core-command-previous-problem = 前の問題へ
 core-command-save-all = すべて保存
+core-command-save-as = 名前を付けて保存

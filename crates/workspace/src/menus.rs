@@ -1,7 +1,7 @@
 //! タイトルバーのメニュー（File / Edit / View / Selection / Find / Extensions / Help）と、
 //! メニューや Welcome から呼ぶ操作（新しいファイル、クローン、最近のプロジェクト、ヘルプ）。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::{
     App, AppContext as _, Context, FocusHandle, Focusable as _, IntoElement, ParentElement, Styled, Window,
@@ -120,7 +120,15 @@ impl Workspace {
             }
             m.separator()
                 .menu(t("core.command.save", cx), Box::new(SaveActiveEditor))
+                .menu(t("core.command.save-as", cx), Box::new(crate::SaveAs))
+                .menu(t("core.command.save-all", cx), Box::new(crate::SaveAll))
+                .separator()
                 .menu(t("core.command.close-tab", cx), Box::new(CloseActiveEditor))
+                .menu(t("core.command.close-all-tabs", cx), Box::new(crate::CloseAllEditors))
+                .menu(
+                    t("core.command.reopen-closed-tab", cx),
+                    Box::new(crate::ReopenClosedEditor),
+                )
                 .separator()
                 .menu(t("core.command.open-settings", cx), Box::new(OpenSettings))
                 .menu(
@@ -146,6 +154,12 @@ impl Workspace {
                 .separator()
                 .menu(t("core.menu-item.indent", cx), Box::new(Indent))
                 .menu(t("core.menu-item.outdent", cx), Box::new(Outdent))
+                .separator()
+                .menu(t("core.command.toggle-comment", cx), Box::new(editor::ToggleComment))
+                .menu(t("core.command.move-line-up", cx), Box::new(editor::MoveLineUp))
+                .menu(t("core.command.move-line-down", cx), Box::new(editor::MoveLineDown))
+                .menu(t("core.command.duplicate-line", cx), Box::new(editor::DuplicateLine))
+                .menu(t("core.command.delete-line", cx), Box::new(editor::DeleteLine))
         });
         let c = ctx.clone();
         let view = menu("view", cx).dropdown_menu(move |m, _, cx| {
@@ -162,6 +176,14 @@ impl Workspace {
                 .menu(t("core.command.select-theme", cx), Box::new(SelectTheme))
                 .menu(t("core.command.toggle-theme", cx), Box::new(ToggleTheme))
                 .menu(t("core.command.select-language", cx), Box::new(SelectLanguage))
+                .separator()
+                .menu(t("core.command.zoom-in", cx), Box::new(crate::ZoomIn))
+                .menu(t("core.command.zoom-out", cx), Box::new(crate::ZoomOut))
+                .menu(t("core.command.zoom-reset", cx), Box::new(crate::ZoomReset))
+                .menu(t("core.command.toggle-word-wrap", cx), Box::new(crate::ToggleWordWrap))
+                .separator()
+                .menu(t("core.command.open-collab", cx), Box::new(crate::OpenCollab))
+                .menu(t("core.command.open-keybindings", cx), Box::new(crate::OpenKeybindings))
         });
         let c = ctx.clone();
         let selection = menu("selection", cx).dropdown_menu(move |m, _, cx| {
@@ -184,6 +206,12 @@ impl Workspace {
                 .menu(t("core.command.project-search", cx), Box::new(ProjectSearch))
                 .menu(t("core.command.find-file", cx), Box::new(FindFile))
                 .menu(t("core.menu-item.go-to-definition", cx), Box::new(GoToDefinition))
+                .menu(t("core.command.find-references", cx), Box::new(crate::FindReferences))
+                .menu(t("core.command.rename-symbol", cx), Box::new(crate::RenameSymbol))
+                .menu(t("core.command.go-to-line", cx), Box::new(crate::GoToLine))
+                .separator()
+                .menu(t("core.command.next-problem", cx), Box::new(crate::NextProblem))
+                .menu(t("core.command.previous-problem", cx), Box::new(crate::PreviousProblem))
         });
         // ほかのメニューと同じく、押したら開く一覧にする（Windows ではタイトルバーの上のクリックが
         // ウィンドウの移動に取られて、ボタンとしては反応しないことがあるため）。
@@ -254,6 +282,42 @@ impl Workspace {
             map.insert("font_size".into(), serde_json::json!(size));
         }
         self.choose_setting("editor", editor, window, cx);
+    }
+
+    /// 名前を付けて保存: 保存先を選んでもらい、いまの中身を書いて、そのファイルを開き直す（デスクトップ版だけ）。
+    pub(crate) fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor(cx) else { return };
+        if crate::is_guest(cx) || cfg!(target_family = "wasm") {
+            return;
+        }
+        let (old, text, line_ending, encoding) = {
+            let e = editor.read(cx);
+            (e.path().to_path_buf(), e.text(cx), e.line_ending(), e.encoding())
+        };
+        let dir = old.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = old.file_name().map(|n| n.to_string_lossy().into_owned());
+        let rx = cx.prompt_for_new_path(&dir, name.as_deref());
+        let client = cx.remote();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = rx.await else { return };
+            let bytes = editor::file::encode_as(std::iter::once(text.as_str()), line_ending, encoding);
+            if let Err(e) = client.write_file(&path, bytes).await {
+                this.update_in(cx, |_, window, cx| {
+                    window.push_notification(Notification::error(format!("{}: {e}", path.display())), cx)
+                })
+                .ok();
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                // 元のタブは閉じる（中身は新しいファイルにある）。
+                if path != old {
+                    this.remove_editor(editor.clone(), window, cx);
+                }
+                this.open_file(path, window, cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// 行へ移動（Ctrl+G）: 「行」か「行:列」を入れてもらい、いまのエディタでそこへ動く。
