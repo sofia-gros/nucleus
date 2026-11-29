@@ -56,6 +56,12 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.markdown-preview", IconName::FileCode, || {
             Box::new(crate::OpenMarkdownPreview)
         }),
+        c("core.command.next-tab", IconName::ArrowDown, || {
+            Box::new(crate::NextTab)
+        }),
+        c("core.command.previous-tab", IconName::ArrowUp, || {
+            Box::new(crate::PreviousTab)
+        }),
         c("core.command.save-as", IconName::Save, || Box::new(crate::SaveAs)),
         c("core.command.save-all", IconName::Save, || Box::new(crate::SaveAll)),
         c("core.command.toggle-word-wrap", IconName::FileCode, || {

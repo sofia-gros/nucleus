@@ -121,6 +121,8 @@ actions!(
         SaveAll,
         SaveAs,
         OpenMarkdownPreview,
+        NextTab,
+        PreviousTab,
         NextProblem,
         PreviousProblem,
     ]
@@ -182,6 +184,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-s", SaveAs, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-v", OpenMarkdownPreview, Some(CONTEXT)),
+        KeyBinding::new("ctrl-tab", NextTab, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(CONTEXT)),
+        KeyBinding::new("ctrl-pagedown", NextTab, Some(CONTEXT)),
+        KeyBinding::new("ctrl-pageup", PreviousTab, Some(CONTEXT)),
         KeyBinding::new("f8", NextProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f8", PreviousProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f12", FindReferences, Some(CONTEXT)),
@@ -1128,6 +1134,8 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &NextProblem, window, cx| this.jump_to_problem(true, window, cx)))
             .on_action(cx.listener(|this, _: &SaveAs, window, cx| this.save_as(window, cx)))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.cycle_tab(true, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.cycle_tab(false, window, cx)))
             .on_action(cx.listener(|this, _: &OpenMarkdownPreview, window, cx| this.open_markdown_preview(window, cx)))
             .on_action(cx.listener(|this, _: &SaveAll, _, cx| {
                 for e in this.dirty_editors(cx) {

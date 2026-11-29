@@ -35,6 +35,7 @@
 | 行を上下に移動 / 複製 / 削除 | Alt+↑↓ / Ctrl+Shift+D / Ctrl+Shift+K |
 | 文字を大きく / 小さく / 元に戻す | Ctrl+= / Ctrl+- / Ctrl+0 |
 | 閉じたタブを開き直す / すべてのタブを閉じる | Ctrl+Shift+T / Ctrl+K Ctrl+W |
+| 次のタブ / 前のタブ | Ctrl+Tab / Ctrl+Shift+Tab |
 
 キーの割り当ては、コマンドパレットの「キーの割り当てを開く」で開く `keybindings.json` で変えられます。
 

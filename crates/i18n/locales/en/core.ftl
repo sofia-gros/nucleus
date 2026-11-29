@@ -517,3 +517,5 @@ core-notify-restored-backup = Restored unsaved changes to { $file } from last ti
 core-command-markdown-preview = Markdown preview
 core-markdown-preview-title = Preview: { $file }
 core-markdown-not-markdown = Use this on a Markdown file.
+core-command-next-tab = Next tab
+core-command-previous-tab = Previous tab

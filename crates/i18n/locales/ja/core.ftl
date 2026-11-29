@@ -482,3 +482,5 @@ core-notify-restored-backup = { $file } に、前に保存しなかった変更�
 core-command-markdown-preview = Markdown のプレビュー
 core-markdown-preview-title = プレビュー: { $file }
 core-markdown-not-markdown = Markdown のファイルで使ってください。
+core-command-next-tab = 次のタブ
+core-command-previous-tab = 前のタブ

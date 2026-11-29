@@ -288,6 +288,27 @@ impl Workspace {
         self.choose_setting("editor", editor, window, cx);
     }
 
+    /// 開いているタブを、開いた順に次（`forward`）か前へ切り替える。
+    pub(crate) fn cycle_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let order: Vec<PathBuf> = self
+            .open_order
+            .iter()
+            .filter(|p| self.editors.contains_key(*p))
+            .cloned()
+            .collect();
+        if order.len() < 2 {
+            return;
+        }
+        let current = self.active_editor(cx).map(|e| e.read(cx).path().to_path_buf());
+        let i = current.and_then(|c| order.iter().position(|p| *p == c)).unwrap_or(0);
+        let next = if forward {
+            (i + 1) % order.len()
+        } else {
+            (i + order.len() - 1) % order.len()
+        };
+        self.open_file_at(order[next].clone(), None, window, cx);
+    }
+
     /// 名前を付けて保存: 保存先を選んでもらい、いまの中身を書いて、そのファイルを開き直す（デスクトップ版だけ）。
     pub(crate) fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else { return };
