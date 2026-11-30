@@ -147,6 +147,112 @@ impl ExtensionsPage {
     }
 
     /// 入れる前に権限を見せて確認する。
+    /// カードを押したときに、詳しい説明を開く。
+    fn opener(&self, m: Manifest, cx: &mut Context<Self>) -> impl Fn(&mut Window, &mut App) + 'static {
+        let page = cx.entity().downgrade();
+        move |window, cx| {
+            page.update(cx, |this, cx| this.show_details(m.clone(), window, cx))
+                .ok();
+        }
+    }
+
+    /// 詳しい説明（名前・作者・説明・権限・リポジトリ・版の履歴）。
+    fn show_details(&mut self, m: Manifest, window: &mut Window, cx: &mut Context<Self>) {
+        let entry = match &self.index {
+            IndexState::Loaded(index) => index.extensions.iter().find(|e| e.id == m.id).cloned(),
+            _ => None,
+        };
+        let index_loaded = matches!(self.index, IndexState::Loaded(_));
+        let title: SharedString = format!("{}  {}", m.name, m.version).into();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let muted = cx.token(Token::MutedForeground);
+            let fg = cx.token(Token::Foreground);
+            let heading = |t: SharedString| {
+                div()
+                    .pt_2()
+                    .text_sm()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child(t)
+            };
+            let perms: Vec<_> = m.permission_list();
+            let latest = entry.as_ref().map(|e| e.version.clone());
+            let history = entry.as_ref().map(|e| e.history.clone()).unwrap_or_default();
+            let repository = entry.as_ref().and_then(|e| e.repository.clone());
+            dialog.title(title.clone()).w(px(560.)).child(
+                div().id("ext-details").max_h(px(480.)).overflow_y_scroll().child(
+                    v_flex()
+                        .gap_1()
+                        .text_sm()
+                        .child(div().text_color(muted).child(cx.t_args(
+                            "core.extensions.details-by",
+                            &[("publisher", m.publisher.clone().into()), ("id", m.id.clone().into())],
+                        )))
+                        .children(m.description.clone().map(|d| div().pt_1().text_color(fg).child(d)))
+                        .children(latest.filter(|v| *v != m.version).map(|v| {
+                            div()
+                                .pt_1()
+                                .text_color(cx.token(Token::HighlightModified))
+                                .child(cx.t_args("core.extensions.details-newer", &[("version", v.into())]))
+                        }))
+                        .child(heading(cx.t("core.extensions.permissions")))
+                        .when(perms.is_empty(), |d| {
+                            d.child(div().text_color(muted).child(cx.t("core.extensions.no-permissions")))
+                        })
+                        .children(perms.into_iter().map(|p| {
+                            let color = if p.strong {
+                                Token::HighlightModified
+                            } else {
+                                Token::SidebarForeground
+                            };
+                            div().text_color(cx.token(color)).child(format!(
+                                "• {}: {}{}",
+                                p.category,
+                                p.value,
+                                if p.strong { " ⚠" } else { "" }
+                            ))
+                        }))
+                        .children(repository.map(|url| {
+                            let open = url.clone();
+                            v_flex()
+                                .child(heading(cx.t("core.extensions.details-repository")))
+                                .child(
+                                    Button::new("ext-repo")
+                                        .small()
+                                        .ghost()
+                                        .label(url)
+                                        .on_click(move |_, _, cx| cx.open_url(&open)),
+                                )
+                        }))
+                        .child(heading(cx.t("core.extensions.details-history")))
+                        .when(history.is_empty(), |d| {
+                            d.child(div().text_color(muted).child(if index_loaded {
+                                cx.t("core.extensions.details-no-history")
+                            } else {
+                                cx.t("core.extensions.details-load-index")
+                            }))
+                        })
+                        .children(history.into_iter().map(|h| {
+                            v_flex()
+                                .pt_1()
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .text_color(fg)
+                                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                .child(h.version),
+                                        )
+                                        .children(h.date.map(|d| div().text_xs().text_color(muted).child(d))),
+                                )
+                                .child(div().text_color(muted).child(h.notes))
+                        })),
+                ),
+            )
+        });
+    }
+
     fn confirm_install(&mut self, entry: IndexEntry, window: &mut Window, cx: &mut Context<Self>) {
         let m = manifest_like(&entry);
         let mut lines: Vec<String> = m
@@ -378,7 +484,7 @@ impl ExtensionsPage {
                     .pb_2()
                     .border_b_1()
                     .border_color(cx.token(Token::Border))
-                    .child(card(m, badges, actions, cx))
+                    .child(card(m, badges, actions, self.opener(m.clone(), cx), cx))
                     .children(settings)
                     .into_any_element(),
             );
@@ -640,7 +746,13 @@ impl ExtensionsPage {
                 div()
                     .border_b_1()
                     .border_color(cx.token(Token::Border))
-                    .child(card(&manifest_like(entry), badges, actions, cx))
+                    .child(card(
+                        &manifest_like(entry),
+                        badges,
+                        actions,
+                        self.opener(manifest_like(entry), cx),
+                        cx,
+                    ))
                     .into_any_element(),
             );
         }
@@ -711,7 +823,13 @@ fn message(text: SharedString, action: Option<AnyElement>, cx: &App) -> AnyEleme
 }
 
 /// 1つの Extension の行（デザインの Packages 画面: アイコン・名前・版・作者・説明・権限・ボタン）。
-fn card(m: &Manifest, badges: Vec<(SharedString, Token)>, actions: Vec<AnyElement>, cx: &App) -> AnyElement {
+fn card(
+    m: &Manifest,
+    badges: Vec<(SharedString, Token)>,
+    actions: Vec<AnyElement>,
+    open: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
     let perms = m.permission_list();
     h_flex()
         .items_start()
@@ -733,10 +851,14 @@ fn card(m: &Manifest, badges: Vec<(SharedString, Token)>, actions: Vec<AnyElemen
                 ),
         )
         .child(
+            // 名前や説明のところを押すと、詳しい説明（作者・権限・版の履歴）を開く。
             v_flex()
+                .id(SharedString::from(format!("ext-info-{}", m.id)))
                 .flex_1()
                 .min_w_0()
                 .gap_1()
+                .cursor_pointer()
+                .on_click(move |_, window, cx| open(window, cx))
                 .child(
                     h_flex()
                         .gap_2()

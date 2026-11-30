@@ -40,6 +40,20 @@ pub struct IndexEntry {
     pub size: u64,
     #[serde(default)]
     pub repository: Option<String>,
+    /// 版の履歴（新しいものが先）。公開リポジトリの `extensions/<id>.yaml` の `history` から。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<VersionNote>,
+}
+
+/// 版ごとの変更の説明。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VersionNote {
+    pub version: String,
+    /// 出した日（`2026-11-29` など）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(default)]
+    pub notes: String,
 }
 
 /// 一覧からの相対の場所を解決する。
@@ -294,6 +308,7 @@ mod net {
             sha256: sha256_hex(archive),
             size: archive.len() as u64,
             repository,
+            history: Vec::new(),
         })
     }
 }

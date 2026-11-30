@@ -24,6 +24,9 @@ struct Listing {
     sha256: String,
     #[serde(default)]
     repository: Option<String>,
+    /// 版の履歴（新しいものが先）。拡張機能の画面に出る。
+    #[serde(default)]
+    history: Vec<registry::VersionNote>,
 }
 
 fn main() -> ExitCode {
@@ -146,7 +149,8 @@ fn entry(root: &Path, file: &Path) -> Result<IndexEntry, String> {
         root.join(&listing.download).display().to_string()
     };
     let bytes = registry::fetch(&location, 50 << 20)?;
-    let e = registry::entry_for(&bytes, &listing.download, listing.repository)?;
+    let mut e = registry::entry_for(&bytes, &listing.download, listing.repository)?;
+    e.history = listing.history;
     if !e.sha256.eq_ignore_ascii_case(&listing.sha256) {
         return Err(format!(
             "sha256 が一致しない（書いてある {}, 実際 {}）",
