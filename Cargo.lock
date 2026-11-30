@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "background"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 
 [[package]]
 name = "backtrace"
@@ -1113,7 +1113,7 @@ dependencies = [
 
 [[package]]
 name = "coedit"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "yrs",
 ]
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "editor"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "coedit",
@@ -2119,7 +2119,7 @@ dependencies = [
 
 [[package]]
 name = "extension_host"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "background",
@@ -3817,7 +3817,7 @@ dependencies = [
 
 [[package]]
 name = "host"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -3972,7 +3972,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "fluent-bundle",
@@ -4143,7 +4143,7 @@ checksum = "3d3067d79b975e8844ca9eb072e16b31c3c1c36928edf9c6789548c524d0d954"
 
 [[package]]
 name = "identity"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -4725,7 +4725,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lsp"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "futures",
@@ -5160,7 +5160,7 @@ dependencies = [
 
 [[package]]
 name = "nucleus"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "background",
@@ -5180,7 +5180,7 @@ dependencies = [
 
 [[package]]
 name = "nucleus-ext"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "extension_host",
  "serde",
@@ -5198,7 +5198,7 @@ dependencies = [
 
 [[package]]
 name = "nucleus-server"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -5225,7 +5225,7 @@ dependencies = [
 
 [[package]]
 name = "nucleus-web"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
@@ -6214,7 +6214,7 @@ dependencies = [
 
 [[package]]
 name = "project"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "globset",
  "log",
@@ -6668,7 +6668,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "remote"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -7301,7 +7301,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -7892,7 +7892,7 @@ dependencies = [
 
 [[package]]
 name = "terminal"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "futures",
@@ -7906,7 +7906,7 @@ dependencies = [
 
 [[package]]
 name = "theme"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -8661,7 +8661,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updater"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "background",
@@ -10531,7 +10531,7 @@ dependencies = [
 
 [[package]]
 name = "workspace"
-version = "1.0.0-beta.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",

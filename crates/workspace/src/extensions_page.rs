@@ -164,7 +164,7 @@ impl ExtensionsPage {
         };
         let index_loaded = matches!(self.index, IndexState::Loaded(_));
         let title: SharedString = format!("{}  {}", m.name, m.version).into();
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             let muted = cx.token(Token::MutedForeground);
             let fg = cx.token(Token::Foreground);
             let heading = |t: SharedString| {
@@ -180,75 +180,80 @@ impl ExtensionsPage {
             let history = entry.as_ref().map(|e| e.history.clone()).unwrap_or_default();
             let repository = entry.as_ref().and_then(|e| e.repository.clone());
             dialog.title(title.clone()).w(px(560.)).child(
-                div().id("ext-details").max_h(px(480.)).overflow_y_scroll().child(
-                    v_flex()
-                        .gap_1()
-                        .text_sm()
-                        .child(div().text_color(muted).child(cx.t_args(
-                            "core.extensions.details-by",
-                            &[("publisher", m.publisher.clone().into()), ("id", m.id.clone().into())],
-                        )))
-                        .children(m.description.clone().map(|d| div().pt_1().text_color(fg).child(d)))
-                        .children(latest.filter(|v| *v != m.version).map(|v| {
-                            div()
-                                .pt_1()
-                                .text_color(cx.token(Token::HighlightModified))
-                                .child(cx.t_args("core.extensions.details-newer", &[("version", v.into())]))
-                        }))
-                        .child(heading(cx.t("core.extensions.permissions")))
-                        .when(perms.is_empty(), |d| {
-                            d.child(div().text_color(muted).child(cx.t("core.extensions.no-permissions")))
-                        })
-                        .children(perms.into_iter().map(|p| {
-                            let color = if p.strong {
-                                Token::HighlightModified
-                            } else {
-                                Token::SidebarForeground
-                            };
-                            div().text_color(cx.token(color)).child(format!(
-                                "• {}: {}{}",
-                                p.category,
-                                p.value,
-                                if p.strong { " ⚠" } else { "" }
-                            ))
-                        }))
-                        .children(repository.map(|url| {
-                            let open = url.clone();
-                            v_flex()
-                                .child(heading(cx.t("core.extensions.details-repository")))
-                                .child(
-                                    Button::new("ext-repo")
-                                        .small()
-                                        .ghost()
-                                        .label(url)
-                                        .on_click(move |_, _, cx| cx.open_url(&open)),
-                                )
-                        }))
-                        .child(heading(cx.t("core.extensions.details-history")))
-                        .when(history.is_empty(), |d| {
-                            d.child(div().text_color(muted).child(if index_loaded {
-                                cx.t("core.extensions.details-no-history")
-                            } else {
-                                cx.t("core.extensions.details-load-index")
+                // 版が増えても見切れないよう、窓の高さの 6 割までにして、それより長ければ中を動かす。
+                div()
+                    .id("ext-details")
+                    .max_h((window.viewport_size().height * 0.6).min(px(560.)))
+                    .overflow_y_scroll()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .text_sm()
+                            .child(div().text_color(muted).child(cx.t_args(
+                                "core.extensions.details-by",
+                                &[("publisher", m.publisher.clone().into()), ("id", m.id.clone().into())],
+                            )))
+                            .children(m.description.clone().map(|d| div().pt_1().text_color(fg).child(d)))
+                            .children(latest.filter(|v| *v != m.version).map(|v| {
+                                div()
+                                    .pt_1()
+                                    .text_color(cx.token(Token::HighlightModified))
+                                    .child(cx.t_args("core.extensions.details-newer", &[("version", v.into())]))
                             }))
-                        })
-                        .children(history.into_iter().map(|h| {
-                            v_flex()
-                                .pt_1()
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .child(
-                                            div()
-                                                .text_color(fg)
-                                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                                .child(h.version),
-                                        )
-                                        .children(h.date.map(|d| div().text_xs().text_color(muted).child(d))),
-                                )
-                                .child(div().text_color(muted).child(h.notes))
-                        })),
-                ),
+                            .child(heading(cx.t("core.extensions.permissions")))
+                            .when(perms.is_empty(), |d| {
+                                d.child(div().text_color(muted).child(cx.t("core.extensions.no-permissions")))
+                            })
+                            .children(perms.into_iter().map(|p| {
+                                let color = if p.strong {
+                                    Token::HighlightModified
+                                } else {
+                                    Token::SidebarForeground
+                                };
+                                div().text_color(cx.token(color)).child(format!(
+                                    "• {}: {}{}",
+                                    p.category,
+                                    p.value,
+                                    if p.strong { " ⚠" } else { "" }
+                                ))
+                            }))
+                            .children(repository.map(|url| {
+                                let open = url.clone();
+                                v_flex()
+                                    .child(heading(cx.t("core.extensions.details-repository")))
+                                    .child(
+                                        Button::new("ext-repo")
+                                            .small()
+                                            .ghost()
+                                            .label(url)
+                                            .on_click(move |_, _, cx| cx.open_url(&open)),
+                                    )
+                            }))
+                            .child(heading(cx.t("core.extensions.details-history")))
+                            .when(history.is_empty(), |d| {
+                                d.child(div().text_color(muted).child(if index_loaded {
+                                    cx.t("core.extensions.details-no-history")
+                                } else {
+                                    cx.t("core.extensions.details-load-index")
+                                }))
+                            })
+                            .children(history.into_iter().map(|h| {
+                                v_flex()
+                                    .pt_1()
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .text_color(fg)
+                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                    .child(h.version),
+                                            )
+                                            .children(h.date.map(|d| div().text_xs().text_color(muted).child(d))),
+                                    )
+                                    .child(div().text_color(muted).child(h.notes))
+                            })),
+                    ),
             )
         });
     }
