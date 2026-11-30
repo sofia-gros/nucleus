@@ -536,3 +536,5 @@ core-outline-symbol-placeholder = Symbol name
 core-outline-workspace-symbol-title = Find symbol in workspace
 core-outline-no-symbols = Nothing found.
 core-outline-results-title = Symbols found ({ $count })
+core-command-format-document = Format document
+core-command-code-actions = Code actions (quick fixes)

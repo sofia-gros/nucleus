@@ -501,3 +501,5 @@ core-outline-symbol-placeholder = 探す記号の名前
 core-outline-workspace-symbol-title = ワークスペースの記号を探す
 core-outline-no-symbols = 見つかりませんでした。
 core-outline-results-title = 見つかった記号（{ $count }）
+core-command-format-document = 文書を整形
+core-command-code-actions = コードアクション（直し方の案）

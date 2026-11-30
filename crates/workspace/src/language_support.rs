@@ -82,7 +82,7 @@ impl DocSync {
             });
     }
 
-    fn position(&self, text: &Rope, offset: usize) -> Position {
+    pub(crate) fn position(&self, text: &Rope, offset: usize) -> Position {
         let p = text.offset_to_position(offset);
         if self.server.uses_utf32() {
             p
@@ -325,6 +325,8 @@ impl Workspace {
         let has_completion = caps.completion_provider.is_some();
         let has_hover = caps.hover_provider.is_some();
         let has_definition = caps.definition_provider.is_some();
+        let has_code_actions = caps.code_action_provider.is_some();
+        let ws_actions = cx.entity().downgrade();
         let ws = cx.entity().downgrade();
         let this_path = path.clone();
         editor.update(cx, |e, cx| {
@@ -338,6 +340,13 @@ impl Workspace {
                 }
                 if has_hover {
                     lsp.hover_provider = Some(Rc::new(LspHover { doc: doc.clone() }));
+                }
+                // コードアクション（Ctrl+.）: 直し方の案を出して、選んだものを当てる。
+                if has_code_actions {
+                    lsp.code_action_providers = vec![Rc::new(crate::lsp_actions::LspCodeActions {
+                        doc: doc.clone(),
+                        workspace: ws_actions.clone(),
+                    })];
                 }
                 if has_definition {
                     lsp.definition_provider = Some(Rc::new(LspDefinition { doc: doc.clone() }));

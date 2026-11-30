@@ -79,7 +79,114 @@ fn to_byte_edits(text: &str, edits: Vec<TextEdit>, utf32: bool) -> Vec<(std::ops
     out
 }
 
+/// コードアクション（言語サーバーの直し方の案）。
+pub(crate) struct LspCodeActions {
+    pub doc: std::rc::Rc<crate::language_support::DocSync>,
+    pub workspace: gpui_kit::WeakEntity<Workspace>,
+}
+
+impl gpui_kit::component::input::CodeActionProvider for LspCodeActions {
+    fn id(&self) -> gpui_kit::SharedString {
+        "lsp".into()
+    }
+
+    fn code_actions(
+        &self,
+        state: gpui_kit::Entity<gpui_kit::component::input::EditorState>,
+        range: std::ops::Range<usize>,
+        _: &mut Window,
+        cx: &mut gpui_kit::App,
+    ) -> gpui_kit::Task<anyhow::Result<Vec<lsp_types::CodeAction>>> {
+        let rope = state.read(cx).text().clone();
+        self.doc.sync(&rope);
+        let start = self.doc.position(&rope, range.start);
+        let end = self.doc.position(&rope, range.end);
+        let params = lsp_types::CodeActionParams {
+            text_document: self.doc.text_position(&rope, range.start).text_document,
+            range: lsp_types::Range { start, end },
+            context: lsp_types::CodeActionContext::default(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        };
+        let server = self.doc.server.clone();
+        cx.background_spawn(async move {
+            let items = server
+                .request::<lsp_types::request::CodeActionRequest>(params)
+                .await?
+                .unwrap_or_default();
+            // コマンドだけのもの（サーバーで動かすもの）は、いまは扱わない。
+            Ok(items
+                .into_iter()
+                .filter_map(|a| match a {
+                    lsp_types::CodeActionOrCommand::CodeAction(a) => Some(a),
+                    lsp_types::CodeActionOrCommand::Command(_) => None,
+                })
+                .collect())
+        })
+    }
+
+    fn perform_code_action(
+        &self,
+        _: gpui_kit::Entity<gpui_kit::component::input::EditorState>,
+        action: lsp_types::CodeAction,
+        _: bool,
+        window: &mut Window,
+        cx: &mut gpui_kit::App,
+    ) -> gpui_kit::Task<anyhow::Result<()>> {
+        let server = self.doc.server.clone();
+        let workspace = self.workspace.clone();
+        // 中身（edit）がなければ、言語サーバーに埋めてもらう（codeAction/resolve）。
+        let resolve = cx.background_spawn(async move {
+            if action.edit.is_some() {
+                return Ok(action);
+            }
+            server
+                .request::<lsp_types::request::CodeActionResolveRequest>(action)
+                .await
+        });
+        window.spawn(cx, async move |cx| {
+            let action = resolve.await?;
+            if let Some(edit) = action.edit {
+                cx.update(|window, cx| {
+                    workspace
+                        .update(cx, |w, cx| w.apply_workspace_edit_quiet(edit, window, cx))
+                        .ok();
+                })
+                .ok();
+            }
+            Ok(())
+        })
+    }
+}
+
 impl Workspace {
+    /// 文書を整形する（Shift+Alt+F）。言語サーバーが整形できなければ知らせる。
+    pub(crate) fn format_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor(cx) else { return };
+        let path = editor.read(cx).path().to_path_buf();
+        let Some(task) = self.lsp_format(&path, cx) else {
+            let msg = cx.t("core.lsp.not-available");
+            window.push_notification(Notification::info(msg), cx);
+            return;
+        };
+        let weak = editor.downgrade();
+        cx.spawn_in(window, async move |_, cx| match task.await {
+            Ok(edits) if !edits.is_empty() => {
+                cx.update(|window, cx| weak.update(cx, |e, cx| e.apply_edits(edits, window, cx)).ok())
+                    .ok();
+            }
+            Ok(_) => {}
+            Err(e) => {
+                cx.update(|window, cx| {
+                    let msg = cx.t_args("core.lsp.failed", &[("error", format!("{e:#}").into())]);
+                    window.push_notification(Notification::error(msg), cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     /// 名前の変更（F2）: カーソルの言葉の新しい名前を入れてもらい、言語サーバーに直してもらう。
     pub(crate) fn rename_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else { return };
@@ -162,7 +269,25 @@ impl Workspace {
     }
 
     /// WorkspaceEdit を入れる。開いているファイルはエディタで（元に戻せる）、開いていないファイルは直接書き換える。
-    fn apply_workspace_edit(&mut self, edit: WorkspaceEdit, window: &mut Window, cx: &mut Context<Self>) {
+    /// 知らせを出さずに WorkspaceEdit を入れる（コードアクション）。
+    pub(crate) fn apply_workspace_edit_quiet(
+        &mut self,
+        edit: WorkspaceEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply_edits_by_file(edit, window, cx);
+    }
+
+    pub(crate) fn apply_workspace_edit(&mut self, edit: WorkspaceEdit, window: &mut Window, cx: &mut Context<Self>) {
+        let files = self.apply_edits_by_file(edit, window, cx);
+        let msg = cx.t_args("core.lsp.renamed", &[("files", files.into())]);
+        window.push_notification(Notification::success(msg), cx);
+    }
+
+    /// WorkspaceEdit を入れる。開いているファイルはエディタで（元に戻せる）、開いていないファイルは直接書き換える。
+    /// 書き換えたファイルの数を返す。
+    fn apply_edits_by_file(&mut self, edit: WorkspaceEdit, window: &mut Window, cx: &mut Context<Self>) -> usize {
         let utf32 = self.lsp_utf32();
         let mut files = 0usize;
         for (path, edits) in edits_by_file(edit) {
@@ -194,8 +319,7 @@ impl Workspace {
             })
             .detach();
         }
-        let msg = cx.t_args("core.lsp.renamed", &[("files", files.into())]);
-        window.push_notification(Notification::success(msg), cx);
+        files
     }
 
     /// 使われている場所を探す（Shift+F12）。一覧から選ぶと、そこを開く。

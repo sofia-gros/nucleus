@@ -119,6 +119,7 @@ actions!(
         RenameSymbol,
         FindReferences,
         GoToSymbol,
+        FormatDocument,
         FindWorkspaceSymbol,
         ToggleWordWrap,
         SaveAll,
@@ -187,6 +188,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-g", GoToLine, Some(CONTEXT)),
         KeyBinding::new("f2", RenameSymbol, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-o", GoToSymbol, Some(CONTEXT)),
+        KeyBinding::new("shift-alt-f", FormatDocument, Some(CONTEXT)),
         KeyBinding::new("ctrl-t", FindWorkspaceSymbol, Some(CONTEXT)),
         KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
@@ -1278,6 +1280,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| this.show_outline(window, cx)))
+            .on_action(cx.listener(|this, _: &FormatDocument, window, cx| this.format_document(window, cx)))
             .on_action(cx.listener(|this, _: &FindWorkspaceSymbol, window, cx| this.find_workspace_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleWordWrap, window, cx| {
                 let mut editor = crate::settings_page::current("editor", cx);

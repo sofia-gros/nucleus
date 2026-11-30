@@ -47,6 +47,12 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.zoom-reset", IconName::Search, || {
             Box::new(crate::ZoomReset)
         }),
+        c("core.command.format-document", IconName::FileCode, || {
+            Box::new(crate::FormatDocument)
+        }),
+        c("core.command.code-actions", IconName::FileCode, || {
+            Box::new(gpui_kit::component::input::ToggleCodeActions)
+        }),
         c("core.command.go-to-symbol", IconName::ListTree, || {
             Box::new(crate::GoToSymbol)
         }),

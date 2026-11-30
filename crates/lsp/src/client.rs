@@ -229,10 +229,26 @@ fn client_capabilities() -> ClientCapabilities {
             },
             "hover": { "contentFormat": ["markdown", "plaintext"] },
             "definition": { "linkSupport": true },
+            "references": {},
+            "rename": { "prepareSupport": false },
+            "formatting": {},
+            "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
+            "codeAction": {
+                "codeActionLiteralSupport": {
+                    "codeActionKind": { "valueSet": ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"] }
+                },
+                "resolveSupport": { "properties": ["edit"] },
+                "dataSupport": true
+            },
             "publishDiagnostics": { "relatedInformation": false }
         },
         "window": { "workDoneProgress": true },
-        "workspace": { "configuration": true, "workspaceFolders": true }
+        "workspace": {
+            "configuration": true,
+            "workspaceFolders": true,
+            "symbol": {},
+            "workspaceEdit": { "documentChanges": true }
+        }
     }))
     .expect("valid capabilities")
 }
