@@ -161,7 +161,7 @@ fn utf32_to_utf16(text: &Rope, p: Position) -> Position {
 #[derive(Default)]
 pub(crate) struct LanguageSupport {
     servers: HashMap<(String, PathBuf), Slot>,
-    docs: HashMap<PathBuf, Rc<DocSync>>,
+    pub(crate) docs: HashMap<PathBuf, Rc<DocSync>>,
     pub diagnostics: BTreeMap<PathBuf, Vec<lsp_types::Diagnostic>>,
     pub status: BTreeMap<String, ServerStatus>,
     reported_failures: HashSet<String>,
@@ -312,6 +312,8 @@ impl Workspace {
             },
         });
         self.lsp.docs.insert(path.clone(), doc.clone());
+        // 言語サーバーにつながったので、アウトラインを読み直す。
+        self.schedule_outline(cx);
 
         // 言語機能の連携口を、エディタ部品（gpui-kit）に登録する。
         let caps = &server.capabilities;

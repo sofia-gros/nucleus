@@ -211,6 +211,11 @@ impl Workspace {
                 .menu(t("core.command.find-file", cx), Box::new(FindFile))
                 .menu(t("core.menu-item.go-to-definition", cx), Box::new(GoToDefinition))
                 .menu(t("core.command.find-references", cx), Box::new(crate::FindReferences))
+                .menu(t("core.command.go-to-symbol", cx), Box::new(crate::GoToSymbol))
+                .menu(
+                    t("core.command.find-workspace-symbol", cx),
+                    Box::new(crate::FindWorkspaceSymbol),
+                )
                 .menu(t("core.command.rename-symbol", cx), Box::new(crate::RenameSymbol))
                 .menu(t("core.command.go-to-line", cx), Box::new(crate::GoToLine))
                 .separator()

@@ -33,6 +33,7 @@ mod language_support;
 mod lsp_actions;
 mod markdown_preview;
 mod menus;
+mod outline;
 mod palette;
 mod panels;
 mod problems;
@@ -117,6 +118,8 @@ actions!(
         ReopenClosedEditor,
         RenameSymbol,
         FindReferences,
+        GoToSymbol,
+        FindWorkspaceSymbol,
         ToggleWordWrap,
         SaveAll,
         SaveAs,
@@ -183,6 +186,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-p", FindFile, Some(CONTEXT)),
         KeyBinding::new("ctrl-g", GoToLine, Some(CONTEXT)),
         KeyBinding::new("f2", RenameSymbol, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-o", GoToSymbol, Some(CONTEXT)),
+        KeyBinding::new("ctrl-t", FindWorkspaceSymbol, Some(CONTEXT)),
         KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-s", SaveAs, Some(CONTEXT)),
@@ -332,6 +337,9 @@ pub struct Workspace {
     wide_left_size: Option<gpui_kit::Pixels>,
     lsp: language_support::LanguageSupport,
     problems: Entity<problems::ProblemsPanel>,
+    /// アウトライン（右のパネル）と、記号を読み直す予定。
+    outline: Entity<outline::OutlinePanel>,
+    outline_task: Option<Task<()>>,
     search: Entity<search_panel::SearchPanel>,
     last_saved_session: Option<session::Session>,
     _settings_task: Option<Task<()>>,
@@ -349,6 +357,8 @@ impl Workspace {
         let search_panel = cx.new(|cx| search_panel::SearchPanel::new(window, cx));
         let problems_panel = cx.new(problems::ProblemsPanel::new);
         let problems_handle = panel_handle(problems_panel.clone());
+        let outline_panel = cx.new(outline::OutlinePanel::new);
+        let outline_view = panel_handle(outline_panel.clone());
         let dock_area = cx.new(|cx| {
             let skin = DockSkin::new(cx);
             skin_handle = Some(skin.clone());
@@ -360,7 +370,7 @@ impl Workspace {
             let terminal = panel_handle(terminal_view);
             let problems = problems_handle;
             let output = panel(PanelKind::Output, cx);
-            let outline = panel(PanelKind::Outline, cx);
+            let outline = outline_view;
             outline_handle = Some(outline.clone());
 
             // workbench.startup_welcome: ようこそ画面を出すかどうか。
@@ -423,6 +433,17 @@ impl Workspace {
         subs.push(cx.subscribe_in(&search_panel, window, |this, _, e, window, cx| {
             this.on_search_event(e, window, cx)
         }));
+        subs.push(cx.subscribe_in(
+            &outline_panel,
+            window,
+            |this, _, e: &outline::OutlineEvent, window, cx| match e {
+                outline::OutlineEvent::Go(pos) => {
+                    if let Some(editor) = this.active_editor(cx) {
+                        editor.update(cx, |e, cx| e.go_to(*pos, window, cx));
+                    }
+                }
+            },
+        ));
         subs.push(cx.subscribe_in(
             &problems_panel,
             window,
@@ -501,6 +522,8 @@ impl Workspace {
             wide_left_size: None,
             lsp: Default::default(),
             problems: problems_panel,
+            outline: outline_panel,
+            outline_task: None,
             search: search_panel,
             last_saved_session: None,
             _settings_task: None,
@@ -627,6 +650,7 @@ impl Workspace {
             cx.subscribe_in(&panel, window, move |this, panel, event, window, cx| match event {
                 EditorEvent::Activated => {
                     this.active = Some(panel.downgrade());
+                    this.schedule_outline(cx);
                     // explorer.auto_reveal: ツリーでもそのファイルを選ぶ。
                     if settings::ActiveSettings::get(cx).explorer.auto_reveal {
                         let path = panel.read(cx).path().to_path_buf();
@@ -636,6 +660,7 @@ impl Workspace {
                 }
                 EditorEvent::Edited => {
                     this.lsp_edited(cx);
+                    this.schedule_outline(cx);
                     this.schedule_backup(panel, cx);
                     let path = panel.read(cx).path().to_path_buf();
                     this.refresh_diff(&path, cx);
@@ -1252,6 +1277,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenCollab, window, cx| this.open_collab(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
+            .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| this.show_outline(window, cx)))
+            .on_action(cx.listener(|this, _: &FindWorkspaceSymbol, window, cx| this.find_workspace_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleWordWrap, window, cx| {
                 let mut editor = crate::settings_page::current("editor", cx);
                 let now = settings::ActiveSettings::get(cx).editor.soft_wrap;

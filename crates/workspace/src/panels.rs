@@ -20,7 +20,6 @@ use theme::{Token, TokenColors as _};
 pub enum PanelKind {
     Welcome,
     Output,
-    Outline,
 }
 
 impl PanelKind {
@@ -28,7 +27,6 @@ impl PanelKind {
         match self {
             PanelKind::Welcome => "nucleus.welcome",
             PanelKind::Output => "nucleus.output",
-            PanelKind::Outline => "nucleus.outline",
         }
     }
 
@@ -36,7 +34,6 @@ impl PanelKind {
         match self {
             PanelKind::Welcome => "core.welcome.tab",
             PanelKind::Output => "core.panel.output",
-            PanelKind::Outline => "core.panel.outline",
         }
     }
 
@@ -44,7 +41,6 @@ impl PanelKind {
         match self {
             PanelKind::Welcome => IconName::Atom,
             PanelKind::Output => IconName::ScrollText,
-            PanelKind::Outline => IconName::ListTree,
         }
     }
 }
