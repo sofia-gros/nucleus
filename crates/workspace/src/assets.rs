@@ -8,6 +8,8 @@ icon_assets!(pub NucleusIcons, [
     Atom, ListTree, GitBranch, Terminal, CircleX, Bell, Columns2, PanelLeft, PanelRight,
     FileCode, Folder, FolderOpen, Command, Keyboard, Settings2, Package, Search,
     TriangleAlert, ScrollText, GitPullRequest, Check, RefreshCw, Save, X, Palette, Languages, LogOut, Info, Puzzle, Replace, GitCompare, ArrowUp, ArrowDown, Share2, UserGroup, UserCheck, Copy, RadioTower,
+    FileText, FileBraces, FileCog, FileImage, FileArchive, FileTerminal, FileSpreadsheet, FileMusic,
+    FileVideoCamera, FileLock, FileBadge,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

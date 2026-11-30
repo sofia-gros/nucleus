@@ -585,15 +585,13 @@ impl ProjectPanel {
         } else {
             None
         };
-        let icon = match (is_dir, row.expanded) {
-            (true, true) => IconName::FolderOpen,
-            (true, false) => IconName::Folder,
-            _ => IconName::FileCode,
-        };
-        let icon_color = if is_dir {
-            Token::SidebarForeground
-        } else {
-            Token::ListHighlightForeground
+        let (icon, icon_color) = match (is_dir, row.expanded) {
+            (true, true) => (Icon::new(IconName::FolderOpen), Token::SidebarForeground),
+            (true, false) => (Icon::new(IconName::Folder), Token::SidebarForeground),
+            _ => {
+                let (path, color) = file_icon(&row.name);
+                (Icon::default().path(path), color)
+            }
         };
         h_flex()
             .id(ix)
@@ -615,7 +613,7 @@ impl ProjectPanel {
             .child(div().w(px(14.)).flex_none().when_some(chevron, |d, c| {
                 d.child(Icon::new(c).size(px(14.)).text_color(cx.token(Token::MutedForeground)))
             }))
-            .child(Icon::new(icon).small().text_color(cx.token(icon_color)))
+            .child(icon.small().text_color(cx.token(icon_color)))
             .map(|d| {
                 // 名前を変えている行は、名前の代わりに入力欄を出す。
                 let renaming = self.editing.as_ref().is_some_and(|e| {
@@ -813,5 +811,62 @@ impl Render for ProjectPanel {
                     None => m,
                 }
             })
+    }
+}
+
+/// ファイルの種類ごとのアイコンと色（名前の拡張子から）。
+pub(crate) fn file_icon(name: &str) -> (&'static str, Token) {
+    let lower = name.to_ascii_lowercase();
+    let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    match (lower.as_str(), ext) {
+        ("cargo.lock" | "package-lock.json" | "yarn.lock" | "pnpm-lock.yaml" | "go.sum", _) | (_, "lock") => {
+            ("icons/file-lock.svg", Token::MutedForeground)
+        }
+        (".gitignore" | ".gitattributes" | ".editorconfig" | ".env" | "dockerfile" | "makefile", _) => {
+            ("icons/file-cog.svg", Token::MutedForeground)
+        }
+        ("license" | "license.md" | "license.txt", _) => ("icons/file-badge.svg", Token::TerminalAnsiYellow),
+        (_, "md" | "markdown" | "mdx") => ("icons/file-text.svg", Token::TerminalAnsiBlue),
+        (_, "txt" | "log" | "rst") => ("icons/file-text.svg", Token::MutedForeground),
+        (_, "json" | "jsonc" | "json5") => ("icons/file-braces.svg", Token::TerminalAnsiYellow),
+        (_, "toml" | "yaml" | "yml" | "ini" | "cfg" | "conf" | "xml") => {
+            ("icons/file-cog.svg", Token::TerminalAnsiCyan)
+        }
+        (_, "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "ico" | "bmp") => {
+            ("icons/file-image.svg", Token::TerminalAnsiMagenta)
+        }
+        (_, "zip" | "gz" | "tgz" | "tar" | "7z" | "rar" | "xz") => {
+            ("icons/file-archive.svg", Token::TerminalAnsiYellow)
+        }
+        (_, "sh" | "bash" | "zsh" | "ps1" | "bat" | "cmd" | "fish") => {
+            ("icons/file-terminal.svg", Token::TerminalAnsiGreen)
+        }
+        (_, "csv" | "tsv" | "xlsx") => ("icons/file-spreadsheet.svg", Token::TerminalAnsiGreen),
+        (_, "mp3" | "wav" | "ogg" | "flac") => ("icons/file-music.svg", Token::TerminalAnsiMagenta),
+        (_, "mp4" | "mov" | "webm" | "mkv") => ("icons/file-video-camera.svg", Token::TerminalAnsiMagenta),
+        (_, "pdf") => ("icons/file-text.svg", Token::TerminalAnsiRed),
+        (_, "rs") => ("icons/file-code.svg", Token::TerminalAnsiRed),
+        (_, "go") => ("icons/file-code.svg", Token::TerminalAnsiCyan),
+        (_, "py" | "pyi") => ("icons/file-code.svg", Token::TerminalAnsiBlue),
+        (_, "js" | "mjs" | "cjs" | "jsx") => ("icons/file-code.svg", Token::TerminalAnsiYellow),
+        (_, "ts" | "mts" | "cts" | "tsx") => ("icons/file-code.svg", Token::TerminalAnsiBlue),
+        (_, "html" | "htm") => ("icons/file-code.svg", Token::TerminalAnsiRed),
+        (_, "css" | "scss" | "sass" | "less") => ("icons/file-code.svg", Token::TerminalAnsiMagenta),
+        (_, "c" | "h" | "cpp" | "hpp" | "cc" | "cxx") => ("icons/file-code.svg", Token::TerminalAnsiBlue),
+        _ => ("icons/file-code.svg", Token::ListHighlightForeground),
+    }
+}
+
+#[cfg(test)]
+mod file_icon_tests {
+    use super::*;
+
+    #[test]
+    fn picks_icons_by_name() {
+        assert_eq!(file_icon("Cargo.lock").0, "icons/file-lock.svg");
+        assert_eq!(file_icon("README.md").0, "icons/file-text.svg");
+        assert_eq!(file_icon("photo.PNG").0, "icons/file-image.svg");
+        assert_eq!(file_icon("main.rs").0, "icons/file-code.svg");
+        assert_eq!(file_icon("noext").0, "icons/file-code.svg");
     }
 }
