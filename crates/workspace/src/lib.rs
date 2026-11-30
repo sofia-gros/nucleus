@@ -942,6 +942,8 @@ impl Workspace {
             return TitleBar::new()
                 .child(
                     h_flex()
+                        .id("title-buttons-944")
+                        .occlude()
                         .gap_1()
                         .child(
                             icon_button("narrow-tree", IconName::Menu, "core.dock.toggle-left", cx).on_click(
@@ -962,6 +964,8 @@ impl Workspace {
                 .child(div().flex_1())
                 .child(
                     h_flex()
+                        .id("title-buttons-964")
+                        .occlude()
                         .gap_0p5()
                         .pr_1()
                         .child(
@@ -996,6 +1000,8 @@ impl Workspace {
         TitleBar::new()
             .child(
                 h_flex()
+                    .id("title-buttons-998")
+                    .occlude()
                     .gap_0p5()
                     .child(
                         div().pr_2().child(
@@ -1017,6 +1023,8 @@ impl Workspace {
             )
             .child(
                 h_flex()
+                    .id("title-buttons-1019")
+                    .occlude()
                     .gap_1()
                     .pr_2()
                     // 新しい版があれば、いつも出しておく（押せば更新、乗せると版と説明）。
