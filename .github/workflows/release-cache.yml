@@ -1,0 +1,66 @@
+name: Release cache
+
+# リリース（release.yml）のビルドのキャッシュを温めておく。リリースと同じコマンド・同じ名前（shared-key）で
+# ビルドするので、リリースは変わったクレートだけをビルドすればよい。
+# GitHub のキャッシュは 7 日使わないと消えるので、push が無い週も週 2 回動かして保つ（キャッシュが当たれば数分）。
+# master のキャッシュは、タグのリリースからも手で動かしたリリースからも読める。
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - '.github/workflows/release*.yml'
+  schedule:
+    - cron: '23 4 * * 1,4'
+  workflow_dispatch:
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native:
+    name: ${{ matrix.key }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, key: release, target: '' }
+          - { os: ubuntu-22.04, key: release, target: '' }
+          - { os: macos-latest, key: release-aarch64-apple-darwin, target: aarch64-apple-darwin }
+          - { os: macos-latest, key: release-x86_64-apple-darwin, target: x86_64-apple-darwin }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-xcb-dev libfontconfig1-dev libfreetype-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.key }}
+      - name: Build
+        shell: bash
+        run: cargo build --release -p nucleus -p nucleus-server ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-web
+      - run: RUSTC_BOOTSTRAP=1 cargo build -p nucleus-web --target wasm32-unknown-unknown --release

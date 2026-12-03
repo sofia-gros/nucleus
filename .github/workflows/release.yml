@@ -3,6 +3,13 @@ name: Release
 # `v1.0.0` のようなタグを push すると、Windows / macOS / Linux の配布物を作って GitHub Releases に出す。
 # `-` を含むタグ（`v1.0.0-beta.1` など）はプレリリースにする。
 # Actions の画面から手で動かすときは、出す版（タグ名）を入れる。タグは GitHub がその時点の master に付ける。
+# publish を外すと、配布物を作るだけで出さない（ワークフローを直したときの確かめ）。
+#
+# 速さのために:
+# - ビルドのキャッシュは release-cache.yml が master への push のたびに温めておき、ここでは同じ名前
+#   （shared-key）で読む。キャッシュが無いと、1 つのビルドに 20 分ほどかかる。
+# - ビルドは web（ブラウザ版の画面）を待たずに、すべて同時に始める。web が要るのは包むときだけ。
+# - macOS は Apple Silicon と Intel を別々のランナーで同時にビルドし、最後に 1 つ（universal）にまとめる。
 on:
   push:
     tags: ['v*']
@@ -15,6 +22,10 @@ on:
         description: 'Short description shown in the app when it offers this update'
         required: false
         default: ''
+      publish:
+        description: 'Publish the release (off: only build the packages)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -27,77 +38,22 @@ env:
 
 jobs:
   windows:
-    needs: [web]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
       - run: cargo build --release -p nucleus -p nucleus-server
       - uses: actions/upload-artifact@v4
         with:
-          name: server-bin-windows
-          path: target/release/nucleus-server.exe
-      - uses: actions/download-artifact@v4
-        with:
-          name: web
-          path: dist/Nucleus/web
-      - name: Package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path dist/Nucleus -Force
-          Copy-Item target/release/nucleus.exe dist/Nucleus/
-          Copy-Item README.md dist/Nucleus/
-          Compress-Archive -Path dist/Nucleus -DestinationPath nucleus-windows-x86_64.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: nucleus-windows-x86_64.zip
-
-  macos:
-    needs: [web]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p nucleus -p nucleus-server --target aarch64-apple-darwin
-      - run: cargo build --release -p nucleus -p nucleus-server --target x86_64-apple-darwin
-      - name: Universal server binary
-        run: |
-          mkdir -p server-bin
-          lipo -create -output server-bin/nucleus-server \
-            target/aarch64-apple-darwin/release/nucleus-server target/x86_64-apple-darwin/release/nucleus-server
-      - uses: actions/upload-artifact@v4
-        with:
-          name: server-bin-macos
-          path: server-bin/nucleus-server
-      - uses: actions/download-artifact@v4
-        with:
-          name: web
-          path: web-files
-      - name: Package (universal .app)
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          APP=dist/Nucleus.app
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          lipo -create -output "$APP/Contents/MacOS/nucleus" \
-            target/aarch64-apple-darwin/release/nucleus target/x86_64-apple-darwin/release/nucleus
-          sed "s/__VERSION__/${VERSION}/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
-          # 共同開発でブラウザに出す画面。
-          cp -R web-files "$APP/Contents/Resources/web"
-          # 署名していないので、初回は右クリック →「開く」で起動する（README 参照）。ad-hoc 署名だけ付ける。
-          codesign --force --deep --sign - "$APP"
-          cd dist && ditto -c -k --keepParent Nucleus.app ../nucleus-macos-universal.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          path: nucleus-macos-universal.zip
+          name: bin-windows
+          path: |
+            target/release/nucleus.exe
+            target/release/nucleus-server.exe
 
   linux:
-    needs: [web]
     runs-on: ubuntu-22.04 # 古めの glibc でビルドして、多くのディストリビューションで動くようにする
     steps:
       - uses: actions/checkout@v4
@@ -108,25 +64,38 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-xcb-dev libfontconfig1-dev libfreetype-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
       - run: cargo build --release -p nucleus -p nucleus-server
       - uses: actions/upload-artifact@v4
         with:
-          name: server-bin-linux
-          path: target/release/nucleus-server
-      - uses: actions/download-artifact@v4
+          name: bin-linux
+          path: |
+            target/release/nucleus
+            target/release/nucleus-server
+
+  # macOS の 2 つの CPU 向けを同時にビルドする（どちらも Apple Silicon のランナーで）。
+  macos-build:
+    name: macos-build (${{ matrix.target }})
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: web
-          path: dist/nucleus/web
-      - name: Package
-        run: |
-          mkdir -p dist/nucleus
-          cp target/release/nucleus README.md dist/nucleus/
-          cp packaging/linux/nucleus.desktop dist/nucleus/
-          tar -czf nucleus-linux-x86_64.tar.gz -C dist nucleus
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.target }}
+      - run: cargo build --release -p nucleus -p nucleus-server --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
-          path: nucleus-linux-x86_64.tar.gz
+          name: bin-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/nucleus
+            target/${{ matrix.target }}/release/nucleus-server
 
   # ブラウザ版の画面（WASM とアイコン・フォント）。どの OS のサーバーでも同じもの。
   web:
@@ -137,6 +106,8 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-web
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen-cli@0.2.130
@@ -146,50 +117,102 @@ jobs:
           name: web
           path: dist/web
 
-  # サーバーの配布物: 実行ファイル + web/ + 起動のコマンド + 説明。
-  server:
-    needs: [windows, macos, linux]
+  # macOS の .app（universal）。lipo と署名に macOS が要る。
+  macos:
+    needs: [macos-build, web]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: '{bin-aarch64-apple-darwin,bin-x86_64-apple-darwin,web}'
+      - name: Package (universal .app)
+        run: |
+          set -e
+          VERSION="${RELEASE_TAG#v}"
+          A=parts/bin-aarch64-apple-darwin
+          X=parts/bin-x86_64-apple-darwin
+          mkdir -p server-bin
+          lipo -create -output server-bin/nucleus-server "$A/nucleus-server" "$X/nucleus-server"
+          chmod +x server-bin/nucleus-server
+          APP=dist/Nucleus.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          lipo -create -output "$APP/Contents/MacOS/nucleus" "$A/nucleus" "$X/nucleus"
+          chmod +x "$APP/Contents/MacOS/nucleus"
+          sed "s/__VERSION__/${VERSION}/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          # 共同開発でブラウザに出す画面。
+          cp -R parts/web "$APP/Contents/Resources/web"
+          # 署名していないので、初回は右クリック →「開く」で起動する（README 参照）。ad-hoc 署名だけ付ける。
+          codesign --force --deep --sign - "$APP"
+          (cd dist && ditto -c -k --keepParent Nucleus.app ../nucleus-macos-universal.zip)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bin-macos
+          path: server-bin/nucleus-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: nucleus-macos-universal.zip
+
+  # Windows・Linux のエディタと、3 つの OS のサーバーの配布物（サーバー = 実行ファイル + web/ + 起動のコマンド + 説明）。
+  # 成果物の受け渡しで実行の権限が落ちるので、付け直す。
+  package:
+    needs: [windows, linux, macos, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: parts
+          pattern: '{bin-windows,bin-linux,server-bin-macos,web}'
       - name: Package
         run: |
           set -e
           mkdir -p out
+          # Windows のエディタ（zip の中は Nucleus/ のフォルダ）。
+          w=dist-win/Nucleus
+          mkdir -p "$w"
+          cp parts/bin-windows/nucleus.exe README.md "$w/"
+          cp -r parts/web "$w/web"
+          (cd dist-win && zip -qr ../out/nucleus-windows-x86_64.zip Nucleus)
+          # Linux のエディタ（tar の中は nucleus/ のフォルダ）。
+          l=dist-linux/nucleus
+          mkdir -p "$l"
+          cp parts/bin-linux/nucleus README.md packaging/linux/nucleus.desktop "$l/"
+          chmod +x "$l/nucleus"
+          cp -r parts/web "$l/web"
+          tar -czf out/nucleus-linux-x86_64.tar.gz -C dist-linux nucleus
+          # サーバー。
           for os in linux macos windows; do
             d="pkg/nucleus-server-$os"
             mkdir -p "$d"
             cp -r parts/web "$d/web"
             cp packaging/server/README.txt "$d/"
-            if [ "$os" = windows ]; then
-              cp parts/server-bin-windows/nucleus-server.exe "$d/"
-              cp packaging/server/start.cmd "$d/"
-            else
-              cp "parts/server-bin-$os/nucleus-server" "$d/"
-              chmod +x "$d/nucleus-server"
-              cp packaging/server/start.sh "$d/"
-            fi
+            case "$os" in
+              windows) cp parts/bin-windows/nucleus-server.exe packaging/server/start.cmd "$d/" ;;
+              linux) cp parts/bin-linux/nucleus-server packaging/server/start.sh "$d/" ;;
+              macos) cp parts/server-bin-macos/nucleus-server packaging/server/start.sh "$d/" ;;
+            esac
+            [ "$os" = windows ] || chmod +x "$d/nucleus-server" "$d/start.sh"
           done
           (cd pkg && tar -czf ../out/nucleus-server-linux-x86_64.tar.gz nucleus-server-linux)
           (cd pkg && tar -czf ../out/nucleus-server-macos-universal.tar.gz nucleus-server-macos)
           (cd pkg && zip -qr ../out/nucleus-server-windows-x86_64.zip nucleus-server-windows)
       - uses: actions/upload-artifact@v4
         with:
-          name: server
+          name: packages
           path: out/*
 
   release:
-    needs: [windows, macos, linux, server]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    needs: [macos, package]
+    if: (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') && inputs.publish != false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: assets
-          pattern: '{windows,macos,linux,server}'
+          pattern: '{macos,packages}'
           merge-multiple: true
       - name: Checksums
         run: cd assets && sha256sum * > SHA256SUMS.txt
