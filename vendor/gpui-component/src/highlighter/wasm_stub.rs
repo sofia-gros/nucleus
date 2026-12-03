@@ -5,6 +5,7 @@
 //!
 //! Note: diagnostics.rs is available in WASM, only syntax highlighting requires stubs.
 
+use crate::ActiveTheme as _;
 use gpui::{HighlightStyle, SharedString};
 use std::ops::Range;
 use std::time::Duration;
@@ -356,91 +357,166 @@ impl SyntaxColors {
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash, JsonSchema, Serialize, Deserialize)]
 pub struct StatusColors {
-    // Minimal stub
+    #[serde(rename = "error")]
+    error: Option<gpui::Hsla>,
+    #[serde(rename = "error.background")]
+    error_background: Option<gpui::Hsla>,
+    #[serde(rename = "error.border")]
+    error_border: Option<gpui::Hsla>,
+    #[serde(rename = "warning")]
+    warning: Option<gpui::Hsla>,
+    #[serde(rename = "warning.background")]
+    warning_background: Option<gpui::Hsla>,
+    #[serde(rename = "warning.border")]
+    warning_border: Option<gpui::Hsla>,
+    #[serde(rename = "info")]
+    info: Option<gpui::Hsla>,
+    #[serde(rename = "info.background")]
+    info_background: Option<gpui::Hsla>,
+    #[serde(rename = "info.border")]
+    info_border: Option<gpui::Hsla>,
+    #[serde(rename = "success")]
+    success: Option<gpui::Hsla>,
+    #[serde(rename = "success.background")]
+    success_background: Option<gpui::Hsla>,
+    #[serde(rename = "success.border")]
+    success_border: Option<gpui::Hsla>,
+    #[serde(rename = "hint")]
+    hint: Option<gpui::Hsla>,
+    #[serde(rename = "hint.background")]
+    hint_background: Option<gpui::Hsla>,
+    #[serde(rename = "hint.border")]
+    hint_border: Option<gpui::Hsla>,
+    #[serde(rename = "created")]
+    created: Option<gpui::Hsla>,
+    #[serde(rename = "modified")]
+    modified: Option<gpui::Hsla>,
+    #[serde(rename = "deleted")]
+    deleted: Option<gpui::Hsla>,
 }
 
 impl StatusColors {
-    pub fn error(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn error(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.error.unwrap_or(cx.theme().red)
     }
 
-    pub fn error_background(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn error_background(&self, cx: &gpui::App) -> gpui::Hsla {
+        let bg = cx.theme().background;
+        self.error_background
+            .unwrap_or(bg.blend(self.error(cx).alpha(0.2)))
     }
 
-    pub fn error_border(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn error_border(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.error_border.unwrap_or(self.error(cx))
     }
 
-    pub fn warning(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn warning(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.warning.unwrap_or(cx.theme().yellow)
     }
 
-    pub fn warning_background(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn warning_background(&self, cx: &gpui::App) -> gpui::Hsla {
+        let bg = cx.theme().background;
+        self.warning_background
+            .unwrap_or(bg.blend(self.warning(cx).alpha(0.2)))
     }
 
-    pub fn warning_border(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn warning_border(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.warning_border.unwrap_or(self.warning(cx))
     }
 
-    pub fn info(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn info(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.info.unwrap_or(cx.theme().blue)
     }
 
-    pub fn info_background(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn info_background(&self, cx: &gpui::App) -> gpui::Hsla {
+        let bg = cx.theme().background;
+        self.info_background
+            .unwrap_or(bg.blend(self.info(cx).alpha(0.2)))
     }
 
-    pub fn info_border(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn info_border(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.info_border.unwrap_or(self.info(cx))
     }
 
-    pub fn success(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn success(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.success.unwrap_or(cx.theme().green)
     }
 
-    pub fn success_background(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn success_background(&self, cx: &gpui::App) -> gpui::Hsla {
+        let bg = cx.theme().background;
+        self.success_background
+            .unwrap_or(bg.blend(self.success(cx).alpha(0.2)))
     }
 
-    pub fn success_border(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn success_border(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.success_border.unwrap_or(self.success(cx))
     }
 
-    pub fn hint(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn hint(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.hint.unwrap_or(cx.theme().cyan)
     }
 
-    pub fn hint_background(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn hint_background(&self, cx: &gpui::App) -> gpui::Hsla {
+        let bg = cx.theme().background;
+        self.hint_background
+            .unwrap_or(bg.blend(self.hint(cx).alpha(0.2)))
     }
 
-    pub fn hint_border(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    #[inline]
+    pub fn hint_border(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.hint_border.unwrap_or(self.hint(cx))
     }
 
-    pub fn created(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    /// The color for something new, such as an added file or line in version
+    /// control. Uses `success` when the theme has no `created` value.
+    #[inline]
+    pub fn created(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.created.unwrap_or_else(|| self.success(cx))
     }
 
-    pub fn modified(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    /// The color for something changed, such as a modified line in version
+    /// control. Uses `warning` when the theme has no `modified` value.
+    #[inline]
+    pub fn modified(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.modified.unwrap_or_else(|| self.warning(cx))
     }
 
-    pub fn deleted(&self, _cx: &gpui::App) -> gpui::Hsla {
-        gpui::Hsla::default()
+    /// The color for something removed, such as a deleted line in version
+    /// control. Uses `error` when the theme has no `deleted` value.
+    #[inline]
+    pub fn deleted(&self, cx: &gpui::App) -> gpui::Hsla {
+        self.deleted.unwrap_or_else(|| self.error(cx))
     }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash, JsonSchema, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct HighlightThemeStyle {
+    #[serde(rename = "editor.background")]
     pub editor_background: Option<gpui::Hsla>,
+    #[serde(rename = "editor.foreground")]
     pub editor_foreground: Option<gpui::Hsla>,
+    #[serde(rename = "editor.active_line.background")]
     pub editor_active_line: Option<gpui::Hsla>,
+    #[serde(rename = "editor.line_number")]
     pub editor_line_number: Option<gpui::Hsla>,
+    #[serde(rename = "editor.active_line_number")]
     pub editor_active_line_number: Option<gpui::Hsla>,
+    #[serde(rename = "editor.invisible")]
     pub editor_invisible: Option<gpui::Hsla>,
     #[serde(rename = "editor.gutter.background")]
     pub editor_gutter_background: Option<gpui::Hsla>,

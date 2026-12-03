@@ -1,11 +1,13 @@
 # Nord のテーマ。データだけなので WASM は持たない（拡張機能の一覧から入れる）。
 id: nucleus.theme-nord
 name: Nord Theme
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: An arctic, north-bluish theme (Nord palette) for Nucleus.
+description: An arctic, north-bluish theme (Nord palette) for Nucleus, with a matching syntax theme.
 api: { core: 1 }
 permissions:
-  theme: [colors]
+  theme: [colors, syntax]
 themes:
   - themes/nord.json
+syntax_themes:
+  - syntax/nord.json

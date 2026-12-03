@@ -1,0 +1,26 @@
+{
+  "name": "VS Code Dark",
+  "mode": "dark",
+  "syntax": {
+    "keyword": "#569cd6",
+    "function": "#dcdcaa",
+    "string": "#ce9178",
+    "string.escape": "#d7ba7d",
+    "number": "#b5cea8",
+    "boolean": "#569cd6",
+    "type": "#4ec9b0",
+    "constructor": "#4ec9b0",
+    "comment": "#6a9955",
+    "comment.doc": "#6a9955",
+    "variable": "#9cdcfe",
+    "variable.special": "#569cd6",
+    "property": "#9cdcfe",
+    "constant": "#4fc1ff",
+    "attribute": "#9cdcfe",
+    "operator": "#d4d4d4",
+    "punctuation": "#d4d4d4",
+    "tag": "#569cd6",
+    "label": "#c8c8c8",
+    "preproc": "#c586c0"
+  }
+}

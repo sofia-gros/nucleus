@@ -1,0 +1,26 @@
+{
+  "name": "JetBrains Light",
+  "mode": "light",
+  "syntax": {
+    "keyword": "#0033b3",
+    "function": "#00627a",
+    "string": "#067d17",
+    "string.escape": "#0037a6",
+    "number": "#1750eb",
+    "boolean": "#0033b3",
+    "type": "#000000",
+    "constructor": "#000000",
+    "comment": "#8c8c8c",
+    "comment.doc": "#8c8c8c",
+    "variable": "#080808",
+    "variable.special": "#851691",
+    "property": "#871094",
+    "constant": "#871094",
+    "attribute": "#174ad4",
+    "operator": "#080808",
+    "punctuation": "#080808",
+    "tag": "#0033b3",
+    "label": "#000000",
+    "preproc": "#9e880d"
+  }
+}

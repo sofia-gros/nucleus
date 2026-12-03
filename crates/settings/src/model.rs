@@ -25,6 +25,8 @@ pub const GROUPS: &[&str] = &[
 pub struct Settings {
     /// テーマの名前（例: "Nucleus One Dark" / "Nucleus One Light"）。
     pub theme: String,
+    /// 色分けの色だけのテーマ（syntax テーマ、拡張機能のもの）の名前。null なら UI テーマの色分けのまま。
+    pub syntax_theme: Option<String>,
     /// 表示言語（例: "en" / "ja"）。null なら OS の設定に従う。
     pub language: Option<String>,
     /// 起動時に前回のフォルダと開いていたファイルを復元する。
@@ -61,6 +63,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: "Nucleus One Dark".into(),
+            syntax_theme: None,
             language: None,
             restore_session: true,
             editor: EditorSettings::default(),

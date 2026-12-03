@@ -1,0 +1,23 @@
+{
+  "name": "Nord",
+  "mode": "dark",
+  "syntax": {
+    "keyword": "#81a1c1",
+    "function": "#88c0d0",
+    "string": "#a3be8c",
+    "number": "#b48ead",
+    "boolean": "#81a1c1",
+    "type": "#8fbcbb",
+    "constructor": "#8fbcbb",
+    "comment": "#616e88",
+    "comment.doc": "#616e88",
+    "variable.special": "#81a1c1",
+    "property": "#d8dee9",
+    "constant": "#b48ead",
+    "attribute": "#8fbcbb",
+    "operator": "#81a1c1",
+    "punctuation": "#eceff4",
+    "tag": "#81a1c1",
+    "preproc": "#5e81ac"
+  }
+}

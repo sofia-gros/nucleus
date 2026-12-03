@@ -88,6 +88,18 @@ fn apply_theme(s: &Settings, cx: &mut App) {
             // window.zoom_level はエディタの文字にも効かせる（画面のほかの部分は rem の大きさで変わる）。
             fonts.mono_size = s.editor.font_size * s.window.zoom();
             file.fonts = Some(fonts);
+            if let Some(name) = &s.syntax_theme
+                && let Some(store) = extension_host::ExtensionStore::get(cx)
+            {
+                match store.syntax_themes().find(|t| &t.name == name) {
+                    Some(t) => t.apply_to(&mut file),
+                    // 読み込みの前は、まだ見つからない（読み込み後に反映し直す）。
+                    None if store.stage == extension_host::Stage::Ready => {
+                        log::info!("syntax テーマ `{name}` が見つからない（UI テーマの色分けを使う）")
+                    }
+                    None => {}
+                }
+            }
             let tokens = extension_host::ExtensionStore::get(cx)
                 .map(|e| e.tokens.clone())
                 .unwrap_or_default();
@@ -108,6 +120,7 @@ fn apply_theme(s: &Settings, cx: &mut App) {
 pub fn apply(s: &Settings, prev: Option<&Settings>, cx: &mut App) {
     let theme_changed = prev.is_none_or(|p| {
         p.theme != s.theme
+            || p.syntax_theme != s.syntax_theme
             || p.editor.font_family != s.editor.font_family
             || p.editor.font_size != s.editor.font_size
             || p.window.zoom_level != s.window.zoom_level

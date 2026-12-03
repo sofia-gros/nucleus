@@ -38,6 +38,9 @@ pub struct Manifest {
     /// アイコンテーマ（`theme.icons` 権限、Nucleus 1.2.0）。マニフェストからの相対パスの JSON（`icon_theme.rs`）。
     #[serde(default)]
     pub icon_themes: Vec<String>,
+    /// syntax テーマ（`theme.syntax` 権限、Nucleus 1.2.0）。色分けの色だけの JSON（`theme::SyntaxTheme`）。
+    #[serde(default)]
+    pub syntax_themes: Vec<String>,
     /// 文言（`<lang>.ftl` を置くディレクトリ。`locale.messages` / `locale.pack` 権限）。
     #[serde(default)]
     pub l10n: Option<String>,
@@ -339,7 +342,7 @@ impl Manifest {
         if !c.snippets.is_empty() {
             out.push("snippets");
         }
-        if !self.themes.is_empty() {
+        if !self.themes.is_empty() || !self.syntax_themes.is_empty() {
             out.push("theme");
         }
         if !self.icon_themes.is_empty() {
@@ -439,6 +442,7 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("theme", "colors", false),
     ("theme", "tokens", false),
     ("theme", "icons", false),
+    ("theme", "syntax", false),
     ("locale", "messages", false),
     ("locale", "pack", false),
     ("language", "grammars", false),
@@ -666,6 +670,13 @@ impl Manifest {
             "theme",
             "icons",
             "icon_themes",
+            &mut errors,
+        );
+        need(
+            !self.syntax_themes.is_empty(),
+            "theme",
+            "syntax",
+            "syntax_themes",
             &mut errors,
         );
         need(self.locale.is_some(), "locale", "pack", "locale", &mut errors);

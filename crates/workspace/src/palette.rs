@@ -105,6 +105,34 @@ pub(crate) fn choices(kind: PaletteKind, cx: &gpui_kit::App) -> Vec<(String, Str
             }))
             .collect()
         }
+        PaletteKind::SyntaxThemes => {
+            // 値の "" は UI テーマの色分けのまま（設定は null）。暗いものを先に、名前の順に並べる。
+            let current = settings::ActiveSettings::get(cx)
+                .syntax_theme
+                .clone()
+                .unwrap_or_default();
+            let mut themes: Vec<(bool, String)> = extension_host::ExtensionStore::get(cx)
+                .map(|s| {
+                    s.syntax_themes()
+                        .map(|t| (t.mode == Some(theme::Mode::Light), t.name.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            themes.sort();
+            themes.dedup();
+            let names: Vec<String> = themes.into_iter().map(|(_, n)| n).collect();
+            let builtin_current = current.is_empty() || !names.contains(&current);
+            std::iter::once((
+                String::new(),
+                cx.t("core.palette.theme-syntax").to_string(),
+                builtin_current,
+            ))
+            .chain(names.into_iter().map(|n| {
+                let is_current = n == current;
+                (n.clone(), n, is_current)
+            }))
+            .collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -116,6 +144,8 @@ pub enum PaletteKind {
     Themes,
     /// ファイルのアイコンテーマ（`workbench.icon_theme`）。
     IconThemes,
+    /// 色分けの色だけのテーマ（`syntax_theme`）。
+    SyntaxThemes,
     Languages,
     /// 拡張機能の `quick-pick`（1.6.0）。
     Pick,
@@ -237,7 +267,7 @@ impl Workspace {
                 };
                 cx.notify();
             }
-            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::Languages => {
+            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::SyntaxThemes | PaletteKind::Languages => {
                 let labels: Vec<String> = choices(palette.kind, cx).into_iter().map(|c| c.1).collect();
                 palette.matches = if query.trim().is_empty() {
                     (0..labels.len()).collect()
@@ -303,13 +333,15 @@ impl Workspace {
         self.close_palette(window, cx);
         if matches!(
             kind,
-            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::Languages
+            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::SyntaxThemes | PaletteKind::Languages
         ) {
             if let Some((value, _, _)) = choices(kind, cx).into_iter().nth(ix) {
                 let (key, value) = match kind {
                     PaletteKind::Themes => ("theme", serde_json::json!(value)),
                     PaletteKind::IconThemes if value.is_empty() => ("workbench.icon_theme", serde_json::Value::Null),
                     PaletteKind::IconThemes => ("workbench.icon_theme", serde_json::json!(value)),
+                    PaletteKind::SyntaxThemes if value.is_empty() => ("syntax_theme", serde_json::Value::Null),
+                    PaletteKind::SyntaxThemes => ("syntax_theme", serde_json::json!(value)),
                     _ => ("language", serde_json::json!(value)),
                 };
                 self.choose_setting(key, value, window, cx);
@@ -341,11 +373,12 @@ impl Workspace {
                     })
                     .collect()
             }
-            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::Languages => {
+            PaletteKind::Themes | PaletteKind::IconThemes | PaletteKind::SyntaxThemes | PaletteKind::Languages => {
                 let all = choices(p.kind, cx);
                 let icon = match p.kind {
                     PaletteKind::Themes => IconName::Palette,
                     PaletteKind::IconThemes => IconName::Folder,
+                    PaletteKind::SyntaxThemes => IconName::SquareTerminal,
                     _ => IconName::Languages,
                 };
                 p.matches
@@ -469,6 +502,7 @@ impl Workspace {
             PaletteKind::Files => cx.t("core.palette.files-placeholder"),
             PaletteKind::Themes => cx.t("core.palette.themes-placeholder"),
             PaletteKind::IconThemes => cx.t("core.palette.icon-themes-placeholder"),
+            PaletteKind::SyntaxThemes => cx.t("core.palette.syntax-themes-placeholder"),
             PaletteKind::Languages => cx.t("core.palette.languages-placeholder"),
             PaletteKind::Pick => SharedString::from(p.pick.as_ref().map(|p| p.placeholder.clone()).unwrap_or_default()),
         };

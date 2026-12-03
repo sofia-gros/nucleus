@@ -1,0 +1,26 @@
+{
+  "name": "Discord Light",
+  "mode": "light",
+  "syntax": {
+    "keyword": "#4752c4",
+    "function": "#006ce7",
+    "string": "#248046",
+    "string.escape": "#a65c00",
+    "number": "#c27c0e",
+    "boolean": "#4752c4",
+    "type": "#c1166b",
+    "constructor": "#c1166b",
+    "comment": "#80848e",
+    "comment.doc": "#80848e",
+    "variable": "#313338",
+    "variable.special": "#c1166b",
+    "property": "#3c45a5",
+    "constant": "#c27c0e",
+    "attribute": "#a65c00",
+    "operator": "#4e5058",
+    "punctuation": "#4e5058",
+    "tag": "#4752c4",
+    "label": "#4752c4",
+    "preproc": "#4752c4"
+  }
+}

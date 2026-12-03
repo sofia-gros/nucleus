@@ -1,0 +1,26 @@
+{
+  "name": "Discord Dark",
+  "mode": "dark",
+  "syntax": {
+    "keyword": "#949cf7",
+    "function": "#00a8fc",
+    "string": "#57f287",
+    "string.escape": "#fee75c",
+    "number": "#f0b232",
+    "boolean": "#949cf7",
+    "type": "#eb459e",
+    "constructor": "#eb459e",
+    "comment": "#80848e",
+    "comment.doc": "#80848e",
+    "variable": "#dbdee1",
+    "variable.special": "#eb459e",
+    "property": "#c9cdfb",
+    "constant": "#f0b232",
+    "attribute": "#fee75c",
+    "operator": "#b5bac1",
+    "punctuation": "#b5bac1",
+    "tag": "#949cf7",
+    "label": "#949cf7",
+    "preproc": "#949cf7"
+  }
+}

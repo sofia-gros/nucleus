@@ -1,0 +1,26 @@
+{
+  "name": "JetBrains Dark",
+  "mode": "dark",
+  "syntax": {
+    "keyword": "#cf8e6d",
+    "function": "#56a8f5",
+    "string": "#6aab73",
+    "string.escape": "#cf8e6d",
+    "number": "#2aacb8",
+    "boolean": "#cf8e6d",
+    "type": "#bcbec4",
+    "constructor": "#bcbec4",
+    "comment": "#7a7e85",
+    "comment.doc": "#5f826b",
+    "variable": "#bcbec4",
+    "variable.special": "#94558d",
+    "property": "#c77dbb",
+    "constant": "#c77dbb",
+    "attribute": "#bababa",
+    "operator": "#bcbec4",
+    "punctuation": "#bcbec4",
+    "tag": "#d5b778",
+    "label": "#32b8af",
+    "preproc": "#b3ae60"
+  }
+}

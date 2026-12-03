@@ -281,6 +281,11 @@ impl ExtensionStore {
         self.enabled().flat_map(|e| e.icon_themes.iter())
     }
 
+    /// 有効な Extension が提供する syntax テーマ。
+    pub fn syntax_themes(&self) -> impl Iterator<Item = &theme::SyntaxTheme> {
+        self.enabled().flat_map(|e| e.syntax_themes.iter())
+    }
+
     /// 有効な Extension が提供するビュー。
     pub fn views(&self) -> Vec<ExtensionView> {
         self.enabled()

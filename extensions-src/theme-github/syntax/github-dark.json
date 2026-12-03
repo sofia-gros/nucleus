@@ -1,0 +1,26 @@
+{
+  "name": "GitHub Dark",
+  "mode": "dark",
+  "syntax": {
+    "keyword": "#ff7b72",
+    "function": "#d2a8ff",
+    "string": "#a5d6ff",
+    "string.escape": "#7ee787",
+    "number": "#79c0ff",
+    "boolean": "#ff7b72",
+    "type": "#ffa657",
+    "constructor": "#ffa657",
+    "comment": "#8b949e",
+    "comment.doc": "#8b949e",
+    "variable": "#e6edf3",
+    "variable.special": "#ffa657",
+    "property": "#79c0ff",
+    "constant": "#79c0ff",
+    "attribute": "#79c0ff",
+    "operator": "#e6edf3",
+    "punctuation": "#e6edf3",
+    "tag": "#7ee787",
+    "label": "#ffa657",
+    "preproc": "#ff7b72"
+  }
+}

@@ -164,25 +164,49 @@ T["jetbrains"] = ("JetBrains Theme", "Colours of the JetBrains IDEs' new UI: Jet
          "#545454", "#ff6b6b", "#00c94c", "#e5bf00", "#4e8eff", "#c47eff", "#00d6d6", "#ffffff"])),
 ])
 
+def syntax_theme(t):
+    """UI テーマの色分けの色だけを取り出した syntax テーマ（UI テーマとは別に選べる）。"""
+    pre = "highlight.syntax."
+    return {
+        "name": t["name"],
+        "mode": t["mode"],
+        "syntax": {k[len(pre):]: v for k, v in t["colors"].items() if k.startswith(pre)},
+    }
+
+
+def write_syntax(folder, fn, t):
+    os.makedirs(os.path.join(folder, "syntax"), exist_ok=True)
+    with open(os.path.join(folder, fn), "w") as f:
+        json.dump(syntax_theme(t), f, indent=2); f.write("\n")
+
+
 for key, (title, desc, themes) in T.items():
     folder = os.path.join(ROOT, f"theme-{key}")
     os.makedirs(os.path.join(folder, "themes"), exist_ok=True)
-    files = []
+    files, syntax_files = [], []
     for name, mode, pal in themes:
-        fn = "themes/" + name.lower().replace(" ", "-") + ".json"
-        with open(os.path.join(folder, fn), "w") as f:
-            json.dump(theme(name, mode, pal), f, indent=2); f.write("\n")
-        files.append(fn)
+        stem = name.lower().replace(" ", "-") + ".json"
+        t = theme(name, mode, pal)
+        with open(os.path.join(folder, "themes/" + stem), "w") as f:
+            json.dump(t, f, indent=2); f.write("\n")
+        files.append("themes/" + stem)
+        write_syntax(folder, "syntax/" + stem, t)
+        syntax_files.append("syntax/" + stem)
     with open(os.path.join(folder, "extension.yaml"), "w") as f:
         f.write(f"""# {title}（データだけ。拡張機能の一覧から入れる）。色はそれぞれの製品の既定のテーマにならったもので、公式のものではない。
+# syntax/ は同じ色分けの色だけの syntax テーマ（UI テーマとは別に選べる）。tools/gen_themes.py で作る。
 id: nucleus.theme-{key}
 name: {title}
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: {json.dumps(desc + " Not affiliated with the product's maker.")}
+description: {json.dumps(desc + " Includes matching syntax themes (code colors). Not affiliated with the product's maker.")}
 api: {{ core: 1 }}
 permissions:
-  theme: [colors]
+  theme: [colors, syntax]
 themes:
-""" + "".join(f"  - {fn}\n" for fn in files))
-    print(folder, files)
+""" + "".join(f"  - {fn}\n" for fn in files) + "syntax_themes:\n" + "".join(f"  - {fn}\n" for fn in syntax_files))
+    print(folder, files, syntax_files)
+
+# Nord は手で作ったテーマ: syntax テーマだけここで作る。
+nord = os.path.join(ROOT, "theme-nord")
+write_syntax(nord, "syntax/nord.json", json.load(open(os.path.join(nord, "themes/nord.json"))))

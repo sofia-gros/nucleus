@@ -92,6 +92,8 @@ pub struct LoadedExtension {
     pub dir: Option<PathBuf>,
     pub themes: Vec<theme::ThemeFile>,
     pub icon_themes: Vec<crate::icon_theme::IconTheme>,
+    /// syntax テーマ（色分けの色だけ）。
+    pub syntax_themes: Vec<theme::SyntaxTheme>,
     /// 色分けの文法（WASM と問い合わせ）。
     pub grammars: Vec<Grammar>,
     pub messages: Vec<i18n::Messages>,
@@ -199,6 +201,19 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
             theme::ThemeFile::from_json(&String::from_utf8_lossy(&b)).map_err(|e| format!("`{rel}`: {e}"))
         }) {
             Ok(t) => themes.push(t),
+            Err(e) => warnings.push(e),
+        }
+    }
+
+    let mut syntax_themes = Vec::new();
+    for rel in &manifest.syntax_themes {
+        match source.read(rel).and_then(|b| {
+            theme::SyntaxTheme::from_json(&String::from_utf8_lossy(&b)).map_err(|e| format!("`{rel}`: {e}"))
+        }) {
+            Ok((t, w)) => {
+                warnings.extend(w.into_iter().map(|w| format!("`{rel}`: {w}")));
+                syntax_themes.push(t);
+            }
             Err(e) => warnings.push(e),
         }
     }
@@ -321,6 +336,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         dir,
         themes,
         icon_themes,
+        syntax_themes,
         grammars,
         messages,
         snippets,
@@ -334,6 +350,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
 pub fn package_files(e: &LoadedExtension, source: &Source) -> Vec<(String, Vec<u8>)> {
     let mut rels = vec!["extension.yaml".to_string()];
     rels.extend(e.manifest.themes.iter().cloned());
+    rels.extend(e.manifest.syntax_themes.iter().cloned());
     rels.extend(e.manifest.contributes.snippets.iter().map(|s| s.path.clone()));
     // 文法は画面の側で使う（色分けは画面がする）。
     for l in &e.manifest.contributes.languages {
@@ -412,7 +429,67 @@ mod tests {
             assert!(ext.warnings.is_empty(), "{folder}: {:?}", ext.warnings);
             let got: Vec<String> = ext.themes.iter().map(|t| t.name.to_string()).collect();
             assert_eq!(got, names);
+            // 同じ名前の syntax テーマ（色分けの色だけ）も持つ。
+            let got: Vec<String> = ext.syntax_themes.iter().map(|t| t.name.clone()).collect();
+            assert_eq!(got, names);
+            assert!(ext.syntax_themes.iter().all(|t| t.syntax.len() >= 20), "{folder}");
         }
+        assert_eq!(nord.syntax_themes[0].name, "Nord");
+    }
+
+    #[test]
+    fn icon_theme_extensions_load_from_a_folder() {
+        let load_dir = |folder: &str| {
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../extensions-src")
+                .join(folder);
+            let ext = load(Source::Dir(dir)).unwrap_or_else(|e| panic!("{folder}: {e:?}"));
+            assert!(ext.warnings.is_empty(), "{folder}: {:?}", ext.warnings);
+            assert_eq!(ext.icon_themes.len(), 1, "{folder}");
+            ext
+        };
+        let icon = |t: &crate::icon_theme::IconTheme, name: &str, light: bool| t.file(name, light).unwrap().key;
+
+        let material = load_dir("icons-material");
+        let t = &material.icon_themes[0];
+        assert_eq!(t.name, "Material Icons");
+        assert!(icon(t, "main.rs", false).ends_with("icons/rust.svg"));
+        assert!(icon(t, "package.json", false).ends_with("icons/nodejs.svg"));
+        assert!(icon(t, "no-such.thing", false).ends_with("icons/file.svg"));
+        // 明るいテーマだけ差し替えるもの。
+        assert!(icon(t, "a.toml", true).ends_with("icons/toml_light.svg"));
+        assert!(
+            t.folder("src", false, false)
+                .unwrap()
+                .key
+                .ends_with("icons/folder-src.svg")
+        );
+        assert!(
+            t.folder("src", true, false)
+                .unwrap()
+                .key
+                .ends_with("icons/folder-src-open.svg")
+        );
+
+        let jetbrains = load_dir("icons-jetbrains");
+        let t = &jetbrains.icon_themes[0];
+        assert_eq!(t.name, "JetBrains Icons");
+        assert!(icon(t, "Main.kt", false).ends_with("icons/kotlin.svg"));
+        assert!(icon(t, "Main.kt", true).ends_with("icons/kotlin_light.svg"));
+        assert!(icon(t, "style.css", true).ends_with("icons/css.svg"));
+        assert!(icon(t, "main.rs", false).ends_with("icons/file.svg"));
+        assert!(
+            t.folder("tests", false, false)
+                .unwrap()
+                .key
+                .ends_with("icons/folder-test.svg")
+        );
+        assert!(
+            t.folder("anything", true, false)
+                .unwrap()
+                .key
+                .ends_with("icons/folder.svg")
+        );
     }
 
     #[test]

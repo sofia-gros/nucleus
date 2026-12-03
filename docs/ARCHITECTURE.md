@@ -133,7 +133,7 @@ main: claude.wasm              # コードを持たない Extension（テーマ�
 ### 4.2 権限
 | 権限 | 内容 | 強い権限 |
 |---|---|---|
-| `theme.colors` / `theme.tokens` / `theme.icons` | 色のセット / 独自 Token / アイコンセット | |
+| `theme.colors` / `theme.tokens` / `theme.icons` / `theme.syntax` | 色のセット / 独自 Token / アイコンセット / 色分けの色だけのテーマ（syntax テーマ） | |
 | `locale.messages` / `locale.pack` | 自分の文言の翻訳 / 言語パック（他の Extension や Core の翻訳） | |
 | `language.grammars` / `language.servers` / `language.formatters` / `language.snippets` | ファイルと言語の対応・文法 / 言語サーバーの起動 / フォーマッタ / スニペット | `servers` |
 | `editor.read` / `editor.edit` / `editor.decorate` | バッファの読み取り / 編集 / 診断・ヒント・ガター | `edit` |
@@ -331,7 +331,9 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
    - テーマ・表示言語はパレットから選べる（`Theme: Select Theme…` / `Display Language: Select…`）。選んだ値はユーザー設定に1行だけ書き込む（コメントは残す）。
    - 設定 `disabled_extensions` で Extension を無効にできる。
    - 例: テーマ Extension `extensions-src/theme-nord`（一覧から入れる）、言語パックの例 `examples/extensions/locale-es`。
-   - 未対応: `theme.icons`（アイコンテーマ）、Extension からの tree-sitter 文法の読み込み（文法は今も Core に同梱。対応付けだけ Extension で足せる）。
+   - アイコンテーマ（`icon_themes`、`theme: [icons]`）: ファイル名・拡張子・フォルダ名からアイコン（SVG、明るいテーマ用の差し替えも）を選ぶ。`workbench.icon_theme` で選ぶ。例: `extensions-src/icons-material`（Material Icon Theme、MIT）、`extensions-src/icons-jetbrains`（IntelliJ の新しい UI のアイコン、Apache 2.0）。`extensions-src/tools/gen_icon_themes.py` で作る。
+   - syntax テーマ（`syntax_themes`、`theme: [syntax]`）: 色分けの色だけのテーマ（`{ name, mode, syntax: { keyword: "#..." } }`、鍵は `highlight.syntax.` を除いた Core Token 名）。設定 `syntax_theme` で UI テーマとは別に選び、UI テーマの `highlight.syntax.*` を上書きする（例: 画面は Nucleus One Dark、コードは GitHub Dark）。テーマの拡張機能（`theme-*`）は同じ色の syntax テーマも持つ。
+   - 文法: gpui-kit に組み込みの文法がある言語は Core の一覧（`crates/editor/src/languages.rs`）。それ以外の言語は言語の拡張機能が tree-sitter の WASM の文法と問い合わせを持つ。
 6. **P5 WASM:** `core@1` の API、コマンド、言語サーバーの起動設定 → LSP — **完了**
    - スニペット（1.2.0）: `contributes.snippets: [{ language, path }]`（`language: [snippets]`、弱い権限）で、VS Code と同じ形の JSON（コメントと最後の `,` も可）を持てる。`extension_host::snippets` が読み、補完の候補（打った語に前から合う `prefix`）に出す。展開は gpui-base に足した `input/editor/lsp/snippet.rs`: `$1`・`${1:名前}`・`${1|a,b|}`・`$0`・変数（日付・`UUID`、知らないものは名前）を外して、2 行目から今の行のインデント、`\t` はエディタのインデントにし、いちばん小さい番号のタブストップ（無ければ `$0`）を選ぶ。LSP にも `snippetSupport: true` を伝えるので、言語サーバーのスニペットも同じに入る。Tab で次のタブストップへ移る機能はまだない。
    - 要る Nucleus の版（1.2.0）: マニフェストの `nucleus: ">=1.2.0"`（semver の条件）。合わない Nucleus は、一覧から入れる前（一覧の項目にも写す）と、読み込むときに止めて理由を出す。開発版・ベータ版はプレリリースを外して比べる。

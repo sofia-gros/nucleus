@@ -153,6 +153,7 @@ const SW: Control = Control::Switch;
 
 const ITEMS: &[Item] = &[
     item(C::General, "theme", Control::Choice(PaletteKind::Themes)),
+    item(C::General, "syntax_theme", Control::Choice(PaletteKind::SyntaxThemes)),
     item(C::General, "language", Control::Choice(PaletteKind::Languages)),
     item(C::General, "restore_session", SW),
     item(C::General, "window.zoom_level", float(-5.0, 9.0)),
@@ -398,8 +399,10 @@ impl SettingsPage {
                                 *checked,
                                 Box::new(ChooseSetting {
                                     key: key.to_string(),
-                                    // アイコンテーマの "" は組み込み（null）。
-                                    value: if kind == PaletteKind::IconThemes && value.is_empty() {
+                                    // アイコンテーマ・syntax テーマの "" は組み込み（null）。
+                                    value: if matches!(kind, PaletteKind::IconThemes | PaletteKind::SyntaxThemes)
+                                        && value.is_empty()
+                                    {
                                         "null".into()
                                     } else {
                                         json!(value).to_string()

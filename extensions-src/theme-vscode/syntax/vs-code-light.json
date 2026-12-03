@@ -1,0 +1,26 @@
+{
+  "name": "VS Code Light",
+  "mode": "light",
+  "syntax": {
+    "keyword": "#0000ff",
+    "function": "#795e26",
+    "string": "#a31515",
+    "string.escape": "#ee0000",
+    "number": "#098658",
+    "boolean": "#0000ff",
+    "type": "#267f99",
+    "constructor": "#267f99",
+    "comment": "#008000",
+    "comment.doc": "#008000",
+    "variable": "#001080",
+    "variable.special": "#0000ff",
+    "property": "#001080",
+    "constant": "#0070c1",
+    "attribute": "#e50000",
+    "operator": "#000000",
+    "punctuation": "#000000",
+    "tag": "#800000",
+    "label": "#000000",
+    "preproc": "#af00db"
+  }
+}

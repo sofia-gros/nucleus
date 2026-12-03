@@ -107,6 +107,7 @@ actions!(
         ToggleTheme,
         SelectTheme,
         SelectIconTheme,
+        SelectSyntaxTheme,
         SelectLanguage,
         OpenSettings,
         OpenWorkspaceSettings,
@@ -1396,6 +1397,9 @@ impl Render for Workspace {
             )
             .on_action(cx.listener(|this, _: &SelectIconTheme, window, cx| {
                 this.toggle_palette(PaletteKind::IconThemes, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectSyntaxTheme, window, cx| {
+                this.toggle_palette(PaletteKind::SyntaxThemes, window, cx)
             }))
             .on_action(cx.listener(|this, _: &SelectLanguage, window, cx| {
                 this.toggle_palette(PaletteKind::Languages, window, cx)

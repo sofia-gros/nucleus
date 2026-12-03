@@ -1,0 +1,26 @@
+{
+  "name": "GitHub Light",
+  "mode": "light",
+  "syntax": {
+    "keyword": "#cf222e",
+    "function": "#8250df",
+    "string": "#0a3069",
+    "string.escape": "#116329",
+    "number": "#0550ae",
+    "boolean": "#cf222e",
+    "type": "#953800",
+    "constructor": "#953800",
+    "comment": "#6e7781",
+    "comment.doc": "#6e7781",
+    "variable": "#1f2328",
+    "variable.special": "#953800",
+    "property": "#0550ae",
+    "constant": "#0550ae",
+    "attribute": "#0550ae",
+    "operator": "#1f2328",
+    "punctuation": "#1f2328",
+    "tag": "#116329",
+    "label": "#953800",
+    "preproc": "#cf222e"
+  }
+}

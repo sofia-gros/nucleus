@@ -1,12 +1,16 @@
 # JetBrains Theme（データだけ。拡張機能の一覧から入れる）。色はそれぞれの製品の既定のテーマにならったもので、公式のものではない。
+# syntax/ は同じ色分けの色だけの syntax テーマ（UI テーマとは別に選べる）。tools/gen_themes.py で作る。
 id: nucleus.theme-jetbrains
 name: JetBrains Theme
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: "Colours of the JetBrains IDEs' new UI: JetBrains Dark and JetBrains Light. Not affiliated with the product's maker."
+description: "Colours of the JetBrains IDEs' new UI: JetBrains Dark and JetBrains Light. Includes matching syntax themes (code colors). Not affiliated with the product's maker."
 api: { core: 1 }
 permissions:
-  theme: [colors]
+  theme: [colors, syntax]
 themes:
   - themes/jetbrains-dark.json
   - themes/jetbrains-light.json
+syntax_themes:
+  - syntax/jetbrains-dark.json
+  - syntax/jetbrains-light.json
