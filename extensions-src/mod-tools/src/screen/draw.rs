@@ -91,8 +91,22 @@ fn panel(p: &mut Paint, t: &Xf, w: f32, h: f32) {
     p.fill(x + z, y + z, w * z - 2.0 * z, h * z - 2.0 * z, "#c6c6c6", 1.0);
     p.fill(x + z, y + z, w * z - 3.0 * z, 2.0 * z, "#ffffff", 1.0);
     p.fill(x + z, y + z, 2.0 * z, h * z - 3.0 * z, "#ffffff", 1.0);
-    p.fill(x + 2.0 * z, y + h * z - 3.0 * z, w * z - 3.0 * z, 2.0 * z, "#555555", 1.0);
-    p.fill(x + w * z - 3.0 * z, y + 2.0 * z, 2.0 * z, h * z - 3.0 * z, "#555555", 1.0);
+    p.fill(
+        x + 2.0 * z,
+        y + h * z - 3.0 * z,
+        w * z - 3.0 * z,
+        2.0 * z,
+        "#555555",
+        1.0,
+    );
+    p.fill(
+        x + w * z - 3.0 * z,
+        y + 2.0 * z,
+        2.0 * z,
+        h * z - 3.0 * z,
+        "#555555",
+        1.0,
+    );
 }
 
 /// スロットの枠（18×18）。
@@ -152,12 +166,28 @@ fn item(p: &mut Paint, t: &Xf, gx: f32, gy: f32, id: &str, count: u32) {
     let (x, y) = (t.x(gx + 2.0), t.y(gy + 2.0));
     p.fill(x, y, 14.0 * z, 14.0 * z, color, 1.0);
     p.frame(x, y, 14.0 * z, 14.0 * z, z.max(1.0), "#000000", 0.35);
+    // 頭文字は左上に小さく、個数は Minecraft と同じく右下に影つきで（重ならない）。
     let initial: String = name.chars().next().map(|c| c.to_string()).unwrap_or_default();
-    p.text(x + 4.0 * z, y + 3.0 * z, FONT * z, "#ffffff", &initial);
+    p.text(
+        x + z,
+        y,
+        FONT * 0.75 * z,
+        if is_light(color) { "#000000" } else { "#ffffff" },
+        &initial,
+    );
     if count > 1 {
         let s = count.to_string();
-        p.text(t.x(gx + 17.0 - text_width(&s)), t.y(gy + 9.0), FONT * z, "#ffffff", &s);
+        let (cx, cy) = (gx + 18.0 - text_width(&s), gy + 9.0);
+        p.text(t.x(cx + 1.0), t.y(cy + 1.0), FONT * z, "#3f3f3f", &s);
+        p.text(t.x(cx), t.y(cy), FONT * z, "#ffffff", &s);
     }
+}
+
+/// `#rrggbb` が明るい色か（上に載せる文字の色を決める）。
+fn is_light(hex: &str) -> bool {
+    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
+    let (r, g, b) = ((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+    r * 299 + g * 587 + b * 114 > 128_000
 }
 
 /// 1 つの部品を描く。`progress` はプレビューの進み具合（0〜1）。
@@ -200,7 +230,13 @@ fn widget(p: &mut Paint, t: &Xf, w: &Widget, ed: &Editor, progress: f32) {
             p.fill(px + z, py + ph - 2.0 * z, pw - 2.0 * z, z, "#3c3c3c", 1.0);
             let s = label_text(w);
             let tw = text_width(&s) * z;
-            p.text(px + (pw - tw) / 2.0, py + (ph - FONT * z) / 2.0, FONT * z, "#ffffff", &s);
+            p.text(
+                px + (pw - tw) / 2.0,
+                py + (ph - FONT * z) / 2.0,
+                FONT * z,
+                "#ffffff",
+                &s,
+            );
         }
         Kind::Image | Kind::Progress => {
             let fraction = if w.kind == Kind::Progress {
@@ -239,7 +275,11 @@ fn widget(p: &mut Paint, t: &Xf, w: &Widget, ed: &Editor, progress: f32) {
         Kind::TextField => {
             p.fill(px, py, pw, ph, "#a0a0a0", 1.0);
             p.fill(px + z, py + z, pw - 2.0 * z, ph - 2.0 * z, "#000000", 1.0);
-            let typed = ed.preview.then(|| ed.typed.get(&w.id).cloned()).flatten().unwrap_or_default();
+            let typed = ed
+                .preview
+                .then(|| ed.typed.get(&w.id).cloned())
+                .flatten()
+                .unwrap_or_default();
             let focused = ed.preview && ed.focus.as_deref() == Some(w.id.as_str());
             let (s, color) = if typed.is_empty() {
                 (w.text.clone().unwrap_or_default(), "#707070")
@@ -267,11 +307,15 @@ fn clip(d: Direction, w: f32, h: f32, f: f32) -> (f32, f32, f32, f32) {
     }
 }
 
-/// 大きさを変える取っ手（GUI の座標の位置: 0〜8、左上から時計回り）。
-pub fn handles(w: &Widget) -> Vec<(u8, f32, f32)> {
+/// 大きさを変える取っ手（GUI の座標の位置: 0〜8、左上から時計回り）。画面の上で小さい辺には、
+/// 真ん中の取っ手を置かない（Figma と同じく、取っ手が部品を覆わないように）。`z` は GUI の倍率。
+pub fn handles(w: &Widget, z: f32) -> Vec<(u8, f32, f32)> {
+    const MIN: f32 = 32.0;
     let (x, y, ww, hh) = w.rect();
     let (x, y, ww, hh) = (x as f32, y as f32, ww as f32, hh as f32);
-    vec![
+    let wide = ww * z >= MIN;
+    let tall = hh * z >= MIN;
+    let all = vec![
         (0, x, y),
         (1, x + ww / 2.0, y),
         (2, x + ww, y),
@@ -280,7 +324,14 @@ pub fn handles(w: &Widget) -> Vec<(u8, f32, f32)> {
         (5, x + ww / 2.0, y + hh),
         (6, x, y + hh),
         (7, x, y + hh / 2.0),
-    ]
+    ];
+    all.into_iter()
+        .filter(|(h, _, _)| match h {
+            1 | 5 => wide,
+            3 | 7 => tall,
+            _ => true,
+        })
+        .collect()
 }
 
 /// 設計の画面（とプレビュー）。
@@ -323,7 +374,14 @@ pub fn design(ed: &Editor, s: &Screen, t: &Xf, canvas: (f32, f32), progress: f32
     if ed.preview {
         // マウスの下のスロットを明るく。
         if let Some((gx, gy)) = ed.hover_slot {
-            p.fill(t.x(gx as f32 + 1.0), t.y(gy as f32 + 1.0), 16.0 * z, 16.0 * z, "#ffffff", 0.45);
+            p.fill(
+                t.x(gx as f32 + 1.0),
+                t.y(gy as f32 + 1.0),
+                16.0 * z,
+                16.0 * z,
+                "#ffffff",
+                0.45,
+            );
         }
         if let Some((id, n)) = &ed.carried
             && let Some((mx, my)) = ed.mouse
@@ -347,9 +405,17 @@ pub fn design(ed: &Editor, s: &Screen, t: &Xf, canvas: (f32, f32), progress: f32
     for id in &ed.selected {
         let Some(wd) = s.find(id) else { continue };
         let (x, y, ww, hh) = wd.rect();
-        p.frame(t.x(x as f32) - 1.0, t.y(y as f32) - 1.0, ww as f32 * z + 2.0, hh as f32 * z + 2.0, 2.0, "primary.background", 1.0);
+        p.frame(
+            t.x(x as f32) - 1.0,
+            t.y(y as f32) - 1.0,
+            ww as f32 * z + 2.0,
+            hh as f32 * z + 2.0,
+            2.0,
+            "primary.background",
+            1.0,
+        );
         if ed.selected.len() == 1 && wd.kind.resizable() {
-            for (_, hx, hy) in handles(wd) {
+            for (_, hx, hy) in handles(wd, z) {
                 let (cx, cy) = (t.x(hx), t.y(hy));
                 p.fill(cx - 4.0, cy - 4.0, 8.0, 8.0, "primary.background", 1.0);
                 p.fill(cx - 3.0, cy - 3.0, 6.0, 6.0, "#ffffff", 1.0);
@@ -361,7 +427,15 @@ pub fn design(ed: &Editor, s: &Screen, t: &Xf, canvas: (f32, f32), progress: f32
         && let Some(wd) = s.find(id)
     {
         let (x, y, ww, hh) = wd.rect();
-        p.frame(t.x(x as f32), t.y(y as f32), ww as f32 * z, hh as f32 * z, 1.0, "primary.background", 0.6);
+        p.frame(
+            t.x(x as f32),
+            t.y(y as f32),
+            ww as f32 * z,
+            hh as f32 * z,
+            1.0,
+            "primary.background",
+            0.6,
+        );
     }
     // 合わせ線（ほかの部品の端・真ん中にそろったとき）。
     for g in &ed.guides {
@@ -380,10 +454,23 @@ pub fn design(ed: &Editor, s: &Screen, t: &Xf, canvas: (f32, f32), progress: f32
     if let (Some(kind), Some((mx, my))) = (ed.placing, ed.mouse) {
         let (gx, gy) = t.gui_at(mx, my);
         let (w, h) = kind.default_size();
-        p.fill(t.x(gx.floor()), t.y(gy.floor()), w as f32 * z, h as f32 * z, "primary.background", 0.3);
+        p.fill(
+            t.x(gx.floor()),
+            t.y(gy.floor()),
+            w as f32 * z,
+            h as f32 * z,
+            "primary.background",
+            0.3,
+        );
     }
     // 大きさの表示（左上の外）。
-    p.text(t.x(0.0), t.y(0.0) - 18.0, 12.0, "muted.foreground", &format!("{} × {}", s.width, s.height));
+    p.text(
+        t.x(0.0),
+        t.y(0.0) - 18.0,
+        12.0,
+        "muted.foreground",
+        &format!("{} × {}", s.width, s.height),
+    );
     p
 }
 
@@ -434,10 +521,12 @@ pub fn widget_lines(json: &str) -> Vec<(String, usize, usize)> {
             id.clear();
         } else if let Some(rest) = t.strip_prefix("\"id\": \"") {
             id = rest.trim_end_matches(',').trim_end_matches('"').to_string();
-        } else if (t == "}" || t == "},") && l.starts_with("    }")
-            && let Some(s) = start.take() {
-                out.push((id.clone(), s, i));
-            }
+        } else if (t == "}" || t == "},")
+            && l.starts_with("    }")
+            && let Some(s) = start.take()
+        {
+            out.push((id.clone(), s, i));
+        }
     }
     out
 }
@@ -468,7 +557,14 @@ fn highlight(line: &str) -> Vec<TextSpan> {
             }
             let s: String = chars[i..(j + 1).min(chars.len())].iter().collect();
             let is_key = chars[(j + 1).min(chars.len())..].iter().find(|c| !c.is_whitespace()) == Some(&':');
-            out.push(span(&s, if is_key { "highlight.syntax.property" } else { "highlight.syntax.string" }));
+            out.push(span(
+                &s,
+                if is_key {
+                    "highlight.syntax.property"
+                } else {
+                    "highlight.syntax.string"
+                },
+            ));
             i = j + 1;
             continue;
         }
@@ -494,7 +590,10 @@ fn highlight(line: &str) -> Vec<TextSpan> {
                 buf.clear();
             }
             let n = if chars[i] == 'f' { 5 } else { 4 };
-            out.push(span(&chars[i..i + n].iter().collect::<String>(), "highlight.syntax.boolean"));
+            out.push(span(
+                &chars[i..i + n].iter().collect::<String>(),
+                "highlight.syntax.boolean",
+            ));
             i += n;
             continue;
         }
@@ -521,8 +620,14 @@ mod tests {
         let spans = highlight("    \"x\": 7,");
         assert_eq!(spans[1].color, "highlight.syntax.property");
         assert_eq!(spans[3].text, "7");
-        assert_eq!(texture_path("my:gui/a").as_deref(), Some("assets/my/textures/gui/a.png"));
-        assert_eq!(texture_path("gui/a").as_deref(), Some("assets/minecraft/textures/gui/a.png"));
+        assert_eq!(
+            texture_path("my:gui/a").as_deref(),
+            Some("assets/my/textures/gui/a.png")
+        );
+        assert_eq!(
+            texture_path("gui/a").as_deref(),
+            Some("assets/minecraft/textures/gui/a.png")
+        );
         assert_eq!(clip(Direction::Up, 14.0, 14.0, 0.5), (0.0, 7.0, 14.0, 7.0));
     }
 }

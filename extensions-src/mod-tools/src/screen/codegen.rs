@@ -17,7 +17,13 @@ pub struct Output {
 fn const_name(id: &str) -> String {
     let mut s: String = id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
         .collect();
     if s.starts_with(|c: char| c.is_ascii_digit()) {
         s.insert(0, '_');
@@ -98,7 +104,13 @@ pub fn layout_consts(s: &Screen, source: &str) -> String {
         slots.len()
     ));
     for w in &slots {
-        out.push_str(&format!("    [{}, {}], // {} #{}\n", f(w.x + 1), f(w.y + 1), w.id, w.slot.unwrap_or(0)));
+        out.push_str(&format!(
+            "    [{}, {}], // {} #{}\n",
+            f(w.x + 1),
+            f(w.y + 1),
+            w.id,
+            w.slot.unwrap_or(0)
+        ));
     }
     out.push_str("];\n");
     let results: Vec<String> = slots
@@ -169,7 +181,9 @@ pub fn sunrise_screen(s: &Screen, source: &str) -> String {
     ));
     out.push_str("/// The layout's top-left corner, centred on the screen.\nfn origin(screen: [f32; 4]) -> (f32, f32) {\n    (((screen[2] - WIDTH) / 2.0).floor(), ((screen[3] - HEIGHT) / 2.0).floor())\n}\n\n");
     // mount
-    out.push_str("/// Mounts the layout's widgets. Call it from `screen_init_post` when `host.mod_screen()` is your screen.\n");
+    out.push_str(
+        "/// Mounts the layout's widgets. Call it from `screen_init_post` when `host.mod_screen()` is your screen.\n",
+    );
     if buttons.is_empty() {
         out.push_str("pub fn mount(event: &mut ScreenInitPostEvent<'_>) {\n");
     } else {
@@ -283,7 +297,9 @@ mod tests {
     #[test]
     fn rust_code() {
         let c = layout_consts(&sample(), "gui/grinder.screen.json");
-        assert!(c.contains("pub const SLOTS: [[f32; 2]; 2] = [\n    [56.0, 35.0], // input #0\n    [116.0, 35.0], // output #1\n];"));
+        assert!(c.contains(
+            "pub const SLOTS: [[f32; 2]; 2] = [\n    [56.0, 35.0], // input #0\n    [116.0, 35.0], // output #1\n];"
+        ));
         assert!(c.contains("pub const RESULTS: [usize; 1] = [1];"));
         assert!(c.contains("pub const INVENTORY: [f32; 2] = [8.0, 84.0];"));
         assert!(c.contains("pub const GRIND: [f32; 4] = [120.0, 60.0, 60.0, 20.0];"));

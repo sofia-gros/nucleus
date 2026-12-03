@@ -289,7 +289,10 @@ impl Screen {
     pub fn parse(text: &str) -> Result<Screen, String> {
         let s: Screen = serde_json::from_str(text).map_err(|e| format!("Not a layout: {e}"))?;
         if s.format > FORMAT {
-            return Err(format!("This layout is format {}; this version reads up to {FORMAT}.", s.format));
+            return Err(format!(
+                "This layout is format {}; this version reads up to {FORMAT}.",
+                s.format
+            ));
         }
         Ok(s)
     }
@@ -318,11 +321,7 @@ impl Screen {
 
     /// 次のスロットの番号。
     pub fn next_slot(&self) -> u32 {
-        self.widgets
-            .iter()
-            .filter_map(|w| w.slot)
-            .max()
-            .map_or(0, |m| m + 1)
+        self.widgets.iter().filter_map(|w| w.slot).max().map_or(0, |m| m + 1)
     }
 
     /// 入れ物のスロットを番号の順に。

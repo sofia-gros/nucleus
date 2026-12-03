@@ -29,19 +29,36 @@ const fn k(table: &'static str, key: &'static str, doc: &'static str) -> Key {
 }
 
 const fn kv(table: &'static str, key: &'static str, doc: &'static str, values: &'static [&'static str]) -> Key {
-    Key { table, key, doc, values }
+    Key {
+        table,
+        key,
+        doc,
+        values,
+    }
 }
 
 const SIDES: &[&str] = &["\"client\"", "\"both\"", "\"server\""];
 
 const SUNRISE: &[Key] = &[
-    k("", "id", "The mod ID: `[a-z0-9_]{1,64}`. It is the namespace of `assets/<id>/` and `data/<id>/`."),
+    k(
+        "",
+        "id",
+        "The mod ID: `[a-z0-9_]{1,64}`. It is the namespace of `assets/<id>/` and `data/<id>/`.",
+    ),
     k("", "name", "The name players see."),
     k("", "version", "The version, in semver (`0.1.0`)."),
     k("", "description", "One or two sentences about the mod."),
     k("", "authors", "The people who made it: `[\"Name\"]`."),
-    k("", "license", "An SPDX license expression (`MIT`, `Apache-2.0 OR MIT`)."),
-    k("", "license_url", "Where the license text is, when it is not an SPDX license."),
+    k(
+        "",
+        "license",
+        "An SPDX license expression (`MIT`, `Apache-2.0 OR MIT`).",
+    ),
+    k(
+        "",
+        "license_url",
+        "Where the license text is, when it is not an SPDX license.",
+    ),
     k("", "credits", "Thanks to people and projects."),
     k("", "homepage", "The mod's web page."),
     k("", "issues", "Where to report problems."),
@@ -73,7 +90,12 @@ const SUNRISE: &[Key] = &[
         "The exact Sunrise build (40 hexadecimal characters). Move it with `cargo sunrise-mod pin`.",
     ),
     k("native", "mixins", "A pinned mixins revision."),
-    kv("native", "serves_content", "The native mod also serves content to clients.", &["true", "false"]),
+    kv(
+        "native",
+        "serves_content",
+        "The native mod also serves content to clients.",
+        &["true", "false"],
+    ),
     k("runtime", "", "Settings for the mod's runtime."),
 ];
 
@@ -91,15 +113,27 @@ const HORIZON: &[Key] = &[
         "A content mod needs `[\"registries\"]`.",
         &["[\"registries\"]"],
     ),
-    k("", "namespaces", "More namespaces the mod's files use (for Java mods that ship under other names)."),
+    k(
+        "",
+        "namespaces",
+        "More namespaces the mod's files use (for Java mods that ship under other names).",
+    ),
 ];
 
 const MIXIN: &[Key] = &[
     k("mod", "id", "The trait mod's ID."),
     k("mod", "version", "Its version (semver); dependents check it."),
     k("mod", "priority", "Order among bundles."),
-    k("compatibility", "horizon_revision", "The Horizon commit the bundle is pinned to."),
-    k("api", "path", "The folder of the `[api]` package (exports `pub fn hooks()`)."),
+    k(
+        "compatibility",
+        "horizon_revision",
+        "The Horizon commit the bundle is pinned to.",
+    ),
+    k(
+        "api",
+        "path",
+        "The folder of the `[api]` package (exports `pub fn hooks()`).",
+    ),
     kv(
         "dependencies",
         "pluto_lib",
@@ -127,7 +161,14 @@ fn keys_for(file: &str) -> Option<&'static [Key]> {
 
 /// カーソルのある行の表（`[native]`・`[[native.module]]` → `native`）。
 fn current_table(q: &TextQuery) -> String {
-    for line in q.text.lines().take(q.line as usize + 1).collect::<Vec<_>>().into_iter().rev() {
+    for line in q
+        .text
+        .lines()
+        .take(q.line as usize + 1)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         let t = line.trim();
         if t.starts_with('[') {
             let name = t.trim_start_matches('[').split(']').next().unwrap_or_default().trim();
@@ -270,7 +311,11 @@ fn names(dir: &str) -> Vec<String> {
 fn walk(dir: &str, prefix: &str, f: &mut dyn FnMut(&str)) {
     let Ok(entries) = host::list_dir(dir) else { return };
     for e in entries {
-        let rel = if prefix.is_empty() { e.name.clone() } else { format!("{prefix}/{}", e.name) };
+        let rel = if prefix.is_empty() {
+            e.name.clone()
+        } else {
+            format!("{prefix}/{}", e.name)
+        };
         if e.is_dir {
             if rel.matches('/').count() < 6 {
                 walk(&format!("{dir}/{}", e.name), &rel, f);
@@ -314,8 +359,14 @@ fn json_key(before: &str) -> Option<(String, bool)> {
 
 /// JSON のファイルの、カーソルの文字列に合う ID の候補。
 fn json(file: &str, q: &TextQuery, ix: &Index) -> Vec<CompletionItem> {
-    let Some((key, _in_list)) = json_key(q.before_cursor()) else { return Vec::new() };
-    let in_textures = file.contains("/models/") && q.text.lines().take(q.line as usize + 1).any(|l| l.contains("\"textures\""))
+    let Some((key, _in_list)) = json_key(q.before_cursor()) else {
+        return Vec::new();
+    };
+    let in_textures = file.contains("/models/")
+        && q.text
+            .lines()
+            .take(q.line as usize + 1)
+            .any(|l| l.contains("\"textures\""))
         && !matches!(key.as_str(), "parent" | "loader");
     let mut out: Vec<(String, CompletionKind, &str)> = Vec::new();
     let mut add = |set: &BTreeSet<String>, kind, detail| {
@@ -363,7 +414,9 @@ fn json(file: &str, q: &TextQuery, ix: &Index) -> Vec<CompletionItem> {
 fn rust(q: &TextQuery, hooks: &[Hook]) -> Vec<CompletionItem> {
     let before = q.before_cursor();
     let t = before.trim_start();
-    let Some(word) = t.strip_prefix("fn ") else { return Vec::new() };
+    let Some(word) = t.strip_prefix("fn ") else {
+        return Vec::new();
+    };
     if !word.chars().all(|c| c.is_alphanumeric() || c == '_') || !in_hooks_impl(q) {
         return Vec::new();
     }
@@ -384,7 +437,14 @@ fn rust(q: &TextQuery, hooks: &[Hook]) -> Vec<CompletionItem> {
 /// カーソルが `impl … Hooks for …` の中にある。
 fn in_hooks_impl(q: &TextQuery) -> bool {
     let mut depth = 0i32;
-    for line in q.text.lines().take(q.line as usize).collect::<Vec<_>>().into_iter().rev() {
+    for line in q
+        .text
+        .lines()
+        .take(q.line as usize)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         depth += line.matches('}').count() as i32 - line.matches('{').count() as i32;
         if depth < 0 {
             if line.contains("impl") && line.contains("Hooks for") {
@@ -411,7 +471,13 @@ pub fn hook_markdown(h: &Hook) -> String {
     }
     if !h.counterparts.is_empty() {
         md.push_str("Elsewhere: ");
-        md.push_str(&h.counterparts.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", "));
+        md.push_str(
+            &h.counterparts
+                .iter()
+                .map(|c| format!("`{c}`"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
         md.push('\n');
     }
     md
@@ -423,7 +489,10 @@ fn word_at(q: &TextQuery) -> String {
     let col = (q.column as usize).min(chars.len());
     let is = |c: &char| c.is_alphanumeric() || *c == '_';
     let start = chars[..col].iter().rposition(|c| !is(c)).map_or(0, |i| i + 1);
-    let end = chars[col..].iter().position(|c| !is(c)).map_or(chars.len(), |i| col + i);
+    let end = chars[col..]
+        .iter()
+        .position(|c| !is(c))
+        .map_or(chars.len(), |i| col + i);
     chars[start..end].iter().collect()
 }
 
@@ -458,7 +527,9 @@ pub fn hover(file: &str, q: &TextQuery, hooks: &[Hook]) -> Option<String> {
 
 /// データの JSON の中の、自分の名前空間の参照で、無いもの（保存したときに出す）。
 pub fn missing_refs(file: &str, text: &str, ix: &Index, own: &[String]) -> Vec<(u32, u32, u32, String)> {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
     let mut refs: Vec<(String, &'static str)> = Vec::new();
     fn visit(v: &serde_json::Value, key: &str, in_tex: bool, out: &mut Vec<(String, &'static str)>) {
         match v {
@@ -538,7 +609,11 @@ mod tests {
         assert!(items.iter().any(|c| c.label == "\"both\""));
         let items = manifest("horizon-mixin.toml", &q("[mod]\nid = \"x\"\n[dependencies]\npl"));
         assert_eq!(items[0].label, "pluto_lib");
-        assert!(manifest_hover("sunrise-mod.toml", &q("[native]\nsunrise = \"abc")).unwrap().contains("pin"));
+        assert!(
+            manifest_hover("sunrise-mod.toml", &q("[native]\nsunrise = \"abc"))
+                .unwrap()
+                .contains("pin")
+        );
     }
 
     #[test]
@@ -553,7 +628,11 @@ mod tests {
         assert_eq!(items[0].label, "my:block/a");
         assert_eq!(items[0].detail.as_deref(), Some("texture"));
         let text = "{\n  \"parent\": \"";
-        assert!(json("assets/my/models/block/a.json", &q(text), &ix).iter().any(|c| c.label == "minecraft:block/cube_all"));
+        assert!(
+            json("assets/my/models/block/a.json", &q(text), &ix)
+                .iter()
+                .any(|c| c.label == "minecraft:block/cube_all")
+        );
     }
 
     #[test]

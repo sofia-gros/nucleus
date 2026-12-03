@@ -24,9 +24,10 @@ pub struct Hook {
 impl Hook {
     /// 入れる文字（`impl Hooks for …` の中に置く形）。
     pub fn snippet(&self, indent: &str) -> String {
-        let sig = self.signature.clone().unwrap_or_else(|| {
-            format!("fn {}(&self, host: &dyn mod_api::Host, event: &mut ())", self.name)
-        });
+        let sig = self
+            .signature
+            .clone()
+            .unwrap_or_else(|| format!("fn {}(&self, host: &dyn mod_api::Host, event: &mut ())", self.name));
         format!("{sig} {{\n{indent}    \n{indent}}}")
     }
 
@@ -97,7 +98,12 @@ fn surface_hooks(v: &serde_json::Value, out: &mut Vec<(String, String, Vec<Strin
                     if let Some(c) = m.get("counterparts") {
                         strings(c, &mut cp);
                     }
-                    out.push((name.to_string(), doc, cp, m.get("side").and_then(|v| v.as_str()).map(str::to_string)));
+                    out.push((
+                        name.to_string(),
+                        doc,
+                        cp,
+                        m.get("side").and_then(|v| v.as_str()).map(str::to_string),
+                    ));
                 }
                 surface_hooks(child, out);
             }
@@ -167,8 +173,12 @@ fn collect_rs(dir: &str, out: &mut Vec<String>, depth: u32) {
 
 /// `pub trait Hooks … { … }` の中の `fn 名前(&self, …)` を、前の `///` の説明と一緒に取る。
 pub fn parse_hooks_trait(text: &str) -> Vec<(String, String, String)> {
-    let Some(start) = text.find("trait Hooks") else { return Vec::new() };
-    let Some(open) = text[start..].find('{').map(|i| start + i) else { return Vec::new() };
+    let Some(start) = text.find("trait Hooks") else {
+        return Vec::new();
+    };
+    let Some(open) = text[start..].find('{').map(|i| start + i) else {
+        return Vec::new();
+    };
     // 対応する `}` まで。
     let mut depth = 0i32;
     let mut end = text.len();
@@ -212,9 +222,20 @@ pub fn parse_hooks_trait(text: &str) -> Vec<(String, String, String)> {
                     sig.push_str(n);
                 }
                 let opens = sig.matches('{').count() as i32 - sig.matches('}').count() as i32;
-                let head = sig.split('{').next().unwrap_or(&sig).trim().trim_end_matches(';').trim();
+                let head = sig
+                    .split('{')
+                    .next()
+                    .unwrap_or(&sig)
+                    .trim()
+                    .trim_end_matches(';')
+                    .trim();
                 let head = head.replace(", )", ")").replace(",)", ")");
-                let name = head[3..].split(['(', '<']).next().unwrap_or_default().trim().to_string();
+                let name = head[3..]
+                    .split(['(', '<'])
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
                 if head.contains("self") && !name.is_empty() {
                     out.push((name, head.to_string(), doc.join("\n")));
                 }
@@ -286,6 +307,12 @@ fn outside(&self) {}
         surface_hooks(&j, &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0, "player_logged_in");
-        assert_eq!(out[0].2, ["neoforge: PlayerLoggedInEvent", "fabric: ServerPlayConnectionEvents.JOIN"]);
+        assert_eq!(
+            out[0].2,
+            [
+                "neoforge: PlayerLoggedInEvent",
+                "fabric: ServerPlayConnectionEvents.JOIN"
+            ]
+        );
     }
 }

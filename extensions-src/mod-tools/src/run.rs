@@ -29,7 +29,10 @@ pub fn configs(p: &Project) -> Vec<Config> {
         label: format!("{}: {label}", p.platform.name()),
         icon,
         command: "cargo",
-        args: std::iter::once(tool).chain(args.iter().copied()).map(String::from).collect(),
+        args: std::iter::once(tool)
+            .chain(args.iter().copied())
+            .map(String::from)
+            .collect(),
     };
     match (p.platform, p.native) {
         (Platform::Sunrise, true) => vec![
@@ -91,7 +94,14 @@ pub fn parse_diagnostics(output: &str) -> BTreeMap<String, Vec<Diagnostic>> {
     out
 }
 
-fn push(out: &mut BTreeMap<String, Vec<Diagnostic>>, path: String, l: u32, c: u32, sev: DiagnosticSeverity, msg: String) {
+fn push(
+    out: &mut BTreeMap<String, Vec<Diagnostic>>,
+    path: String,
+    l: u32,
+    c: u32,
+    sev: DiagnosticSeverity,
+    msg: String,
+) {
     if path.starts_with('/') || path.contains(".cargo/registry") || path.starts_with(".sunrise/") {
         // 依存のクレートや SDK の中の場所は出さない（自分のファイルではない）。
         return;

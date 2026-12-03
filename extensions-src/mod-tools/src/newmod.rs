@@ -7,8 +7,8 @@
 use nucleus_extension_api::{
     host,
     ui::{
-        ButtonVariant, El, FieldKind, Size, Tone, UiEvent, button, choice, field, form_field, h_stack, input, pane, scroll,
-        section, text, v_stack,
+        ButtonVariant, El, FieldKind, Size, Tone, UiEvent, button, choice, field, form_field, h_stack, input, pane,
+        scroll, section, text, v_stack,
     },
 };
 
@@ -49,8 +49,16 @@ impl NewMod {
     /// 作るフォルダ（絶対パス）。
     fn target(&self) -> Option<String> {
         let parent = self.parent.as_ref()?;
-        let sep = if parent.contains('\\') && !parent.contains('/') { '\\' } else { '/' };
-        Some(format!("{}{sep}{}", parent.trim_end_matches(['/', '\\']), folder_from_id(&self.id)))
+        let sep = if parent.contains('\\') && !parent.contains('/') {
+            '\\'
+        } else {
+            '/'
+        };
+        Some(format!(
+            "{}{sep}{}",
+            parent.trim_end_matches(['/', '\\']),
+            folder_from_id(&self.id)
+        ))
     }
 
     /// 作れない理由。
@@ -103,7 +111,9 @@ impl NewMod {
 
 fn build_ok(b: &str) -> bool {
     let b = b.trim();
-    b.is_empty() || b.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+    b.is_empty()
+        || b.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
 }
 
 fn commit_ok(c: &str) -> bool {
@@ -124,7 +134,11 @@ pub fn open(m: &mut NewMod) {
 pub fn handle(m: &mut NewMod, key: &str, event: UiEvent) {
     match (key, event) {
         ("platform", UiEvent::Change(v)) => {
-            m.platform = Some(if v == "horizon" { Platform::Horizon } else { Platform::Sunrise });
+            m.platform = Some(if v == "horizon" {
+                Platform::Horizon
+            } else {
+                Platform::Sunrise
+            });
         }
         ("kind", UiEvent::Change(v)) => m.native = v == "code",
         ("name", UiEvent::Change(v)) => {
@@ -150,10 +164,13 @@ pub fn handle(m: &mut NewMod, key: &str, event: UiEvent) {
         ("create", UiEvent::Click) => create(m),
         ("stop", UiEvent::Click) => host::stop_task(TASK),
         ("install-horizon", UiEvent::Click) => {
-            let args = ["install", "--git", "https://github.com/horizon-rust/horizon", "cargo-horizon-mod"];
-            if let Err(e) =
-                host::run_in_terminal("Install cargo-horizon-mod", "cargo", &args.map(String::from), None)
-            {
+            let args = [
+                "install",
+                "--git",
+                "https://github.com/horizon-rust/horizon",
+                "cargo-horizon-mod",
+            ];
+            if let Err(e) = host::run_in_terminal("Install cargo-horizon-mod", "cargo", &args.map(String::from), None) {
                 m.error = Some(e);
             }
         }
@@ -209,7 +226,14 @@ fn finish_files(m: &NewMod, target: &str) -> Result<(), String> {
         }
         return Ok(());
     }
-    let path = format!("{target}/{}", if p == Platform::Sunrise { "sunrise-mod.toml" } else { "horizon-mod.toml" });
+    let path = format!(
+        "{target}/{}",
+        if p == Platform::Sunrise {
+            "sunrise-mod.toml"
+        } else {
+            "horizon-mod.toml"
+        }
+    );
     let mut text = host::read_file(&path)?;
     if !m.description.trim().is_empty() {
         text = set_top_key(&text, "description", &toml_string(m.description.trim()));
@@ -304,7 +328,11 @@ pub fn add_dependency(text: &str, name: &str, value: &str) -> String {
 
 /// 作られるものの木（道具の版で少し違うことがある）。行と、その説明（無ければ空）。
 fn preview(m: &NewMod) -> Vec<(String, &'static str)> {
-    let id = if m.id.is_empty() { "my_mod".to_string() } else { m.id.clone() };
+    let id = if m.id.is_empty() {
+        "my_mod".to_string()
+    } else {
+        m.id.clone()
+    };
     let dir = folder_from_id(&id);
     let mut t: Vec<(String, &'static str)> = vec![(format!("{dir}/"), "")];
     let mut add = |l: String, note: &'static str| t.push((l, note));
@@ -352,7 +380,11 @@ pub fn render(m: &NewMod) -> El {
                     "sun",
                     "Hooks with NeoForge / Fabric names, a signed SDK per build",
                 ),
-                with_detail(choice("horizon", "Horizon"), "rocket", "Content mods and native trait mods"),
+                with_detail(
+                    choice("horizon", "Horizon"),
+                    "rocket",
+                    "Content mods and native trait mods",
+                ),
             ],
         ),
     );
@@ -362,7 +394,11 @@ pub fn render(m: &NewMod) -> El {
             FieldKind::Cards,
             if m.native { "code" } else { "content" },
             vec![
-                with_detail(choice("content", "Content"), "blocks", "Blocks, items, recipes and loot — JSON only"),
+                with_detail(
+                    choice("content", "Content"),
+                    "blocks",
+                    "Blocks, items, recipes and loot — JSON only",
+                ),
                 with_detail(choice("code", "Code"), "code", "Rust that runs in the game"),
             ],
         ),
@@ -400,16 +436,20 @@ pub fn render(m: &NewMod) -> El {
             ),
         })
         .size(Size::Xs)
-        .tone(if check_id(&m.id).is_some() && !m.name.is_empty() { Tone::Danger } else { Tone::Muted }),
+        .tone(if check_id(&m.id).is_some() && !m.name.is_empty() {
+            Tone::Danger
+        } else {
+            Tone::Muted
+        }),
     );
     form = form.child(label("Location")).child(
         h_stack()
             .gap(Size::Sm)
-            .child(
-                text(m.target().unwrap_or_else(|| "Choose a folder…".into()))
-                    .mono()
-                    .tone(if m.parent.is_some() { Tone::Default } else { Tone::Muted }),
-            )
+            .child(match m.target() {
+                Some(t) => text(t).mono(),
+                // まだ選んでいないときは、パスではないのでふつうの字で。
+                None => text("No folder chosen yet").tone(Tone::Muted),
+            })
             .child(button("browse").label("Browse…").icon("folder-open")),
     );
     if m.native {
@@ -425,7 +465,10 @@ pub fn render(m: &NewMod) -> El {
                     );
             }
             Platform::Horizon => {
-                form_field("pluto", &field(FieldKind::Checkbox, if m.pluto { "true" } else { "false" }, vec![]));
+                form_field(
+                    "pluto",
+                    &field(FieldKind::Checkbox, if m.pluto { "true" } else { "false" }, vec![]),
+                );
                 form = form
                     .child(label("Horizon commit"))
                     .child(input("commit").placeholder("Unpinned").value(m.horizon_commit.clone()))
@@ -455,10 +498,28 @@ pub fn render(m: &NewMod) -> El {
     );
     if m.busy {
         actions = actions
-            .child(button("stop").label("Stop").icon("square").variant(ButtonVariant::Ghost))
+            .child(
+                button("stop")
+                    .label("Stop")
+                    .icon("square")
+                    .variant(ButtonVariant::Ghost),
+            )
             .child(text("Running the tool — see the Output panel.").tone(Tone::Muted));
     } else if let Some(pr) = problem.filter(|_| !m.name.is_empty()) {
         actions = actions.child(text(pr).tone(Tone::Warning).size(Size::Xs));
+    } else if m.name.trim().is_empty() {
+        // 押せない理由をいつも出す（灰色のボタンだけでは分からない）。
+        actions = actions.child(
+            text("Give the mod a name to continue.")
+                .tone(Tone::Muted)
+                .size(Size::Xs),
+        );
+    } else if m.parent.is_none() {
+        actions = actions.child(
+            text("Choose where to create it (Browse…).")
+                .tone(Tone::Muted)
+                .size(Size::Xs),
+        );
     }
     form = form.child(actions);
     if let Some(e) = &m.error {
@@ -516,7 +577,10 @@ mod tests {
     fn edits_the_manifest() {
         let t = "id = \"a\"\nname = \"A\"\nversion = \"0.1.0\"\n\n[native]\nsunrise = \"x\"\n";
         let t2 = set_top_key(t, "description", "\"hi\"");
-        assert_eq!(t2, "id = \"a\"\nname = \"A\"\ndescription = \"hi\"\nversion = \"0.1.0\"\n\n[native]\nsunrise = \"x\"\n");
+        assert_eq!(
+            t2,
+            "id = \"a\"\nname = \"A\"\ndescription = \"hi\"\nversion = \"0.1.0\"\n\n[native]\nsunrise = \"x\"\n"
+        );
         let t3 = set_top_key(&t2, "description", "\"bye\"");
         assert!(t3.contains("description = \"bye\"") && !t3.contains("hi"));
         assert_eq!(toml_string("a\"b"), "\"a\\\"b\"");
@@ -547,7 +611,17 @@ mod tests {
         };
         assert_eq!(
             m.args(),
-            ["sunrise-mod", "new", "greeter", "--name", "Greeter", "--template", "native", "--sunrise", "nightly-2026-12-01"]
+            [
+                "sunrise-mod",
+                "new",
+                "greeter",
+                "--name",
+                "Greeter",
+                "--template",
+                "native",
+                "--sunrise",
+                "nightly-2026-12-01"
+            ]
         );
         assert!(commit_ok("441f49d") && !commit_ok("xyz1234"));
     }

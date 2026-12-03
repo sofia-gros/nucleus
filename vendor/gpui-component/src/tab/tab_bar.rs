@@ -841,7 +841,10 @@ impl TabReveal {
         };
         let want_right = match right_ix.and_then(|ix| self.item(ix)) {
             Some(next) => (next.left() + self.peek).min(next.right()),
-            None => viewport.right() + max,
+            // Nucleus: the last tab shows up to its own edge. Scrolling to the end
+            // (`viewport.right() + max`) moved a strip whose tabs grow to fill the
+            // bar by the width of the trailing empty space on every click.
+            None => tab.right(),
         };
 
         let mut offset = handle.offset().x;

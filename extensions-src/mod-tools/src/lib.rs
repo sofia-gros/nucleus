@@ -47,7 +47,8 @@ struct State {
 impl State {
     fn hooks(&mut self) -> &[Hook] {
         let sunrise = self.project.as_ref().is_some_and(|p| p.platform == Platform::Sunrise);
-        self.hooks.get_or_insert_with(|| if sunrise { hooks::load() } else { Vec::new() })
+        self.hooks
+            .get_or_insert_with(|| if sunrise { hooks::load() } else { Vec::new() })
     }
 
     fn index(&mut self) -> &Index {
@@ -138,12 +139,20 @@ fn find_hook(s: &mut State) -> Result<(), String> {
             }
         })
         .collect();
-    host::quick_pick("hook", "Find a hook by name, description or its NeoForge / Fabric name", &items);
+    host::quick_pick(
+        "hook",
+        "Find a hook by name, description or its NeoForge / Fabric name",
+        &items,
+    );
     Ok(())
 }
 
 const TEMPLATES: &[(&str, &str, &str)] = &[
-    ("machine", "Machine", "Input, fuel and result slots with an arrow and a flame (like a furnace)"),
+    (
+        "machine",
+        "Machine",
+        "Input, fuel and result slots with an arrow and a flame (like a furnace)",
+    ),
     ("chest", "Chest", "Three rows of nine slots"),
     ("empty", "Empty", "The player's inventory only"),
     ("settings", "Settings", "A text field and two buttons, no slots"),
@@ -155,7 +164,13 @@ fn new_screen(kind: &str) -> Result<(), String> {
         .map(|v| v.into_iter().map(|e| e.name).collect())
         .unwrap_or_default();
     let name = (1..)
-        .map(|n| if n == 1 { kind.to_string() } else { format!("{kind}_{n}") })
+        .map(|n| {
+            if n == 1 {
+                kind.to_string()
+            } else {
+                format!("{kind}_{n}")
+            }
+        })
         .find(|n| !taken.contains(&format!("{n}.screen.json")))
         .unwrap_or_else(|| kind.to_string());
     let path = format!("gui/{name}.screen.json");
@@ -272,7 +287,10 @@ impl Extension for ModTools {
                 }
                 WorkspaceEvent::FileSaved(path) => {
                     let name = path.rsplit('/').next().unwrap_or(&path).to_string();
-                    if matches!(name.as_str(), "sunrise-mod.toml" | "horizon-mod.toml" | "horizon-mixin.toml") {
+                    if matches!(
+                        name.as_str(),
+                        "sunrise-mod.toml" | "horizon-mod.toml" | "horizon-mixin.toml"
+                    ) {
                         s.refresh_project();
                     }
                     if path.starts_with("assets/") || path.starts_with("data/") {
@@ -320,17 +338,15 @@ impl Extension for ModTools {
                     }
                     return Ok(());
                 }
-                "$status" => {
-                    match key.as_str() {
-                        "stop" => host::stop_task(run::TASK),
-                        "screen-size" => {
-                            if let Some(ed) = s.active_screen.clone().and_then(|k| s.screens.get_mut(&k)) {
-                                ed.fit();
-                            }
+                "$status" => match key.as_str() {
+                    "stop" => host::stop_task(run::TASK),
+                    "screen-size" => {
+                        if let Some(ed) = s.active_screen.clone().and_then(|k| s.screens.get_mut(&k)) {
+                            ed.fit();
                         }
-                        _ => {}
                     }
-                }
+                    _ => {}
+                },
                 "$run" => match event {
                     UiEvent::Change(k) => {
                         s.runner.selected = k;
@@ -375,7 +391,9 @@ impl Extension for ModTools {
                 v if v.starts_with("screen@") => match (key.as_str(), &event) {
                     ("$tab", UiEvent::Toggle(true)) => {
                         s.active_screen = Some(view.clone());
-                        s.screens.entry(view.clone()).or_insert_with(|| Editor::open(&view[7..]));
+                        s.screens
+                            .entry(view.clone())
+                            .or_insert_with(|| Editor::open(&view[7..]));
                     }
                     ("$tab", _) => {
                         if s.active_screen.as_deref() == Some(view.as_str()) {
@@ -389,7 +407,10 @@ impl Extension for ModTools {
                         }
                     }
                     _ => {
-                        let ed = s.screens.entry(view.clone()).or_insert_with(|| Editor::open(&view[7..]));
+                        let ed = s
+                            .screens
+                            .entry(view.clone())
+                            .or_insert_with(|| Editor::open(&view[7..]));
                         screen::handle(ed, &view, &key, event);
                     }
                 },

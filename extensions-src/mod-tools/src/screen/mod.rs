@@ -76,6 +76,8 @@ pub struct Editor {
     canvas: (f32, f32),
     code_canvas: (f32, f32),
     pub code_scroll: f32,
+    /// コードの表示を最後に合わせた選択（選択が変わったら、その行が見えるまで送る）。
+    code_shown: Option<(Vec<String>, Mode)>,
     drag: Option<Drag>,
     pub placing: Option<Kind>,
     pub mouse: Option<(f32, f32)>,
@@ -91,6 +93,8 @@ pub struct Editor {
     pub carried: Option<(String, u32)>,
     pub hover_slot: Option<(i32, i32)>,
     pub tooltip: Option<String>,
+    /// プレビューでカーソルの下にあるスロット（右の欄に出す）。
+    hover_info: Option<String>,
     pub pressed: Option<String>,
     pub focus: Option<String>,
     pub typed: HashMap<String, String>,
@@ -126,6 +130,7 @@ impl Editor {
             canvas: (0.0, 0.0),
             code_canvas: (0.0, 0.0),
             code_scroll: 0.0,
+            code_shown: None,
             drag: None,
             placing: None,
             mouse: None,
@@ -138,6 +143,7 @@ impl Editor {
             carried: None,
             hover_slot: None,
             tooltip: None,
+            hover_info: None,
             pressed: None,
             focus: None,
             typed: HashMap::new(),
@@ -231,7 +237,11 @@ impl Editor {
 
     fn xf(&self) -> Xf {
         let Ok(s) = &self.screen else {
-            return Xf { ox: 0.0, oy: 0.0, z: 1.0 };
+            return Xf {
+                ox: 0.0,
+                oy: 0.0,
+                z: 1.0,
+            };
         };
         let z = self.zoom.unwrap_or_else(|| self.fit_zoom(s));
         let (cw, ch) = self.canvas;
@@ -244,12 +254,34 @@ impl Editor {
 
     fn fit_zoom(&self, s: &Screen) -> f32 {
         let (cw, ch) = self.canvas;
-        let z = ((cw - 48.0) / s.width as f32).min((ch - 56.0) / s.height as f32).floor();
+        let z = ((cw - 48.0) / s.width as f32)
+            .min((ch - 56.0) / s.height as f32)
+            .floor();
         z.clamp(1.0, 8.0)
     }
 
     fn current_zoom(&self) -> f32 {
         self.xf().z
+    }
+
+    /// 選んだ部品が変わったら（コードの表示を開いたときも）、コードの表示をその行が見えるところまで送る。
+    /// 見えていれば動かさない（VS Code のアウトラインから飛ぶのと同じく、動きは最小に）。
+    fn reveal_code(&mut self) {
+        let now = (self.selected.clone(), self.mode);
+        if self.mode == Mode::Design || self.code_shown.as_ref() == Some(&now) {
+            return;
+        }
+        self.code_shown = Some(now);
+        let (Some(first), Ok(s)) = (self.selected.first(), &self.screen) else {
+            return;
+        };
+        let Some((_, a, b)) = draw::widget_lines(&s.to_json())
+            .into_iter()
+            .find(|(id, _, _)| id == first)
+        else {
+            return;
+        };
+        self.code_scroll = reveal_offset(self.code_scroll, self.code_canvas.1, a, b);
     }
 
     fn zoom_by(&mut self, step: f32) {
@@ -297,7 +329,11 @@ impl Editor {
 
     fn copy(&self) -> Vec<Widget> {
         let Ok(s) = &self.screen else { return Vec::new() };
-        s.widgets.iter().filter(|w| self.selected.contains(&w.id)).cloned().collect()
+        s.widgets
+            .iter()
+            .filter(|w| self.selected.contains(&w.id))
+            .cloned()
+            .collect()
     }
 
     fn paste(&mut self, widgets: &[Widget], offset: i32) {
@@ -309,7 +345,11 @@ impl Editor {
         let mut ids = Vec::new();
         for w in widgets {
             let mut w = w.clone();
-            w.id = if s.find(&w.id).is_some() { s.fresh_id(w.kind) } else { w.id };
+            w.id = if s.find(&w.id).is_some() {
+                s.fresh_id(w.kind)
+            } else {
+                w.id
+            };
             w.x += offset;
             w.y += offset;
             if w.kind == Kind::Slot {
@@ -344,7 +384,9 @@ impl Editor {
     /// 重なりの順（前へ・後ろへ）。
     fn reorder(&mut self, id: &str, by: i32) {
         let Ok(s) = &self.screen else { return };
-        let Some(i) = s.widgets.iter().position(|w| w.id == id) else { return };
+        let Some(i) = s.widgets.iter().position(|w| w.id == id) else {
+            return;
+        };
         let j = i as i32 + by;
         if j < 0 || j as usize >= s.widgets.len() {
             return;
@@ -382,8 +424,18 @@ impl Editor {
             "right" => moves = sel.iter().map(|w| (w.0.clone(), right - w.3, w.2)).collect(),
             "top" => moves = sel.iter().map(|w| (w.0.clone(), w.1, top)).collect(),
             "bottom" => moves = sel.iter().map(|w| (w.0.clone(), w.1, bottom - w.4)).collect(),
-            "center-h" => moves = sel.iter().map(|w| (w.0.clone(), (left + right - w.3) / 2, w.2)).collect(),
-            "center-v" => moves = sel.iter().map(|w| (w.0.clone(), w.1, (top + bottom - w.4) / 2)).collect(),
+            "center-h" => {
+                moves = sel
+                    .iter()
+                    .map(|w| (w.0.clone(), (left + right - w.3) / 2, w.2))
+                    .collect()
+            }
+            "center-v" => {
+                moves = sel
+                    .iter()
+                    .map(|w| (w.0.clone(), w.1, (top + bottom - w.4) / 2))
+                    .collect()
+            }
             "center-screen" => {
                 let dx = (sw - (right - left)) / 2 - left;
                 moves = sel.iter().map(|w| (w.0.clone(), w.1 + dx, w.2)).collect();
@@ -511,7 +563,13 @@ impl Editor {
             "u" => w.u = num(v).unwrap_or(0).max(0) as u32,
             "v" => w.v = num(v).unwrap_or(0).max(0) as u32,
             "slot" => w.slot = num(v).filter(|n| *n >= 0).map(|n| n as u32),
-            "role" => w.role = if v == "result" { SlotRole::Result } else { SlotRole::Normal },
+            "role" => {
+                w.role = if v == "result" {
+                    SlotRole::Result
+                } else {
+                    SlotRole::Normal
+                }
+            }
             "data" => w.data = num(v).filter(|n| *n >= 0).map(|n| n as u32),
             "max_data" => w.max_data = num(v).filter(|n| *n >= 0).map(|n| n as u32),
             "direction" => {
@@ -581,7 +639,7 @@ impl Editor {
                     && w.kind.resizable()
                 {
                     let r = 6.0 / t.z;
-                    if let Some((h, _, _)) = handles(w)
+                    if let Some((h, _, _)) = handles(w, t.z)
                         .into_iter()
                         .find(|(_, hx, hy)| (gx - hx).abs() <= r && (gy - hy).abs() <= r)
                     {
@@ -645,7 +703,11 @@ impl Editor {
                         }
                     }
                     Some(Drag::Resize {
-                        id, handle, start, rect, ..
+                        id,
+                        handle,
+                        start,
+                        rect,
+                        ..
                     }) => {
                         let (dx, dy) = ((gx - start.0).round() as i32, (gy - start.1).round() as i32);
                         let (mut x, mut y, w, h) = (rect.0, rect.1, rect.2 as i32, rect.3 as i32);
@@ -766,7 +828,12 @@ impl Editor {
             .screen
             .as_ref()
             .ok()
-            .and_then(|s| s.slots().into_iter().find(|w| w.slot == Some(n)).map(|w| w.role == SlotRole::Result))
+            .and_then(|s| {
+                s.slots()
+                    .into_iter()
+                    .find(|w| w.slot == Some(n))
+                    .map(|w| w.role == SlotRole::Result)
+            })
             .unwrap_or(false);
         let here = self.items.get(&n).cloned();
         match (self.carried.take(), here) {
@@ -811,21 +878,23 @@ impl Editor {
         let (gx, gy) = t.gui_at(px, py);
         self.mouse = Some((px, py));
         self.hover_slot = None;
+        self.hover_info = None;
         self.tooltip = None;
         let Ok(s) = &self.screen else { return };
         self.hover_id = s.hit(gx, gy).map(|w| w.id.clone());
         if let Some((n, pos)) = self.preview_slot_at(gx, gy) {
             self.hover_slot = Some(pos);
-            self.tooltip = match n {
-                Some(n) => Some(match self.items.get(&n) {
-                    Some((id, c)) => {
-                        let name = draw::DUMMY.iter().find(|d| d.0 == id).map_or(id.as_str(), |d| d.1);
-                        format!("{name} ×{c}  (slot {n})")
-                    }
-                    None => format!("Slot {n}"),
-                }),
-                None => Some("Player inventory".into()),
-            };
+            // Minecraft と同じく、札はアイテムの上だけ（持っている間は出さない）。スロットの番号は右の欄に。
+            self.hover_info = Some(match n {
+                Some(n) => format!("Slot #{n}"),
+                None => "Player inventory".into(),
+            });
+            if self.carried.is_none()
+                && let Some((id, c)) = n.and_then(|n| self.items.get(&n))
+            {
+                let name = draw::DUMMY.iter().find(|d| d.0 == id).map_or(id.as_str(), |d| d.1);
+                self.tooltip = Some(format!("{name} ×{c}"));
+            }
         }
     }
 
@@ -923,14 +992,21 @@ impl Editor {
                         .and_then(|t| t.get("api")?.get("path")?.as_str().map(str::to_string))
                         .unwrap_or_else(|| ".".into());
                     let base = if api == "." { String::new() } else { format!("{api}/") };
-                    write(format!("{base}src/screens/{}.rs", s.name), codegen::layout_consts(&s, &self.path));
+                    write(
+                        format!("{base}src/screens/{}.rs", s.name),
+                        codegen::layout_consts(&s, &self.path),
+                    );
                 }
             }
             (Platform::Sunrise, true) => {
-                write(format!("src/screens/{}.rs", s.name), codegen::sunrise_screen(&s, &self.path));
+                write(
+                    format!("src/screens/{}.rs", s.name),
+                    codegen::sunrise_screen(&s, &self.path),
+                );
             }
             (Platform::Sunrise, false) => {
-                self.message = Some("Screens run code: make a code mod (cargo sunrise-mod new --template native).".into());
+                self.message =
+                    Some("Screens run code: make a code mod (cargo sunrise-mod new --template native).".into());
                 return;
             }
         }
@@ -939,7 +1015,11 @@ impl Editor {
             self.message = Some(format!(
                 "Wrote {}.{}",
                 written.join(", "),
-                if rust { format!(" Add `mod screens {{ pub mod {}; }}` to your crate root.", s.name) } else { String::new() }
+                if rust {
+                    format!(" Add `mod screens {{ pub mod {}; }}` to your crate root.", s.name)
+                } else {
+                    String::new()
+                }
             ));
             if let Some(first) = written.iter().find(|w| w.ends_with(".rs")).or(written.first()) {
                 let _ = host::open_file(first, None);
@@ -998,6 +1078,24 @@ impl Editor {
     }
 }
 
+/// 行 `a..=b` が見えるようにした送りの量（行の高さ 18、上下に 1 行の余白）。見えていればそのまま。
+fn reveal_offset(scroll: f32, height: f32, a: usize, b: usize) -> f32 {
+    const LH: f32 = 18.0;
+    let top = (a as f32 - 1.0).max(0.0) * LH;
+    let bottom = (b as f32 + 2.0) * LH + 6.0;
+    if height <= 0.0 {
+        return scroll;
+    }
+    if top < scroll {
+        top
+    } else if bottom > scroll + height {
+        // 下が見えるまで。部品が表示より高ければ、上の端を優先する。
+        (bottom - height).min(top)
+    } else {
+        scroll
+    }
+}
+
 fn bounds(rects: &[(i32, i32, u32, u32)]) -> Option<(i32, i32, i32, i32)> {
     let x0 = rects.iter().map(|r| r.0).min()?;
     let y0 = rects.iter().map(|r| r.1).min()?;
@@ -1008,7 +1106,15 @@ fn bounds(rects: &[(i32, i32, u32, u32)]) -> Option<(i32, i32, i32, i32)> {
 
 /// タブの中の操作。`view` は `screen@<path>`。
 pub fn handle(ed: &mut Editor, view: &str, key: &str, event: UiEvent) {
-    ed.message = ed.message.take().filter(|_| matches!(event, UiEvent::Change(_)) && key == CANVAS);
+    handle_event(ed, view, key, event);
+    ed.reveal_code();
+}
+
+fn handle_event(ed: &mut Editor, view: &str, key: &str, event: UiEvent) {
+    ed.message = ed
+        .message
+        .take()
+        .filter(|_| matches!(event, UiEvent::Change(_)) && key == CANVAS);
     match (key, event) {
         ("$save", _) => ed.save(),
         ("$timer", _) => {
@@ -1096,13 +1202,19 @@ pub fn handle(ed: &mut Editor, view: &str, key: &str, event: UiEvent) {
                 } else {
                     ed.mouse = Some((x, y));
                     let (gx, gy) = ed.xf().gui_at(x, y);
-                    ed.hover_id = ed.screen.as_ref().ok().and_then(|s| s.hit(gx, gy)).map(|w| w.id.clone());
+                    ed.hover_id = ed
+                        .screen
+                        .as_ref()
+                        .ok()
+                        .and_then(|s| s.hit(gx, gy))
+                        .map(|w| w.id.clone());
                 }
             }
             Some(CanvasEvent::Leave) => {
                 ed.mouse = None;
                 ed.hover_id = None;
                 ed.hover_slot = None;
+                ed.hover_info = None;
                 ed.tooltip = None;
             }
             Some(CanvasEvent::Wheel { dy, ctrl, .. }) if ctrl => ed.zoom_by(if dy < 0.0 { 1.0 } else { -1.0 }),
@@ -1142,22 +1254,76 @@ pub fn handle(ed: &mut Editor, view: &str, key: &str, event: UiEvent) {
 }
 
 fn tool(key: &str, icon: &str, tip: &str, on: bool) -> El {
-    button(key)
-        .icon(icon)
-        .tooltip(tip)
-        .variant(if on { ButtonVariant::Secondary } else { ButtonVariant::Ghost })
+    button(key).icon(icon).tooltip(tip).variant(if on {
+        ButtonVariant::Secondary
+    } else {
+        ButtonVariant::Ghost
+    })
 }
 
 fn prop(key: &str, label: &str, value: String, rev: u32) -> El {
-    // 名前は入力の上に（VS Code の設定と同じ）。欄が狭くても名前が途中で折れない。
+    labeled(label, input(format!("p:{key}")).value(value).revision(rev))
+}
+
+/// 名前を入力の上に置いた 1 行（VS Code の設定と同じ）。どの属性も同じ形なので、入力の左の端がそろい、
+/// 欄が狭くても名前が途中で折れない。
+fn labeled(label: &str, field: El) -> El {
     v_stack()
         .gap(Size::Xs)
         .child(text(label).size(Size::Xs).tone(Tone::Muted))
-        .child(input(format!("p:{key}")).value(value).revision(rev))
+        .child(field)
 }
 
 fn opt_num(v: Option<u32>) -> String {
     v.map(|n| n.to_string()).unwrap_or_default()
+}
+
+/// プレビューの間の右の欄: 持っているもの・スロットの中身・入力欄の文字・押したボタン。
+fn preview_panel(ed: &Editor, s: &Screen) -> El {
+    let mut p = section("props", "Preview");
+    pane("props", 250.0);
+    let name = |id: &str| {
+        draw::DUMMY
+            .iter()
+            .find(|d| d.0 == id)
+            .map(|d| d.1)
+            .unwrap_or(id)
+            .to_string()
+    };
+    let held = match &ed.carried {
+        Some((id, n)) => format!("{} × {n}", name(id)),
+        None => "Nothing".into(),
+    };
+    p = p.child(labeled("Holding", text(held))).child(labeled(
+        "Under the cursor",
+        text(ed.hover_info.clone().unwrap_or_else(|| "—".into())),
+    ));
+    let mut filled = v_stack().gap(Size::Xs);
+    if ed.items.is_empty() {
+        filled = filled.child(text("No items yet").size(Size::Xs).tone(Tone::Muted));
+    }
+    for (slot, (id, n)) in &ed.items {
+        let role = s
+            .slots()
+            .into_iter()
+            .find(|w| w.slot == Some(*slot))
+            .map(|w| w.id.clone())
+            .unwrap_or_else(|| "inventory".into());
+        filled = filled.child(
+            text(format!("#{slot} {role}: {} × {n}", name(id)))
+                .size(Size::Xs)
+                .mono(),
+        );
+    }
+    p = p.child(labeled("Slots", filled));
+    for (id, t) in &ed.typed {
+        p = p.child(labeled(&format!("Text field `{id}`"), text(t.clone()).mono()));
+    }
+    p.child(
+        text("Buttons send their id to your code. Data slots (Value / Max) come from the block entity.")
+            .size(Size::Xs)
+            .tone(Tone::Muted),
+    )
 }
 
 /// 属性の欄。
@@ -1190,14 +1356,22 @@ fn properties(ed: &Editor, s: &Screen) -> El {
         [id] => {
             let Some(w) = s.find(id) else { return p };
             p = p
-                .child(h_stack().gap(Size::Sm).child(nucleus_extension_api::ui::icon(w.kind.icon())).child(text(w.kind.title()).bold()))
+                .child(
+                    h_stack()
+                        .gap(Size::Sm)
+                        .child(nucleus_extension_api::ui::icon(w.kind.icon()))
+                        .child(text(w.kind.title()).bold()),
+                )
                 .child(prop("id", "Id", w.id.clone(), r))
                 .child(prop("x", "X", w.x.to_string(), r))
                 .child(prop("y", "Y", w.y.to_string(), r));
             if w.kind.resizable() {
-                p = p
-                    .child(prop("width", "Width", w.width.to_string(), r))
-                    .child(prop("height", "Height", w.height.to_string(), r));
+                p = p.child(prop("width", "Width", w.width.to_string(), r)).child(prop(
+                    "height",
+                    "Height",
+                    w.height.to_string(),
+                    r,
+                ));
             }
             match w.kind {
                 Kind::Slot => {
@@ -1206,12 +1380,15 @@ fn properties(ed: &Editor, s: &Screen) -> El {
                         &field(
                             FieldKind::Select,
                             if w.role == SlotRole::Result { "result" } else { "normal" },
-                            vec![choice("normal", "Normal (put and take)"), choice("result", "Result (take only)")],
+                            vec![
+                                choice("normal", "Normal (put and take)"),
+                                choice("result", "Result (take only)"),
+                            ],
                         ),
                     );
                     p = p
                         .child(prop("slot", "Slot #", opt_num(w.slot), r))
-                        .child(h_stack().gap(Size::Sm).child(text("Role").size(Size::Xs).tone(Tone::Muted)).child(input("p:role")));
+                        .child(labeled("Role", input("p:role")));
                 }
                 Kind::Label | Kind::Button => {
                     p = p.child(prop("text", "Text", w.text.clone().unwrap_or_default(), r));
@@ -1246,12 +1423,7 @@ fn properties(ed: &Editor, s: &Screen) -> El {
                         p = p
                             .child(prop("data", "Value", opt_num(w.data), r))
                             .child(prop("max_data", "Max", opt_num(w.max_data), r))
-                            .child(
-                                h_stack()
-                                    .gap(Size::Sm)
-                                    .child(text("Fill").size(Size::Xs).tone(Tone::Muted))
-                                    .child(input("p:direction")),
-                            )
+                            .child(labeled("Fill", input("p:direction")))
                             .child(
                                 text("Value and Max are the menu's data slots (the block entity's data).")
                                     .size(Size::Xs)
@@ -1272,7 +1444,14 @@ fn properties(ed: &Editor, s: &Screen) -> El {
                     );
                 }
             }
-            p = p.child(h_stack().child(button("delete").label("Delete").icon("trash").variant(ButtonVariant::Ghost)));
+            p = p.child(
+                h_stack().child(
+                    button("delete")
+                        .label("Delete")
+                        .icon("trash")
+                        .variant(ButtonVariant::Ghost),
+                ),
+            );
         }
         many => {
             p = p
@@ -1296,11 +1475,26 @@ fn properties(ed: &Editor, s: &Screen) -> El {
                 .child(
                     h_stack()
                         .gap(Size::Xs)
-                        .child(button("align:distribute-h").label("Across").variant(ButtonVariant::Ghost))
+                        .child(
+                            button("align:distribute-h")
+                                .label("Across")
+                                .variant(ButtonVariant::Ghost),
+                        )
                         .child(button("align:distribute-v").label("Down").variant(ButtonVariant::Ghost))
-                        .child(button("align:center-screen").label("Center on screen").variant(ButtonVariant::Ghost)),
+                        .child(
+                            button("align:center-screen")
+                                .label("Center on screen")
+                                .variant(ButtonVariant::Ghost),
+                        ),
                 )
-                .child(h_stack().child(button("delete").label("Delete").icon("trash").variant(ButtonVariant::Ghost)));
+                .child(
+                    h_stack().child(
+                        button("delete")
+                            .label("Delete")
+                            .icon("trash")
+                            .variant(ButtonVariant::Ghost),
+                    ),
+                );
         }
     }
     p
@@ -1321,7 +1515,14 @@ fn palette(ed: &Editor, s: &Screen) -> El {
                     .size(Size::Xs)
                     .tone(Tone::Muted),
             )
-            .child(h_stack().child(button("clear-items").label("Empty all slots").icon("eraser").variant(ButtonVariant::Ghost)));
+            .child(
+                h_stack().child(
+                    button("clear-items")
+                        .label("Empty all slots")
+                        .icon("eraser")
+                        .variant(ButtonVariant::Ghost),
+                ),
+            );
         return p;
     }
     for k in Kind::ALL {
@@ -1333,25 +1534,34 @@ fn palette(ed: &Editor, s: &Screen) -> El {
         );
     }
     if ed.placing.is_some() {
-        p = p.child(text("Click on the screen to place it (Esc cancels).").size(Size::Xs).tone(Tone::Accent));
+        p = p.child(
+            text("Click on the screen to place it (Esc cancels).")
+                .size(Size::Xs)
+                .tone(Tone::Accent),
+        );
     }
-    p = p.child(text("COMPONENT TREE").bold().size(Size::Xs).tone(Tone::Muted));
+    // 部品の木は、Explorer の欄と同じく、たためる見出しの下に（数も出す）。
+    let mut tree = section("tree", "Component tree").count(s.widgets.len() as u32);
     for w in s.widgets.iter().rev() {
         let detail = match (w.kind, w.slot) {
             (Kind::Slot, Some(n)) => format!("slot {n}{}", if w.role == SlotRole::Result { " · result" } else { "" }),
             _ => w.kind.title().to_string(),
         };
-        p = p.child(
+        tree = tree.child(
             list_item(format!("tree:{}", w.id), w.id.clone())
                 .icon(w.kind.icon())
                 .detail(detail)
                 .selected(ed.selected.contains(&w.id))
                 .action(button(format!("up:{}", w.id)).icon("arrow-up").tooltip("Bring forward"))
-                .action(button(format!("down:{}", w.id)).icon("arrow-down").tooltip("Send backward"))
+                .action(
+                    button(format!("down:{}", w.id))
+                        .icon("arrow-down")
+                        .tooltip("Send backward"),
+                )
                 .action(button(format!("del:{}", w.id)).icon("trash").tooltip("Delete")),
         );
     }
-    p
+    p.child(tree)
 }
 
 pub fn render(ed: &mut Editor) -> El {
@@ -1376,20 +1586,45 @@ pub fn render(ed: &mut Editor) -> El {
     let mut bar = h_stack()
         .gap(Size::Xs)
         .padding(Size::Xs)
-        .child(tool("mode-design", "layout-template", "Design", ed.mode == Mode::Design))
-        .child(tool("mode-split", "columns-2", "Split: design and JSON", ed.mode == Mode::Split))
+        .child(tool(
+            "mode-design",
+            "layout-template",
+            "Design",
+            ed.mode == Mode::Design,
+        ))
+        .child(tool(
+            "mode-split",
+            "columns-2",
+            "Split: design and JSON",
+            ed.mode == Mode::Split,
+        ))
         .child(tool("mode-code", "braces", "Code: the JSON", ed.mode == Mode::Code))
         .child(text("|").tone(Tone::Muted))
         .child(tool("zoom-out", "zoom-out", "Smaller GUI scale (Ctrl+wheel)", false))
-        .child(button("zoom-fit").label(format!("{z}×")).tooltip("GUI scale — click to fit").variant(ButtonVariant::Ghost))
+        .child(
+            button("zoom-fit")
+                .label(format!("{z}×"))
+                .tooltip("GUI scale — click to fit")
+                .variant(ButtonVariant::Ghost),
+        )
         .child(tool("zoom-in", "zoom-in", "Larger GUI scale", false))
         .child(tool("grid", "grid-3x3", "Grid (9 px)", ed.grid))
         .child(text("|").tone(Tone::Muted))
         .child(
             button("preview")
-                .label(if ed.preview { "Stop preview" } else { "Preview" })
-                .icon(if ed.preview { "square" } else { "eye" })
-                .variant(if ed.preview { ButtonVariant::Primary } else { ButtonVariant::Ghost }),
+                // 押しても文字と幅は変えない（道具の帯がずれない）。入っている間は色で示す。
+                .label("Preview")
+                .icon("eye")
+                .tooltip(if ed.preview {
+                    "Leave the preview (Esc)"
+                } else {
+                    "Try the screen with dummy items"
+                })
+                .variant(if ed.preview {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Ghost
+                }),
         )
         .child(tool("undo", "undo-2", "Undo (Ctrl+Z)", false).disabled(ed.undo.is_empty()))
         .child(tool("redo", "redo-2", "Redo (Ctrl+Shift+Z)", false).disabled(ed.redo.is_empty()))
@@ -1403,7 +1638,11 @@ pub fn render(ed: &mut Editor) -> El {
     );
     let mut col = v_stack().grow().child(bar);
     if let Some(m) = &ed.message {
-        col = col.child(h_stack().padding(Size::Xs).child(text(m.clone()).size(Size::Xs).tone(Tone::Info)));
+        col = col.child(
+            h_stack()
+                .padding(Size::Xs)
+                .child(text(m.clone()).size(Size::Xs).tone(Tone::Info)),
+        );
     }
 
     let progress = ((ed.tick % 60) as f32 / 59.0).min(1.0);
@@ -1449,7 +1688,12 @@ pub fn render(ed: &mut Editor) -> El {
             .grow()
             .child(palette(ed, &s))
             .child(center)
-            .child_if(!ed.preview, || properties(ed, &s))
+            // プレビューの間も右の欄は残す（キャンバスが横にずれない）。中身はプレビューの様子。
+            .child(if ed.preview {
+                preview_panel(ed, &s)
+            } else {
+                properties(ed, &s)
+            })
     };
     col.child(body)
 }
@@ -1485,7 +1729,8 @@ pub fn template(kind: &str, name: &str) -> Screen {
             for r in 0..3 {
                 for c in 0..9 {
                     let n = (r * 9 + c) as u32;
-                    s.widgets.push(slot(&format!("slot_{n}"), n, 7 + c * 18, 17 + r * 18, SlotRole::Normal));
+                    s.widgets
+                        .push(slot(&format!("slot_{n}"), n, 7 + c * 18, 17 + r * 18, SlotRole::Normal));
                 }
             }
             if let Some(inv) = s.find_mut("inventory") {
@@ -1515,6 +1760,18 @@ pub fn template(kind: &str, name: &str) -> Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_follows_the_selection() {
+        // 見えている: 動かさない。
+        assert_eq!(reveal_offset(0.0, 360.0, 3, 8), 0.0);
+        // 下にある: 部品の終わりが見えるまで。
+        assert_eq!(reveal_offset(0.0, 360.0, 28, 34), 36.0 * 18.0 + 6.0 - 360.0);
+        // 上にある: 部品の 1 行上まで。
+        assert_eq!(reveal_offset(500.0, 360.0, 10, 14), 9.0 * 18.0);
+        // 表示より高い部品は、上の端を優先する。
+        assert_eq!(reveal_offset(0.0, 60.0, 10, 30), 9.0 * 18.0);
+    }
 
     #[test]
     fn templates_are_valid() {

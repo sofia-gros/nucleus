@@ -35,3 +35,7 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 
 （追加）タブの右クリックメニュー: gpui-component の `src/dock/tab_panel.rs` に `TabMenu`（グローバル。アプリがメニューを
 組み立てる関数を置く）と `TabMenuTarget`（右クリックされたタブとその集まり）。タブの帯を包んで、右クリックされたタブを覚える。
+
+（追加）gpui-component の `src/tab/tab_bar.rs` の `offset_revealing`: いちばん後ろのタブを押したとき、帯の端まで
+送らず、そのタブの右端まで見せるだけにした。広がるタブ（サイドバーの Project・Search）で、押すたびに帯が
+後ろの余白の分（12px）ずれていた。
