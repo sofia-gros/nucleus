@@ -327,6 +327,7 @@ struct State {
     timers: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// `render` の中で `form-field` で決めた部品（1.6.0）。
     form_fields: HashMap<String, ui::FormField>,
+    panes: HashMap<String, f32>,
     /// `$complete`・`$hover` の中で返されたもの（1.6.0）。
     query: ui::QueryResult,
     /// `pick-folder` で選ばれたフォルダ（ワークスペースの外でも使える、1.6.0）。
@@ -376,6 +377,7 @@ impl Instance {
             calls,
             timers: Arc::default(),
             form_fields: HashMap::new(),
+            panes: HashMap::new(),
             query: ui::QueryResult::default(),
             granted: Arc::default(),
             tasks,
@@ -420,6 +422,7 @@ impl Instance {
                     data.canvas_images.clear();
                     data.canvas_options.clear();
                     data.form_fields.clear();
+                    data.panes.clear();
                     let r = self
                         .bindings
                         .call_render(&mut self.store, &view)
@@ -434,6 +437,7 @@ impl Instance {
                                 images: std::mem::take(&mut data.canvas_images),
                                 options: std::mem::take(&mut data.canvas_options),
                                 fields: std::mem::take(&mut data.form_fields),
+                                panes: std::mem::take(&mut data.panes),
                             }
                         });
                     let trap = trapped(&r);
@@ -831,6 +835,12 @@ impl wit_ui::Host for State {
         self.canvas_images.entry(canvas_key).or_default().extend(images);
     }
 
+    fn pane(&mut self, key: String, width: f32) {
+        if self.panes.len() < 64 && width.is_finite() {
+            self.panes.insert(key, width.clamp(80.0, 1200.0));
+        }
+    }
+
     fn form_field(&mut self, key: String, field: wit_ui::FieldSpec) {
         if self.form_fields.len() >= 512 {
             return;
@@ -912,13 +922,19 @@ impl host::Host for State {
 
     fn read_file(&mut self, path: String) -> Result<String, String> {
         self.require("workspace", "fs.read")?;
-        let p = self.resolve(&path)?;
+        let p = self.resolve_dir(&path)?;
         std::fs::read_to_string(&p).map_err(|e| format!("`{path}`: {e}"))
     }
 
     fn write_file(&mut self, path: String, contents: String) -> Result<(), String> {
         self.require("workspace", "fs.write")?;
-        let p = self.resolve(&path)?;
+        let p = self.resolve_dir(&path)?;
+        // 親のフォルダが無ければ作る（1.6.0。`p` は確かめ済みなので、その親も中にある）。
+        if let Some(parent) = p.parent()
+            && !parent.exists()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| format!("`{path}`: {e}"))?;
+        }
         std::fs::write(&p, contents).map_err(|e| format!("`{path}`: {e}"))
     }
 
@@ -1060,7 +1076,7 @@ impl host::Host for State {
 
     fn read_binary(&mut self, path: String) -> Result<Vec<u8>, String> {
         self.require("workspace", "fs.read")?;
-        let p = self.resolve(&path)?;
+        let p = self.resolve_dir(&path)?;
         let len = std::fs::metadata(&p).map_err(|e| format!("`{path}`: {e}"))?.len();
         if len > MAX_BINARY {
             return Err(format!("`{path}` が大きすぎる（{} MiB まで）", MAX_BINARY >> 20));
@@ -1141,7 +1157,7 @@ impl host::Host for State {
 
     fn list_dir(&mut self, path: String) -> Result<Vec<host::DirEntry>, String> {
         self.require("workspace", "fs.read")?;
-        let p = self.resolve(&path)?;
+        let p = self.resolve_dir(&path)?;
         let mut out: Vec<host::DirEntry> = std::fs::read_dir(&p)
             .map_err(|e| format!("`{path}`: {e}"))?
             .filter_map(Result::ok)

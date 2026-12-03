@@ -12,7 +12,7 @@ pub use crate::bindings::nucleus::extension::ui::{
     UiEvent, canvas_image, canvas_options, canvas_text,
 };
 pub use crate::bindings::nucleus::extension::ui::{
-    CompletionItem, CompletionKind, FieldKind, FieldSpec, complete, form_field, hover,
+    CompletionItem, CompletionKind, FieldKind, FieldSpec, complete, form_field, hover, pane,
 };
 pub use crate::bindings::nucleus::extension::host::Choice;
 

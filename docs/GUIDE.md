@@ -50,6 +50,17 @@ macOS では Ctrl の代わりに Cmd です。
 
 拡張機能の画面（Ctrl+Shift+X）の「探す」から入れられます。入れた拡張機能は、止めたり消したりできます。
 
+### Horizon / Sunrise の Mod を作る
+
+「Horizon / Sunrise Mod Tools」を入れると、ようこその画面に「New Horizon / Sunrise mod」が出ます。
+
+- **作る**: 遊ぶ場所と種類を選び、名前と場所を決めて「Create」。公式の道具（`cargo sunrise-mod` / `cargo horizon-mod`）が作り、終わるとそのフォルダが開きます。道具が入っていなければ、入れ方が出ます。
+- **動かす**: タイトルバーの右で「Sunrise: Run」「Check」「Build」などを選んで ▶。出力は下の「出力」、エラーは「問題」に出ます。
+- **hook を入れる**: `impl Hooks for …` の中で `fn ` と打つと候補が出ます。コマンドパレットの「Mod: Find Hook…」では説明や NeoForge・Fabric での名前でも探せます（先に一度 Check して SDK を取ってきてください）。
+- **GUI を作る**: 「Mod: New GUI Layout…」で雛形を選ぶと `gui/<名前>.screen.json` ができ、GUI エディタで開きます。左の部品を押してから画面を押すと置けます。「Preview」で試し、「Generate code」でコードを書き出します。
+
+まだ公開リポジトリに載せていない版を試すときは、`extensions-src/mod-tools/package` を、拡張機能のフォルダ（Linux は `~/.local/share/nucleus/extensions/nucleus.mod-tools`、Windows は `%APPDATA%\nucleus\extensions\nucleus.mod-tools`、macOS は `~/Library/Application Support/nucleus/extensions/nucleus.mod-tools`）に写して起動してください。
+
 ## ブラウザから使う（nucleus-server）
 
 1. `nucleus-server-<OS>` を取ってきて展開する

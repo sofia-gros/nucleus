@@ -1,0 +1,22 @@
+[package]
+name = "nucleus-mod-tools"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# Nucleus 本体の workspace には入れない（WASM 向けに別にビルドする）。
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nucleus-extension-api = { path = "../../crates/extension_api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

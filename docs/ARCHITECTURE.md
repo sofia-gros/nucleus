@@ -371,17 +371,28 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
      - 画像ビューア（`extensions-src/image-viewer`）は Git と同じく組み込み。
    - API 1.6.0（Mod の開発の道具のための土台）:
      - フォームの部品 `ui.form-field(key, field-spec)`: `render` の中で呼ぶと、同じ key の `input` を、選ぶ一覧（select）・チェック（checkbox）・札（cards、アイコンと説明つき）・ラジオ（radio）に置き換えて描く。値が変わると `change(値)`。既にある `kind` の形を変えずに済む。
-     - `host.pick-folder(view, key, title)`（`ui: [dialog]`）: OS のフォルダを選ぶ画面。選ばれたら `submit(絶対パス)`。答えは別のスレッドで待つので、その間も拡張機能は描ける。選ばれたフォルダの中は、ワークスペースの外でも `cwd`・`open-folder` に使える（新しいプロジェクトを作るため）。
+     - `host.pick-folder(view, key, title)`（`ui: [dialog]`）: OS のフォルダを選ぶ画面。選ばれたら `submit(絶対パス)`。答えは別のスレッドで待つので、その間も拡張機能は描ける。選ばれたフォルダの中は、ワークスペースの外でも（絶対パスで）`read-file`・`write-file`・`read-binary`・`list-dir`、`cwd`・`open-folder` に使える（新しいプロジェクトを作って、マニフェストに書き足すため）。
      - `host.quick-pick(key, placeholder, items)`（`ui: [dialog]`）: コマンドパレットの形で候補から選ぶ。選ばれたら `("$quickpick", key, submit(項目の key))`。
      - `host.run-in-terminal(title, command, args, cwd)`（`process: [<コマンド>]`）: 新しいターミナルを開き、シェルが起動したらコマンドの行を打ち込む（対話が要るもの・ゲームの起動向け）。
      - `host.spawn-task(id, title, command, args, cwd)` / `stop-task(id)`（`process: [<コマンド>]`）: 裏で実行し、行ごとに出力パネル（下のドック）へ流す。チャンネルは `<拡張機能>/<id>`。終わると `("$task", id, submit({"code", "output"}))`（出力は最後の 64 KiB）。止めるときはプロセスのグループごと止める。拡張機能を止めたら動いているものも止める。
      - `host.set-diagnostics(path, list<diagnostic>)`（`editor: [diagnostics]`）: 問題パネルとエディタに、言語サーバーの診断と合わせて出す。列は文字の数。
-     - 補完とホバー: `contributes.completions`（`patterns`・`triggers`・`hover`、`editor: [read]`）に合うファイルでは、`("$complete", 相対パス, submit({"line","column","text","trigger"}))` を送り、拡張機能は中で `ui.complete(items)` を呼ぶ（ホバーは `$hover` と `ui.hover(markdown)`）。言語サーバーがあれば、その候補・ホバーと合わせて出す（エディタ部品の provider を包む）。候補はカーソルの前の語（英数字・`_`）を置き換える。今のエディタはスニペットの位置を移れないので、`${1:名前}` は名前だけを入れる。ワイヤには `Call::Query` / `Reply::Query` を足した（ランタイムでは `handle-ui-event` を呼び、その間に集めたものを返す）。
+     - 補完とホバー: `contributes.completions`（`patterns`・`triggers`・`hover`、`editor: [read]`）に合うファイルでは、`("$complete", 相対パス, submit({"line","column","text","trigger"}))` を送り、拡張機能は中で `ui.complete(items)` を呼ぶ（ホバーは `$hover` と `ui.hover(markdown)`）。言語サーバーがあれば、その候補・ホバーと合わせて出す（エディタ部品の provider を包む）。候補はカーソルの前の語（英数字・`_`・`.`・`:`・`/`・`-`。`minecraft:block/stone` やパスをまとめて）を置き換える。今のエディタはスニペットの位置を移れないので、`${1:名前}` は名前だけを入れる。ワイヤには `Call::Query` / `Reply::Query` を足した（ランタイムでは `handle-ui-event` を呼び、その間に集めたものを返す）。
      - `host.insert-text(text)`（`editor: [edit]`）: 前のエディタのカーソルに入れる。
      - `host.set-run-configs(items, selected)`（`ui: [titlebar]`）: タイトルバーの右に「選ぶボタンと ▶」を出す。▶ は `("$run", 選んでいる key, click)`、選び直すと `("$run", key, change(key))`。
      - `host.open-folder(path)`（`ui: [dialog]`）: 作ったプロジェクトを開く。
      - `contributes.welcome`（`title`・`description`・`icon`・`command`）: ようこその画面の「始める」に並べる。`%key%` で拡張機能の文言を使える。
+     - `host.list-dir(path)`（`workspace: [fs.read]`）: フォルダの中身（名前の順、1 万件まで）。SDK やテクスチャを探すため。
+     - `ui.pane(section-key, width)`: その section を、決まった幅・高さいっぱい・中身はスクロールの欄として描く（部品の一覧や属性の欄）。横並びの stack に `grow` を付けると、子を高さいっぱいに伸ばす（画面を左右に分ける形。今までの拡張機能は使っていなかった）。
+     - `host.write-file` は親のフォルダが無ければ作る。`host.open-file` に行を付けると、Custom Editor のあるファイルでもテキストで開く（問題パネルから飛ぶときも同じ）。
+     - Ctrl+S（すべて保存も）は、フォーカスのある拡張機能のタブにも `$save` を送る。
      - 出力パネル（`crates/workspace/src/output.rs`）: 前は「まだ使えない」だけだった。チャンネルごとの札、実行中・終了コードの表示、最後を追いかける・消すボタン、色の制御文字を除く、`error`・`warning` で始まる行の色。
+     - Horizon / Sunrise Mod Tools（公式 Extension `nucleus.mod-tools`、ソースは `extensions-src/mod-tools`。組み込みではなく公開リポジトリから入れる）。設計は `docs/design/MOD_TOOLS.md`。
+       - 作成のフォーム（`new@form` のタブ、ようこその画面と `Mod: New Mod Project…`）: 遊ぶ場所（Sunrise・Horizon）と種類（データ・コード）を札で選び、名前から Mod ID を作って確かめ、`pick-folder` の場所に、公式の道具（`cargo sunrise-mod new` / `cargo horizon-mod new`）を `spawn-task` で動かして作る。ひな形は持たない。終わったら作者・説明（PlutoLib は Horizon のコードの Mod の `horizon-mixin.toml` に `pluto_lib = "^0.1"`）を書き足して `open-folder`。道具が無ければ入れ方を出す。
+       - 実行の構成（タイトルバー）: Sunrise は run・check・build（データの Mod は check・build）、Horizon のデータの Mod は run・build・check（`target/horizon-mod/<id>.hmod`）、Horizon のコードの Mod は `horizon-launcher native-build . --trust-native-code`。出力の `error[..]: …` と `--> path:line:col`、`path:line:col: error: …` を問題パネルへ（依存や SDK の中の場所は出さない）。
+       - hook: SDK のソース（`.sunrise/sdk/api/crates/sunrise-mod-api/src` の `trait Hooks`）から関数の形をそのまま写し（host の型は hook ごとに違う）、`surface.json` の `hook:<名前>` から説明・side・NeoForge / Fabric での名前を足す。`Mod: Find Hook…`（quick-pick → insert-text）と、`impl Hooks for` の中の `fn ` の補完。
+       - 補完: マニフェスト 3 種のキー・値・表とホバー、データの JSON の ID（`parent`・`model`・テクスチャ・アイテム・ブロック・タグ・翻訳キー・音。プロジェクトの `assets/`・`data/` から作る）。保存したモデルの JSON で、自分の名前空間の無いテクスチャ・モデルを警告にする。
+       - GUI エディタ（`*.screen.json` の Custom Editor）: 左に部品と部品の木、真ん中にキャンバス（Minecraft の見た目、GUI の倍率は整数）、右に属性。置く・動かす（ほかの部品・画面の端と真ん中にそろう合わせ線）・大きさを変える・範囲で選ぶ・そろえる・等間隔・重なり順・コピーと貼り付け・元に戻す。デザイン / 分割 / コード（JSON を色つきで、選んでいる部品の行を目立たせる）。プレビューはダミーのアイテムを置く・取る・半分、結果のスロットには置けない、ボタン、文字の入力、進み具合が動く。「コードを作る」は Horizon のメニューの型（`data/<id>/horizon/menu/<name>.json`）とスロットの位置の定数、Sunrise の `mod_api::client::widgets` でボタンと入力欄を置く関数と板・スロットの枠を描く関数（説明書にある API だけを使う）。
+       - テスト: `crates/extension_host/tests/mod_tools.rs` が、一時フォルダの Sunrise の Mod と SDK のひな形で、実際の WASM を動かす。
    - API 1.1.0（`nucleus:extension@1.1.0`）: `host.get-setting` と `ui.canvas-text` を足した。**既にある型は変えず、関数と型を足すだけ**にしている（Component Model では、record / variant の形を変えると前の版でビルドした WASM が読み込めなくなる）。1.0.0 でビルドして公開した MiniMap がそのまま動くことをテストで確かめている（`crates/extension_host/tests/fixtures/`）。1.1.0 の関数を使う Extension は、1.0 の Nucleus では起動に失敗する（足りない関数として報告される）。
    - Extension の設定（`contributes.settings`、`type: enum | boolean | number`。`number` は `min` / `max` で範囲を決められ、範囲外や数でない入力はエラーを出して書き込まない）: 拡張機能の画面の ⚙ で変える。値はユーザー設定の `extension_settings`（`{ "<id>": { "<key>": 値 } }`）に書き、Extension は `get-setting` で読む（未設定なら既定値）。値が変わると、その Extension のビューを描き直す。
    - 更新の確認: 起動後に一度、ユーザーが入れた Extension（組み込みは除く）の新しい版が一覧にあるか確かめる（設定 `check_extension_updates` で止められる）。あれば通知（「拡張機能を開く」ボタン）とステータスバーの「更新 N 件」を出し、拡張機能の画面に「x に更新」を出す。更新は再起動なしで反映し、動いていた WASM は止めて新しい版を起動し、ビューを描き直す。

@@ -330,6 +330,8 @@ pub struct Workspace {
     ext_status: Vec<(String, Vec<extension_host::ui::StatusItem>)>,
     /// 拡張機能の読み込み前に開こうとした、テキストでないファイル（読み込み後にビューで開き直す）。
     pending_custom: Vec<PathBuf>,
+    /// 拡張機能を読み込む前にテキストで開いたファイル。読み込んだあと、Custom Editor があれば開き直す。
+    early_text: Vec<PathBuf>,
     /// 拡張機能のビューで開いているファイル（セッションに残すため）。
     custom_files: Vec<(PathBuf, WeakEntity<extension_view::ExtensionPanel>)>,
     /// 右ドックの Core のパネル（Extension のビューを前に並べ直すときに使う）。
@@ -529,6 +531,7 @@ impl Workspace {
             ext_tabs: HashMap::new(),
             ext_status: Vec::new(),
             pending_custom: Vec::new(),
+            early_text: Vec::new(),
             custom_files: Vec::new(),
             diff_views: Vec::new(),
             file_marks: HashMap::new(),
@@ -634,8 +637,9 @@ impl Workspace {
             focus.focus(window, cx);
             return;
         }
-        // 画像などは、拡張機能のビュー（Custom Editor）で開く。
-        if self.open_custom_editor(&path, window, cx) {
+        // 画像などは、拡張機能のビュー（Custom Editor）で開く。行を指定されたとき（問題へ飛ぶ・拡張機能の
+        // `open-file` に行を付けた）は、その行を見せるためにテキストで開く。
+        if !self.pending_positions.contains_key(&path) && self.open_custom_editor(&path, window, cx) {
             return;
         }
         if !self.loading.insert(path.clone()) {
@@ -659,7 +663,18 @@ impl Workspace {
                     }
                 }
                 match result {
-                    Ok(loaded) => this.add_editor(path, loaded, window, cx),
+                    Ok(loaded) => {
+                        let ready = extension_host::ExtensionStore::get(cx)
+                            .is_some_and(|s| s.stage == extension_host::Stage::Ready);
+                        let at_line = this.pending_positions.contains_key(&path);
+                        if !at_line && !ready {
+                            this.early_text.push(path.clone());
+                        } else if !at_line && this.open_custom_editor(&path, window, cx) {
+                            // 読んでいる間に拡張機能の読み込みが終わっていた。
+                            return;
+                        }
+                        this.add_editor(path, loaded, window, cx)
+                    }
                     Err(e) => {
                         let file = display_name(&path);
                         let msg = match e {
@@ -825,6 +840,14 @@ impl Workspace {
         self.problems.update(cx, |p, cx| p.set(root, items, cx));
     }
 
+    /// フォーカスのある拡張機能のタブ。
+    fn focused_ext_tab(&self, window: &Window, cx: &App) -> Option<Entity<extension_view::ExtensionPanel>> {
+        self.ext_tabs
+            .values()
+            .filter_map(WeakEntity::upgrade)
+            .find(|p| p.read(cx).focus_handle(cx).contains_focused(window, cx))
+    }
+
     fn active_editor(&self, cx: &App) -> Option<Entity<EditorPanel>> {
         let e = self.active.as_ref()?.upgrade()?;
         // 閉じたタブは DockArea から外れている。
@@ -847,6 +870,22 @@ impl Workspace {
             }
             for path in std::mem::take(&mut self.pending_custom) {
                 self.open_file(path, window, cx);
+            }
+            // 起動の直後（引数・前回のセッション）にテキストで開いたもの: まだ直していなければ、Custom Editor で開き直す。
+            for path in std::mem::take(&mut self.early_text) {
+                let has_view = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| extension_host::ExtensionStore::get(cx)?.custom_editor_for(n))
+                    .is_some();
+                let Some(editor) = self.editors.get(&path).and_then(WeakEntity::upgrade) else {
+                    continue;
+                };
+                if has_view && !editor.read(cx).is_dirty() {
+                    self.remove_editor(editor, window, cx);
+                    self.closed_tabs.retain(|p| *p != path);
+                    self.open_file(path, window, cx);
+                }
             }
         }
         let Some(store) = extension_host::ExtensionStore::get(cx) else {
@@ -1343,7 +1382,12 @@ impl Render for Workspace {
                 cx.listener(|this, _: &FindFile, window, cx| this.toggle_palette(PaletteKind::Files, window, cx)),
             )
             .on_action(cx.listener(|this, _: &CloseActiveEditor, window, cx| this.close_active_editor(window, cx)))
-            .on_action(cx.listener(|this, _: &SaveActiveEditor, _, cx| {
+            .on_action(cx.listener(|this, _: &SaveActiveEditor, window, cx| {
+                // 拡張機能のタブ（GUI エディタなど）が前にあれば、保存を頼む（`$save`）。
+                if let Some(p) = this.focused_ext_tab(window, cx) {
+                    p.update(cx, |p, cx| p.request_save(cx));
+                    return;
+                }
                 if let Some(e) = this.active_editor(cx) {
                     e.update(cx, |e, cx| e.save(cx)).detach();
                 }
@@ -1390,6 +1434,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SaveAll, _, cx| {
                 for e in this.dirty_editors(cx) {
                     e.update(cx, |e, cx| e.save(cx).detach());
+                }
+                let tabs: Vec<_> = this.ext_tabs.values().filter_map(WeakEntity::upgrade).collect();
+                for p in tabs {
+                    if p.read(cx).is_dirty() {
+                        p.update(cx, |p, cx| p.request_save(cx));
+                    }
                 }
             }))
             .on_action(cx.listener(|this, _: &PreviousProblem, window, cx| this.jump_to_problem(false, window, cx)))

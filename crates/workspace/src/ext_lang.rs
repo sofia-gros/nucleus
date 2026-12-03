@@ -211,14 +211,15 @@ fn query_json(text: &Rope, offset: usize, trigger: Option<&str>) -> String {
     serde_json::json!({ "line": line, "column": column, "text": text.to_string(), "trigger": trigger }).to_string()
 }
 
-/// 置き換える語（カーソルの前の英数字と `_`）の始まり（行の中の文字の数）。
+/// 置き換える語（カーソルの前の英数字・`_`・`.`・`:`・`/`・`-`。WIT の説明と同じ）の始まり（行の中の文字の数）。
+/// Minecraft の ID（`minecraft:block/stone`）やパスをまとめて置き換えられるように。
 fn word_start(text: &Rope, offset: usize) -> u32 {
     let (line, col) = position(text, offset);
     let line_text: String = text.slice_line(line as usize).chars().take(col as usize).collect();
     let n = line_text
         .chars()
         .rev()
-        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':' | '/' | '-'))
         .count();
     col - n as u32
 }
@@ -463,6 +464,8 @@ mod tests {
     fn word_start_and_position() {
         let r = Rope::from("abc\nfoo.ba");
         assert_eq!(position(&r, 10), (1, 6));
-        assert_eq!(word_start(&r, 10), 4);
+        assert_eq!(word_start(&r, 10), 0);
+        let r = Rope::from("\"x\": \"mc:block/st");
+        assert_eq!(word_start(&r, 17), 6);
     }
 }

@@ -38,7 +38,7 @@ VS Code の画像プレビュー（Custom Editor）と Atom の image-view に�
 
 ## 3. Horizon / Sunrise の拡張機能
 
-1 つの拡張機能「Horizon / Sunrise Mod Tools」にする。PlutoLib はその中で扱う（PlutoLib は両方で同じ API の形を持つライブラリ）。
+1 つの拡張機能「Horizon / Sunrise Mod Tools」にする。PlutoLib はその中で扱う（PlutoLib は Horizon だけのライブラリ）。
 
 ### 3.1 前提（調べたこと）
 
@@ -47,7 +47,8 @@ VS Code の画像プレビュー（Custom Editor）と Atom の image-view に�
 - 道具はどちらも `cargo sunrise-mod` / `cargo horizon-mod`（`new`・`build`・`run`・`check`）。パッケージは `.smod` / `.hmod`。
 - Sunrise の SDK は、プロジェクトの `.sunrise/sdk/` に**実際の Rust のクレート**として置かれる。API の一覧は SDK の
   `surface.json`（hook・型・関数・説明文。版ごとに機械が作るもの）。版の切り替えは `cargo sunrise-mod pin`。
-- PlutoLib は Horizon・Sunrise の上の、Fabric API の形のライブラリ（Rust のクレート）。
+- PlutoLib は **Horizon だけ**の、Fabric API の形のライブラリ（「The Fabric API of Horizon」）。Horizon のコードの Mod の
+  `horizon-mixin.toml` の `[dependencies]` に `pluto_lib = "^0.1"` と書いて使う。Sunrise では使えない。
 
 ### 3.2 予測入力（SDK を動的に読む）
 
@@ -55,7 +56,7 @@ VS Code の画像プレビュー（Custom Editor）と Atom の image-view に�
 
 | どこ | 何で出すか |
 |---|---|
-| Rust のコード（関数・型・メソッド・引数の説明・ホバー） | **rust-analyzer**（Rust の言語拡張機能）。プロジェクトの `Cargo.toml` が `.sunrise/sdk/` と PlutoLib を指しているので、rust-analyzer がその版の実物を読む。版を切り替えれば自動でそれに変わる。拡張機能が二重に作ることはしない |
+| Rust のコード（関数・型・メソッド・引数の説明・ホバー） | **rust-analyzer**（Rust の言語拡張機能）。プロジェクトの `Cargo.toml` が `.sunrise/sdk/`（Horizon は PlutoLib）を指しているので、rust-analyzer がその版の実物を読む。版を切り替えれば自動でそれに変わる。拡張機能が二重に作ることはしない |
 | hook（`#[sunrise_mod]` で受けるもの）を探して入れる | SDK の `surface.json` を読む。コマンドパレットの「hook を探す」で、名前・説明・NeoForge/Fabric での名前から探し、選ぶと受け取る関数のひな形を入れる |
 | `sunrise-mod.toml` / `horizon-mod.toml` | キーの候補と説明、値の検査（`cargo ○○-mod check` の結果を問題パネルへ） |
 | データの JSON（ブロック・アイテム・レシピ・モデル・ルートテーブル・タグ） | ID の候補: プロジェクトの `assets/`・`data/` にあるもの＋SDK（ビルドのデータ）にあるバニラのもの。テクスチャやモデルのパスの候補と、無いものへの警告。翻訳キーの抜け |
@@ -70,11 +71,11 @@ Welcome の画面と同じく、**エディタのタブ**に開くフォーム�
 
 フォームの項目（上から順に、決めると次が決まる）:
 
-1. **遊ぶ場所**: Sunrise・Horizon・両方（両方は PlutoLib を使う）。カードを選ぶ形
+1. **遊ぶ場所**: Sunrise・Horizon。カードを選ぶ形
 2. **種類**: データの Mod（コードなし。ブロック・アイテム・レシピ）・コードの Mod（Rust）
 3. **名前**（表示名）と **Mod ID**（名前から自動で作る。`[a-z0-9_]`、64 文字まで。その場で検査）
 4. **場所**: 親のフォルダ（選ぶボタン）。作られるフォルダのパスをその下に表示
-5. コードの Mod のとき: **Sunrise のビルド**（既定は最新の Nightly）、**PlutoLib**（使う・版）
+5. コードの Mod のとき: **Sunrise のビルド**（既定は最新の Nightly）、Horizon は **PlutoLib を使う**かどうか
 6. 作者・説明（任意）
 
 右側（狭いときは下）に「作られるもの」の木を出す（`cargo ○○-mod new` が作る形）。
@@ -84,8 +85,8 @@ Welcome の画面と同じく、**エディタのタブ**に開くフォーム�
 ### 3.4 ビルドと起動
 
 - **タイトルバー**に起動の構成を選ぶ箱と ▶（実行）を置く（JetBrains・VS Code の「実行とデバッグ」と同じ）。
-  構成は「Sunrise で起動」「Horizon で起動」「確認（check）」「ビルドだけ」。PlutoLib を使うものは両方が選べ、
-  片方だけのものはもう片方を出さない。
+  構成はプロジェクトの遊ぶ場所と種類で決まる（Sunrise のコードの Mod は run・check・build、データの Mod は check・build、
+  Horizon のデータの Mod は run・build・check、Horizon のコードの Mod は `horizon-launcher native-build`）。
 - 構成は `.nucleus/launch.json`（VS Code の `launch.json` と同じ考え）。⚙ で、エディタのタブにフォームを開く
   （ゲームの場所・準備した resources・追加の引数・`--with` するもの）。
 - ビルドの出力は**下のパネルの「出力」**に、エラーはファイルと行に飛べる形で**問題パネル**に出す。
@@ -118,6 +119,32 @@ GUI の配置のファイル（`*.screen.json`）を開くと、**エディタ�
   ボタンの見た目の変化、文字の入力が動く。ダミーのアイテムを置ける。
 - **コードを作る**（押したときだけ）: Horizon のメニューの型（`data/<id>/horizon/menu/<name>.json`）と、
   画面の Rust のコード（Sunrise の `mod_api::client::widgets`、Horizon の native の画面）を書き出す。書き出す先は聞く。
+
+### 3.6 作ったもの（実装のメモ）
+
+- ソースは `extensions-src/mod-tools`、配る形は `package/`（`build.sh` で WASM を作る）。組み込みではない。
+- 起動の構成の `.nucleus/launch.json` と ⚙ のフォームは、まだ作っていない（道具の既定の動きで足りるため）。
+- `*.screen.json` の形:
+
+```json
+{
+  "format": 1, "name": "machine", "width": 176, "height": 166,
+  "title": "gui.greeter.machine", "background": "default",
+  "widgets": [
+    { "id": "input", "type": "slot", "x": 55, "y": 16, "slot": 0 },
+    { "id": "output", "type": "slot", "x": 115, "y": 34, "slot": 2, "role": "result" },
+    { "id": "arrow", "type": "progress", "x": 79, "y": 34, "width": 24, "height": 17,
+      "texture": "greeter:gui/arrow", "data": 0, "max_data": 1, "direction": "right" },
+    { "id": "inventory", "type": "player_inventory", "x": 7, "y": 83 }
+  ]
+}
+```
+
+  部品の種類は `slot`・`player_inventory`・`label`・`button`・`image`・`progress`・`text_field`。
+- 書き出すもの: Horizon は `data/<id>/horizon/menu/<name>.json`（`slots`・`data_slots`・`results`）、コードの Mod なら
+  API のクレートの `src/screens/<name>.rs`（位置の定数）。Sunrise のコードの Mod は `src/screens/<name>.rs`
+  （`mount` でボタンと入力欄を置き、`draw` で板とスロットの枠を描く）。
+- 本体に足したもの（API 1.6.0）: `list-dir`、`ui.pane`、選ばれたフォルダの読み書き、拡張機能のタブへの Ctrl+S。
 
 ## 4. 本体（拡張機能 API）に足すもの
 

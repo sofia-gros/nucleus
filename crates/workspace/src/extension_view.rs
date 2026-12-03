@@ -78,6 +78,8 @@ pub struct ExtensionPanel {
     options: HashMap<String, CanvasOptions>,
     /// フォームの部品（input の key ごと、1.6.0）。
     fields: HashMap<String, FormField>,
+    /// 決まった幅の欄（section の key → px）。
+    panes: HashMap<String, f32>,
     /// canvas の大きさ（知らせたもの。`resize` を送るため）。
     sizes: Rc<std::cell::RefCell<HashMap<String, (f32, f32)>>>,
     /// マウスの位置を最後に送ったとき（送りすぎないように）。
@@ -129,6 +131,7 @@ impl ExtensionPanel {
             images: HashMap::new(),
             options: HashMap::new(),
             fields: HashMap::new(),
+            panes: HashMap::new(),
             sizes: Rc::default(),
             last_move: None,
             tab: None,
@@ -299,6 +302,7 @@ impl ExtensionPanel {
                         this.images = rendered.images;
                         this.options = rendered.options;
                         this.fields = rendered.fields;
+                        this.panes = rendered.panes;
                         this.error = None;
                     }
                     Err(e) => {
@@ -462,6 +466,8 @@ impl ExtensionPanel {
             FieldKind::Cards => h_flex()
                 .gap_2()
                 .flex_wrap()
+                // 同じ行の札は高さをそろえる（説明の長さが違っても）。
+                .items_stretch()
                 .children(f.choices.iter().enumerate().map(|(i, c)| {
                     let selected = c.key == f.value;
                     let go = send(key.to_string(), c.key.clone());
@@ -559,6 +565,8 @@ impl ExtensionPanel {
             Kind::Stack(p) => {
                 let kids = children(self, window, cx);
                 let base = match p.direction {
+                    // 横並びで grow なら、画面を左右に分ける形: 子を高さいっぱいに伸ばす（1.6.0）。
+                    Direction::Horizontal if p.grow => h_flex().items_stretch(),
                     Direction::Horizontal => h_flex().items_center(),
                     Direction::Vertical => v_flex(),
                 };
@@ -672,7 +680,29 @@ impl ExtensionPanel {
                 } else {
                     children(self, window, cx)
                 };
+                let pane = self.panes.get(&p.key).copied();
+                let kids: Vec<AnyElement> = match pane {
+                    Some(_) => vec![
+                        div()
+                            .id(("ext-pane", ix))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .child(v_flex().px_2().gap_1().pb_2().children(kids))
+                            .into_any_element(),
+                    ],
+                    None => kids,
+                };
                 v_flex()
+                    .when_some(pane, |d, w| {
+                        d.w(px(w))
+                            .flex_shrink_0()
+                            .h_full()
+                            .min_h_0()
+                            .border_color(cx.token(Token::Border))
+                            .border_r_1()
+                            .border_l_1()
+                    })
                     .child(
                         h_flex()
                             .id(node_id(ix))

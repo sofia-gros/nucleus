@@ -278,6 +278,16 @@ mod tests {
     }
 
     #[test]
+    fn mod_tools_package_loads() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions-src/mod-tools/package");
+        let ext = load(Source::Dir(dir)).expect("mod tools loads");
+        assert_eq!(ext.manifest.id, "nucleus.mod-tools");
+        assert!(ext.warnings.is_empty(), "{:?}", ext.warnings);
+        assert!(ext.manifest.contributes.completions[0].matches("sunrise-mod.toml"));
+        assert_eq!(ext.manifest.contributes.welcome[0].command, "mod-tools.new");
+    }
+
+    #[test]
     fn theme_extensions_load_from_a_folder() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions-src/theme-nord");
         let nord = load(Source::Dir(dir)).expect("nord loads");

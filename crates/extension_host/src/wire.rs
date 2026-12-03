@@ -88,7 +88,7 @@ pub enum Reply {
         failed: Vec<(String, Vec<String>)>,
     },
     Package(Package),
-    Rendered(Rendered),
+    Rendered(Box<Rendered>),
     Json(String),
     Path(String),
     /// 1.6.0: 補完・ホバーの答え。
@@ -125,6 +125,9 @@ pub struct Rendered {
     pub options: HashMap<String, CanvasOptions>,
     /// フォームの部品（1.6.0）。
     pub fields: HashMap<String, FormField>,
+    /// 決まった幅の欄（1.6.0、section の key → px）。
+    #[serde(default)]
+    pub panes: HashMap<String, f32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

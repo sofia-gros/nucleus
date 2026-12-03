@@ -324,7 +324,7 @@ impl Extensions {
                     return reply(Err(not_running(&extension)));
                 };
                 let rx = ext.render(&view);
-                wait(rx, move |r| reply(r.map(Reply::Rendered)));
+                wait(rx, move |r| reply(r.map(|r| Reply::Rendered(Box::new(r)))));
             }
             Call::UiEvent {
                 extension,

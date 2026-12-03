@@ -78,7 +78,7 @@ impl RemoteExtension {
         );
         Box::pin(async move {
             Ok(match r.await {
-                Ok(Reply::Rendered(r)) => Ok(r),
+                Ok(Reply::Rendered(r)) => Ok(*r),
                 Ok(other) => Err(format!("思っていたのと違う返事: {other:?}")),
                 Err(e) => Err(e),
             })
