@@ -13,7 +13,13 @@ permissions:
   process: [rust-analyzer]
 contributes:
   languages:
-    - { name: rust, extensions: [rs] }
+    - name: rust
+      extensions: [rs]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/rust.wasm
+      queries: queries/rust
+      injection_languages: [rust]
   language_servers:
     - { language: rust, command: rust-analyzer }
   snippets:

@@ -49,10 +49,34 @@ pub fn on_extensions_changed(cx: &mut App) {
     if store.stage != extension_host::Stage::Ready {
         return;
     }
-    let overrides = editor::LanguageOverrides {
-        by_extension: store.languages_by_extension.clone(),
-        by_file_name: store.languages_by_file_name.clone(),
-    };
+    // 言語の対応と情報は、有効な言語の拡張機能だけから作る（Core は言語を知らない）。
+    let mut overrides = editor::LanguageOverrides::default();
+    for l in store.languages() {
+        for x in &l.extensions {
+            overrides
+                .by_extension
+                .entry(x.to_lowercase())
+                .or_insert_with(|| l.name.clone());
+        }
+        for f in &l.file_names {
+            overrides
+                .by_file_name
+                .entry(f.to_lowercase())
+                .or_insert_with(|| l.name.clone());
+        }
+        if let Some(c) = &l.line_comment {
+            overrides
+                .line_comments
+                .entry(l.name.clone())
+                .or_insert_with(|| c.clone());
+        }
+    }
+    // 色分けの文法（ブラウザ版はまだ色分けしない）。
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let grammars: Vec<_> = store.grammars().cloned().collect();
+        crate::grammars::register(&grammars);
+    }
     cx.set_global(overrides);
     let s = ActiveSettings::get(cx);
     apply_theme(&s, cx);

@@ -13,18 +13,6 @@ actions!(
     [MoveLineUp, MoveLineDown, DuplicateLine, DeleteLine, ToggleComment]
 );
 
-/// 言語ごとの行コメントの印（ないものは切り替えない）。
-pub(crate) fn line_comment(language: &str) -> Option<&'static str> {
-    Some(match language {
-        "rust" | "c" | "cpp" | "go" | "javascript" | "typescript" | "tsx" | "jsx" | "jsonc" | "scss" | "zig"
-        | "java" | "kotlin" | "csharp" | "php" => "//",
-        "lua" | "sql" => "--",
-        "powershell" | "ruby" | "ini" => "#",
-        "python" | "bash" | "toml" | "yaml" | "make" | "cmake" | "dockerfile" => "#",
-        _ => return None,
-    })
-}
-
 /// `text` の中で、`range` が触れている行の全体（最後の改行まで含む）。
 pub(crate) fn line_block(text: &str, range: Range<usize>) -> Range<usize> {
     let start = text[..range.start.min(text.len())].rfind('\n').map_or(0, |i| i + 1);
@@ -161,10 +149,11 @@ impl EditorPanel {
     }
 
     pub(crate) fn toggle_line_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.line_op(window, cx, |text, block, language| match line_comment(language) {
-            Some(mark) => (toggle_comment(text, block, mark), 0),
-            None => (Vec::new(), 0),
-        });
+        // 印は言語の拡張機能の `line_comment`（無い言語は切り替えない）。
+        let Some(mark) = crate::line_comment(&self.language, cx) else {
+            return;
+        };
+        self.line_op(window, cx, |text, block, _| (toggle_comment(text, block, &mark), 0));
     }
 }
 
@@ -201,7 +190,5 @@ mod tests {
         assert_eq!(on, "fn a() {\n    // x();\n\n    // y();\n}\n");
         let b = line_block(&on, 9..28);
         assert_eq!(apply(&on, &toggle_comment(&on, b, "//")), t);
-        assert_eq!(line_comment("python"), Some("#"));
-        assert_eq!(line_comment("markdown"), None);
     }
 }

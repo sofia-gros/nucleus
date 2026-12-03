@@ -1,0 +1,23 @@
+# CMake のサポート（公式）。言語サーバーは無い（色分けとスニペット）。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-cmake
+name: CMake
+version: 1.0.0
+publisher: nucleus
+description: "CMake highlighting and snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets]
+contributes:
+  languages:
+    - name: cmake
+      title: "CMake"
+      extensions: ["cmake"]
+      file_names: ["CMakeLists.txt"]
+      line_comment: "#"
+      grammar: grammars/cmake.wasm
+      queries: queries/cmake
+  snippets:
+    - { language: cmake, path: snippets/cmake.json }

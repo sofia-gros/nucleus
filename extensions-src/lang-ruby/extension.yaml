@@ -1,0 +1,26 @@
+# Ruby のサポート（公式）。Ruby LSP（gem install ruby-lsp）を PATH から使う。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-ruby
+name: Ruby
+version: 1.0.0
+publisher: nucleus
+description: "Ruby support via Ruby LSP (errors, completion, hover, go to definition, formatting), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [ruby-lsp]
+contributes:
+  languages:
+    - name: ruby
+      title: "Ruby"
+      extensions: ["rb", "rake", "gemspec"]
+      file_names: ["Gemfile", "Rakefile"]
+      line_comment: "#"
+      grammar: grammars/ruby.wasm
+      queries: queries/ruby
+  language_servers:
+    - { language: ruby, command: ruby-lsp }
+  snippets:
+    - { language: ruby, path: snippets/ruby.json }

@@ -1,0 +1,57 @@
+{
+  "PHP tag": {
+    "prefix": "php",
+    "body": [
+      "<?php",
+      "",
+      "$0"
+    ],
+    "description": "Open a PHP file"
+  },
+  "Function": {
+    "prefix": "function",
+    "body": [
+      "function ${1:name}(${2}): ${3:void}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}",
+      "{",
+      "\tpublic function __construct(${2})",
+      "\t{",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "foreach": {
+    "prefix": "foreach",
+    "body": [
+      "foreach (\\$${1:items} as \\$${2:item}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A foreach loop"
+  },
+  "echo": {
+    "prefix": "echo",
+    "body": [
+      "echo ${1};"
+    ],
+    "description": "Echo a value"
+  },
+  "Namespace": {
+    "prefix": "namespace",
+    "body": [
+      "namespace ${1:App};"
+    ],
+    "description": "A namespace"
+  }
+}

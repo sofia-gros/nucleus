@@ -1,5 +1,6 @@
 # Zig のサポート（公式）。ZLS の `zls` コマンド（https://github.com/zigtools/zls、Zig 本体と同じ版のもの）を PATH から使う。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-zig
 name: Zig
 version: 1.0.0
@@ -12,7 +13,12 @@ permissions:
   process: [zls]
 contributes:
   languages:
-    - { name: zig, extensions: ["zig", "zon"] }
+    - name: zig
+      title: "Zig"
+      extensions: ["zig", "zon"]
+      line_comment: "//"
+      grammar: grammars/zig.wasm
+      queries: queries/zig
   language_servers:
     - { language: zig, command: zls }
   snippets:

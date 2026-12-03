@@ -31,6 +31,8 @@ mod extension_bridge;
 mod extension_view;
 mod extensions_page;
 mod finder;
+#[cfg(not(target_family = "wasm"))]
+mod grammars;
 mod keymap;
 mod language_support;
 mod lsp_actions;
@@ -1265,7 +1267,7 @@ impl Workspace {
             );
             let language = match e.language().as_ref() {
                 "text" => cx.t("core.status.language-text"),
-                l => language_label(l).into(),
+                l => language_label(l, cx).into(),
             };
             bar = bar
                 .when(!self.narrow, |b| b.left(item(None, rel, cx)))
@@ -1329,25 +1331,12 @@ fn display_name(path: &Path) -> String {
         .unwrap_or_else(|| path.display().to_string())
 }
 
-fn language_label(name: &str) -> String {
-    match name {
-        "javascript" => "JavaScript".into(),
-        "typescript" => "TypeScript".into(),
-        "tsx" => "TSX".into(),
-        "toml" => "TOML".into(),
-        "yaml" => "YAML".into(),
-        "json" => "JSON".into(),
-        "html" => "HTML".into(),
-        "css" => "CSS".into(),
-        "cpp" => "C++".into(),
-        "c" => "C".into(),
-        other => {
-            let mut c = other.chars();
-            c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
-        }
-    }
+/// 言語の名前（言語の拡張機能の `title`）。
+fn language_label(name: &str, cx: &App) -> String {
+    extension_host::ExtensionStore::get(cx)
+        .and_then(|s| s.language(name))
+        .map(|l| l.title())
+        .unwrap_or_else(|| name.to_string())
 }
 
 impl Render for Workspace {

@@ -1,0 +1,87 @@
+{
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "public class ${1:Name}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "Record": {
+    "prefix": "record",
+    "body": [
+      "public record ${1:Name}(${2:string Value});"
+    ],
+    "description": "A record"
+  },
+  "Method": {
+    "prefix": "method",
+    "body": [
+      "public ${1:void} ${2:Name}(${3})",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A method"
+  },
+  "Property": {
+    "prefix": "prop",
+    "body": [
+      "public ${1:string} ${2:Name} { get; set; }"
+    ],
+    "description": "An auto property"
+  },
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "static void Main(string[] args)",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "The entry point"
+  },
+  "Console.WriteLine": {
+    "prefix": "cw",
+    "body": [
+      "Console.WriteLine(${1});"
+    ],
+    "description": "Write a line"
+  },
+  "foreach": {
+    "prefix": "foreach",
+    "body": [
+      "foreach (var ${1:item} in ${2:items})",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A foreach loop"
+  },
+  "try/catch": {
+    "prefix": "try",
+    "body": [
+      "try",
+      "{",
+      "\t$0",
+      "}",
+      "catch (${1:Exception} ${2:ex})",
+      "{",
+      "\tthrow;",
+      "}"
+    ],
+    "description": "A try/catch block"
+  },
+  "async method": {
+    "prefix": "async",
+    "body": [
+      "public async Task${1:<T>} ${2:Name}Async(${3})",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "An async method"
+  }
+}

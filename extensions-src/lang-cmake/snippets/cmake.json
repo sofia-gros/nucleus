@@ -1,0 +1,26 @@
+{
+  "Project": {
+    "prefix": "project",
+    "body": [
+      "cmake_minimum_required(VERSION ${1:3.20})",
+      "project(${2:app} LANGUAGES ${3:CXX})",
+      "",
+      "add_executable(${2:app} ${4:main.cpp})"
+    ],
+    "description": "A minimal CMakeLists.txt"
+  },
+  "add_library": {
+    "prefix": "lib",
+    "body": [
+      "add_library(${1:name} ${2:src.cpp})"
+    ],
+    "description": "A library target"
+  },
+  "target_link_libraries": {
+    "prefix": "link",
+    "body": [
+      "target_link_libraries(${1:target} PRIVATE ${2:lib})"
+    ],
+    "description": "Link libraries"
+  }
+}

@@ -1,0 +1,26 @@
+# C# のサポート（公式）。csharp-ls（dotnet tool install --global csharp-ls）を PATH から使う。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-csharp
+name: C#
+version: 1.0.0
+publisher: nucleus
+description: "C# support via csharp-ls (errors, completion, hover, go to definition), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [csharp-ls]
+contributes:
+  languages:
+    - name: csharp
+      title: "C#"
+      extensions: ["cs", "csx"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/c_sharp.wasm
+      queries: queries/csharp
+  language_servers:
+    - { language: csharp, command: csharp-ls }
+  snippets:
+    - { language: csharp, path: snippets/csharp.json }

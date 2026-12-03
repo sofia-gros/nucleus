@@ -1,0 +1,26 @@
+# Kotlin のサポート（公式）。kotlin-language-server（https://github.com/fwcd/kotlin-language-server）を PATH から使う。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-kotlin
+name: Kotlin
+version: 1.0.0
+publisher: nucleus
+description: "Kotlin support via kotlin-language-server (errors, completion, hover, go to definition), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [kotlin-language-server]
+contributes:
+  languages:
+    - name: kotlin
+      title: "Kotlin"
+      extensions: ["kt", "kts"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/kotlin.wasm
+      queries: queries/kotlin
+  language_servers:
+    - { language: kotlin, command: kotlin-language-server }
+  snippets:
+    - { language: kotlin, path: snippets/kotlin.json }

@@ -1,5 +1,6 @@
 # PowerShell のサポート（公式）。色付けはエディタの文法（tree-sitter-powershell）。言語サーバー（PowerShell Editor Services）は起動に場所の指定が要るので、今は入れない。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-powershell
 name: PowerShell
 version: 1.0.0
@@ -11,6 +12,12 @@ permissions:
   language: [grammars, snippets]
 contributes:
   languages:
-    - { name: powershell, extensions: ["ps1", "psm1", "psd1"] }
+    - name: powershell
+      title: "PowerShell"
+      extensions: ["ps1", "psm1", "psd1"]
+      line_comment: "#"
+      block_comment: ["<#", "#>"]
+      grammar: grammars/powershell.wasm
+      queries: queries/powershell
   snippets:
     - { language: powershell, path: snippets/powershell.json }

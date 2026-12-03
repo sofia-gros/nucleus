@@ -1,5 +1,6 @@
 # Shell Script のサポート（公式）。bash-language-server（npm i -g bash-language-server）を PATH から使う。ShellCheck があれば問題も出る。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-bash
 name: Shell Script
 version: 1.0.0
@@ -12,7 +13,14 @@ permissions:
   process: [bash-language-server]
 contributes:
   languages:
-    - { name: bash, extensions: ["sh", "bash", "zsh"] }
+    - name: bash
+      title: "Shell Script"
+      extensions: ["sh", "bash", "zsh"]
+      file_names: ["Dockerfile", ".bashrc", ".zshrc", ".profile"]
+      lsp_id: shellscript
+      line_comment: "#"
+      grammar: grammars/bash.wasm
+      queries: queries/bash
   language_servers:
     - { language: bash, command: bash-language-server, args: ["start"] }
   snippets:

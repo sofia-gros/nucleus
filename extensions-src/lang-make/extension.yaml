@@ -1,0 +1,22 @@
+# Makefile のサポート（公式）。言語サーバーは無い（色分け）。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-make
+name: Makefile
+version: 1.0.0
+publisher: nucleus
+description: "Makefile highlighting."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars]
+contributes:
+  languages:
+    - name: make
+      title: "Makefile"
+      extensions: ["mk", "mak"]
+      file_names: ["Makefile", "makefile", "GNUmakefile"]
+      lsp_id: makefile
+      line_comment: "#"
+      grammar: grammars/make.wasm
+      queries: queries/make

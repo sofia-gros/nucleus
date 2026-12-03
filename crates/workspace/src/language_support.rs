@@ -185,16 +185,12 @@ impl LanguageSupport {
     }
 }
 
-/// エディタの言語名を、LSP の languageId（VS Code の名前）にする。
-fn lsp_language_id(language: &str) -> &str {
-    match language {
-        "tsx" => "typescriptreact",
-        "jsx" => "javascriptreact",
-        "bash" => "shellscript",
-        "make" => "makefile",
-        "markdown_inline" => "markdown",
-        other => other,
-    }
+/// エディタの言語名を、LSP の languageId にする（言語の拡張機能の `lsp_id`。無ければ言語名）。
+fn lsp_language_id(language: &str, cx: &App) -> String {
+    extension_host::ExtensionStore::get(cx)
+        .and_then(|s| s.language(language))
+        .map_or(language, |l| l.lsp_id())
+        .to_string()
 }
 
 /// 言語に対応するサーバーの設定（有効な Extension の宣言から、`root` のプロジェクトに合うものを探す）。
@@ -318,7 +314,7 @@ impl Workspace {
         server.notify::<DidOpenTextDocument>(lsp_types::DidOpenTextDocumentParams {
             text_document: lsp_types::TextDocumentItem {
                 uri,
-                language_id: lsp_language_id(editor.read(cx).language()).to_string(),
+                language_id: lsp_language_id(editor.read(cx).language(), cx),
                 version: 1,
                 text: text.to_string(),
             },

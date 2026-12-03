@@ -1,5 +1,6 @@
 # INI / Config のサポート（公式）。言語サーバーは無い（色付けはエディタの文法、スニペットだけ）。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-ini
 name: INI / Config
 version: 1.0.0
@@ -11,6 +12,12 @@ permissions:
   language: [grammars, snippets]
 contributes:
   languages:
-    - { name: ini, extensions: ["ini", "cfg", "cnf", "conf", "properties", "inf"], file_names: [".editorconfig", ".gitconfig", ".npmrc", "my.cnf", "php.ini"] }
+    - name: ini
+      title: "INI"
+      extensions: ["ini", "cfg", "cnf", "conf", "properties", "inf"]
+      file_names: [".editorconfig", ".gitconfig", ".npmrc", "my.cnf", "php.ini"]
+      line_comment: ";"
+      grammar: grammars/ini.wasm
+      queries: queries/ini
   snippets:
     - { language: ini, path: snippets/ini.json }

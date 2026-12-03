@@ -92,6 +92,8 @@ pub struct LoadedExtension {
     pub dir: Option<PathBuf>,
     pub themes: Vec<theme::ThemeFile>,
     pub icon_themes: Vec<crate::icon_theme::IconTheme>,
+    /// 色分けの文法（WASM と問い合わせ）。
+    pub grammars: Vec<Grammar>,
     pub messages: Vec<i18n::Messages>,
     /// スニペット（言語名と、そのスニペット）。
     pub snippets: Vec<(String, Vec<crate::snippets::Snippet>)>,
@@ -102,6 +104,23 @@ pub struct LoadedExtension {
     /// 組み込みのものの、埋め込んだフォルダの名前（ホストが画面へ送るファイルを読み直すため）。
     pub builtin_dir: Option<String>,
 }
+
+/// 拡張機能の言語の文法（`contributes.languages` の `grammar`）。
+#[derive(Clone, Debug)]
+pub struct Grammar {
+    /// エディタの言語名。
+    pub language: String,
+    /// 文法の名前（WASM が出している `tree_sitter_<名前>`）。
+    pub name: String,
+    pub wasm: std::sync::Arc<[u8]>,
+    pub highlights: String,
+    pub injections: String,
+    pub locals: String,
+    pub injection_languages: Vec<String>,
+}
+
+/// 文法の問い合わせのファイル。
+const QUERY_FILES: [&str; 3] = ["highlights.scm", "injections.scm", "locals.scm"];
 
 /// 読み込みに失敗した Extension。
 #[derive(Debug)]
@@ -244,6 +263,36 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         }
     }
 
+    let mut grammars = Vec::new();
+    for l in &manifest.contributes.languages {
+        let (Some(path), Some(name)) = (&l.grammar, l.grammar_name()) else {
+            continue;
+        };
+        let wasm = match source.read(path) {
+            Ok(b) => std::sync::Arc::from(b.into_owned()),
+            Err(e) => {
+                warnings.push(e);
+                continue;
+            }
+        };
+        let dir = l.queries.as_deref().unwrap_or("").trim_end_matches('/');
+        let query = |file: &str| {
+            source
+                .read(&format!("{dir}/{file}"))
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default()
+        };
+        grammars.push(Grammar {
+            language: l.name.clone(),
+            name: name.to_string(),
+            wasm,
+            highlights: query(QUERY_FILES[0]),
+            injections: query(QUERY_FILES[1]),
+            locals: query(QUERY_FILES[2]),
+            injection_languages: l.injection_languages.clone(),
+        });
+    }
+
     let mut wasm = None;
     // 画面側（ホストから届いたファイル）には WASM はない（動かすのはホスト）。
     let has_wasm = !matches!(source, Source::Files { .. });
@@ -272,6 +321,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         dir,
         themes,
         icon_themes,
+        grammars,
         messages,
         snippets,
         wasm,
@@ -285,6 +335,14 @@ pub fn package_files(e: &LoadedExtension, source: &Source) -> Vec<(String, Vec<u
     let mut rels = vec!["extension.yaml".to_string()];
     rels.extend(e.manifest.themes.iter().cloned());
     rels.extend(e.manifest.contributes.snippets.iter().map(|s| s.path.clone()));
+    // 文法は画面の側で使う（色分けは画面がする）。
+    for l in &e.manifest.contributes.languages {
+        rels.extend(l.grammar.clone());
+        if let Some(dir) = &l.queries {
+            let dir = dir.trim_end_matches('/');
+            rels.extend(QUERY_FILES.iter().map(|f| format!("{dir}/{f}")));
+        }
+    }
     for rel in &e.manifest.icon_themes {
         let base = rel.rsplit_once('/').map(|(d, _)| format!("{d}/")).unwrap_or_default();
         if let Ok(b) = source.read(rel) {

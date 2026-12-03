@@ -1,5 +1,6 @@
 # HTML のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-html-language-server を PATH から使う。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-html
 name: HTML
 version: 1.0.0
@@ -12,7 +13,13 @@ permissions:
   process: [vscode-html-language-server]
 contributes:
   languages:
-    - { name: html, extensions: ["html", "htm"] }
+    - name: html
+      title: "HTML"
+      extensions: ["html", "htm"]
+      block_comment: ["<!--", "-->"]
+      grammar: grammars/html.wasm
+      queries: queries/html
+      injection_languages: ["javascript", "css"]
   language_servers:
     - { language: html, command: vscode-html-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true, "embeddedLanguages": {"css": true, "javascript": true}} }
   snippets:

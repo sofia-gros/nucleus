@@ -1,0 +1,27 @@
+# PHP のサポート（公式）。Intelephense（npm i -g intelephense）を PATH から使う。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-php
+name: PHP
+version: 1.0.0
+publisher: nucleus
+description: "PHP support via Intelephense (errors, completion, hover, go to definition, formatting), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [intelephense]
+contributes:
+  languages:
+    - name: php
+      title: "PHP"
+      extensions: ["php", "phtml"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/php.wasm
+      queries: queries/php
+      injection_languages: ["php", "html", "css", "javascript", "json", "jsdoc", "graphql"]
+  language_servers:
+    - { language: php, command: intelephense, args: ["--stdio"] }
+  snippets:
+    - { language: php, path: snippets/php.json }

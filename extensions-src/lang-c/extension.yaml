@@ -1,5 +1,6 @@
 # C / C++ のサポート（公式）。clangd（LLVM。apt install clangd、brew install llvm、winget install LLVM など）を PATH から使う。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-c
 name: C / C++
 version: 1.0.0
@@ -12,8 +13,20 @@ permissions:
   process: [clangd]
 contributes:
   languages:
-    - { name: c, extensions: ["c", "h"] }
-    - { name: cpp, extensions: ["cc", "cpp", "cxx", "hpp", "hh"] }
+    - name: c
+      title: "C"
+      extensions: ["c", "h"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/c.wasm
+      queries: queries/c
+    - name: cpp
+      title: "C++"
+      extensions: ["cc", "cpp", "cxx", "hpp", "hh"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/cpp.wasm
+      queries: queries/cpp
   language_servers:
     - { language: c, command: clangd }
     - { language: cpp, command: clangd }

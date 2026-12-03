@@ -293,14 +293,60 @@ pub struct CommandContribution {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguageContribution {
-    /// tree-sitter の文法名（gpui-kit の言語名）。例: `rust`
+    /// エディタの言語名。例: `rust`
     pub name: String,
-    /// 拡張子（`.` なし）。
+    /// 画面に出す名前（省くと `name` の先頭を大文字にしたもの）。例: `C++`
+    #[serde(default)]
+    pub title: Option<String>,
+    /// 拡張子（`.` なし。`d.ts` のように `.` を含むものも書ける）。
     #[serde(default)]
     pub extensions: Vec<String>,
     /// ファイル名そのもの（例: `Dockerfile`）。
     #[serde(default)]
     pub file_names: Vec<String>,
+    /// 言語サーバーに渡す languageId（省くと `name`）。例: `jsx` の `javascriptreact`
+    #[serde(default)]
+    pub lsp_id: Option<String>,
+    /// 行コメントの印（「行をコメントにする」で使う）。例: `//`
+    #[serde(default)]
+    pub line_comment: Option<String>,
+    /// ブロックコメントの始めと終わり。例: `["/*", "*/"]`
+    #[serde(default)]
+    pub block_comment: Option<[String; 2]>,
+    /// 色分けの文法（tree-sitter の文法を WASM にしたもの、Nucleus 1.2.0）。
+    /// ファイル名の `<名前>.wasm` の名前が文法の名前（`tree_sitter_<名前>` を出しているもの）。
+    #[serde(default)]
+    pub grammar: Option<String>,
+    /// 文法の問い合わせのフォルダ（`highlights.scm`・`injections.scm`・`locals.scm`。無いものは空）。
+    #[serde(default)]
+    pub queries: Option<String>,
+    /// `injections.scm` が埋め込む言語（例: HTML の `javascript`・`css`）。
+    #[serde(default)]
+    pub injection_languages: Vec<String>,
+}
+
+impl LanguageContribution {
+    /// 画面に出す名前。
+    pub fn title(&self) -> String {
+        if let Some(t) = &self.title {
+            return t.clone();
+        }
+        let mut c = self.name.chars();
+        c.next()
+            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
+    }
+
+    /// 言語サーバーに渡す languageId。
+    pub fn lsp_id(&self) -> &str {
+        self.lsp_id.as_deref().unwrap_or(&self.name)
+    }
+
+    /// 文法の名前（`grammars/tsx.wasm` なら `tsx`）。
+    pub fn grammar_name(&self) -> Option<&str> {
+        let file = self.grammar.as_deref()?.rsplit('/').next()?;
+        file.strip_suffix(".wasm")
+    }
 }
 
 /// スニペットのファイル。`{ "名前": { "prefix": "fn", "body": ["fn ${1:name}() {", "\t$0", "}"], "description": "…" } }`。
@@ -606,6 +652,17 @@ impl Manifest {
             "contributes.languages",
             &mut errors,
         );
+        for l in &self.contributes.languages {
+            if l.grammar.is_some() && l.grammar_name().is_none_or(str::is_empty) {
+                errors.push(format!("言語 `{}` の grammar は `.wasm` のファイル", l.name));
+            }
+            if l.grammar.is_some() && l.queries.is_none() {
+                errors.push(format!(
+                    "言語 `{}` の grammar には queries（highlights.scm のフォルダ）も要る",
+                    l.name
+                ));
+            }
+        }
         need(
             !self.contributes.language_servers.is_empty(),
             "language",

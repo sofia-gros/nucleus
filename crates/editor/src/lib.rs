@@ -40,28 +40,56 @@ use theme::{Token, TokenColors as _};
 pub use file::{LineEnding, LoadError, Loaded, TextEncoding};
 use remote::RemoteExt as _;
 
-/// Extension（`language` 権限）が足した、ファイルと言語の対応（gpui の Global）。
+/// 言語の拡張機能（`contributes.languages`）が決める、ファイルと言語の対応と言語ごとの情報（gpui の Global）。
+/// Core は言語を何も知らない: 拡張機能が無ければ、どのファイルも `text`。
 #[derive(Clone, Debug, Default)]
 pub struct LanguageOverrides {
+    /// 拡張子（小文字。`d.ts` のように `.` を含むものも）→ 言語名。
     pub by_extension: std::collections::HashMap<String, String>,
+    /// ファイル名（小文字）→ 言語名。
     pub by_file_name: std::collections::HashMap<String, String>,
+    /// 言語名 → 行コメントの印。
+    pub line_comments: std::collections::HashMap<String, String>,
 }
 
 impl gpui_kit::Global for LanguageOverrides {}
 
-/// ファイルの言語名。Extension の対応付けを優先し、なければ組み込みの対応を使う。
-pub fn language_for(path: &Path, cx: &App) -> String {
-    if let Some(o) = cx.try_global::<LanguageOverrides>() {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if let Some(l) = o.by_file_name.get(name) {
-            return l.clone();
+/// 言語の無いファイル（対応する拡張機能が無い）。
+pub const PLAIN_TEXT: &str = "text";
+
+impl LanguageOverrides {
+    /// ファイルの言語名（ファイル名 → いちばん長い拡張子）。
+    pub fn language_for(&self, path: &Path) -> Option<&str> {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+        if let Some(l) = self.by_file_name.get(&name) {
+            return Some(l);
         }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        if let Some(l) = o.by_extension.get(&ext) {
-            return l.clone();
+        // `a.d.ts` は `d.ts`、次に `ts`（先頭の `.` だけの名前（`.env`）は拡張子にしない）。
+        let mut rest = name.strip_prefix('.').unwrap_or(&name);
+        while let Some((_, ext)) = rest.split_once('.') {
+            if let Some(l) = self.by_extension.get(ext) {
+                return Some(l);
+            }
+            rest = ext;
         }
+        None
     }
-    file::language_for(path)
+}
+
+/// ファイルの言語名（言語の拡張機能の対応。無ければ [`PLAIN_TEXT`]）。
+pub fn language_for(path: &Path, cx: &App) -> String {
+    cx.try_global::<LanguageOverrides>()
+        .and_then(|o| o.language_for(path))
+        .unwrap_or(PLAIN_TEXT)
+        .to_string()
+}
+
+/// 言語の行コメントの印（言語の拡張機能の `line_comment`）。
+pub fn line_comment(language: &str, cx: &App) -> Option<String> {
+    cx.try_global::<LanguageOverrides>()?
+        .line_comments
+        .get(language)
+        .cloned()
 }
 
 actions!(editor, [Save, AddNextOccurrence, SelectAllOccurrences]);
@@ -757,5 +785,39 @@ impl Render for EditorPanel {
                     .children(self.side.iter().cloned()),
             )
             .children(self.find_panel.clone())
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+
+    #[test]
+    fn picks_languages_only_from_extensions() {
+        let none = LanguageOverrides::default();
+        assert_eq!(none.language_for(Path::new("src/main.rs")), None);
+        let o = LanguageOverrides {
+            by_extension: [
+                ("rs", "rust"),
+                ("ts", "typescript"),
+                ("d.ts", "typescript-def"),
+                ("env", "dotenv"),
+            ]
+            .into_iter()
+            .map(|(a, b)| (a.into(), b.into()))
+            .collect(),
+            by_file_name: [("dockerfile", "bash")]
+                .into_iter()
+                .map(|(a, b)| (a.into(), b.into()))
+                .collect(),
+            ..Default::default()
+        };
+        assert_eq!(o.language_for(Path::new("src/main.RS")), Some("rust"));
+        assert_eq!(o.language_for(Path::new("a/index.d.ts")), Some("typescript-def"));
+        assert_eq!(o.language_for(Path::new("a/index.ts")), Some("typescript"));
+        assert_eq!(o.language_for(Path::new("Dockerfile")), Some("bash"));
+        assert_eq!(o.language_for(Path::new(".env")), None);
+        assert_eq!(o.language_for(Path::new("a.env")), Some("dotenv"));
+        assert_eq!(o.language_for(Path::new("LICENSE")), None);
     }
 }

@@ -1,5 +1,6 @@
 # JavaScript / TypeScript のサポート（公式）。typescript-language-server と typescript（npm i -g typescript-language-server typescript）を PATH から使う。js・jsx・ts・tsx を 1 つのサーバーで。React のスニペット付き。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-javascript
 name: JavaScript / TypeScript
 version: 1.0.0
@@ -12,10 +13,40 @@ permissions:
   process: [typescript-language-server]
 contributes:
   languages:
-    - { name: javascript, extensions: ["js", "mjs", "cjs"] }
-    - { name: jsx, extensions: ["jsx"] }
-    - { name: typescript, extensions: ["ts", "mts", "cts"] }
-    - { name: tsx, extensions: ["tsx"] }
+    - name: javascript
+      title: "JavaScript"
+      extensions: ["js", "mjs", "cjs"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/javascript.wasm
+      queries: queries/javascript
+      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
+    - name: jsx
+      title: "JavaScript JSX"
+      extensions: ["jsx"]
+      lsp_id: javascriptreact
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/javascript.wasm
+      queries: queries/jsx
+      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
+    - name: typescript
+      title: "TypeScript"
+      extensions: ["ts", "mts", "cts"]
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/typescript.wasm
+      queries: queries/typescript
+      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
+    - name: tsx
+      title: "TypeScript JSX"
+      extensions: ["tsx"]
+      lsp_id: typescriptreact
+      line_comment: "//"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/tsx.wasm
+      queries: queries/tsx
+      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
   language_servers:
     - { language: javascript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
     - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }

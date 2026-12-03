@@ -1,0 +1,70 @@
+{
+  "main": {
+    "prefix": "main",
+    "body": [
+      "fun main() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "The entry point"
+  },
+  "Function": {
+    "prefix": "fun",
+    "body": [
+      "fun ${1:name}(${2}): ${3:Unit} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}(${2}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "Data class": {
+    "prefix": "data",
+    "body": [
+      "data class ${1:Name}(val ${2:value}: ${3:String})"
+    ],
+    "description": "A data class"
+  },
+  "Object": {
+    "prefix": "object",
+    "body": [
+      "object ${1:Name} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An object"
+  },
+  "when": {
+    "prefix": "when",
+    "body": [
+      "when (${1:value}) {",
+      "\t${2:else} -> ${3}",
+      "}"
+    ],
+    "description": "A when expression"
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (${1:item} in ${2:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A for loop"
+  },
+  "println": {
+    "prefix": "println",
+    "body": [
+      "println(${1})"
+    ],
+    "description": "Print a line"
+  }
+}

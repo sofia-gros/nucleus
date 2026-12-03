@@ -243,7 +243,7 @@ pub struct ExtensionStore {
     pub tokens: ExtTokenSet,
     /// 拡張子（小文字）→ 言語名
     pub languages_by_extension: HashMap<String, String>,
-    /// ファイル名 → 言語名
+    /// ファイル名（小文字）→ 言語名
     pub languages_by_file_name: HashMap<String, String>,
     /// 段階1にかかった時間（ミリ秒）。
     pub load_ms: u128,
@@ -259,6 +259,21 @@ impl ExtensionStore {
     /// 有効な Extension が提供するテーマ。
     pub fn themes(&self) -> impl Iterator<Item = &theme::ThemeFile> {
         self.enabled().flat_map(|e| e.themes.iter())
+    }
+
+    /// 有効な Extension が提供する色分けの文法。
+    pub fn grammars(&self) -> impl Iterator<Item = &crate::loader::Grammar> {
+        self.enabled().flat_map(|e| e.grammars.iter())
+    }
+
+    /// 有効な Extension が宣言した言語（言語の拡張機能の順）。
+    pub fn languages(&self) -> impl Iterator<Item = &crate::manifest::LanguageContribution> {
+        self.enabled().flat_map(|e| e.manifest.contributes.languages.iter())
+    }
+
+    /// 有効な Extension が宣言した言語（名前ごとに最初のもの）。
+    pub fn language(&self, name: &str) -> Option<&crate::manifest::LanguageContribution> {
+        self.languages().find(|l| l.name == name)
     }
 
     /// 有効な Extension が提供するアイコンテーマ。
@@ -695,7 +710,7 @@ fn register(
             by_ext.insert(x.to_lowercase(), l.name.clone());
         }
         for f in &l.file_names {
-            by_name.insert(f.clone(), l.name.clone());
+            by_name.insert(f.to_lowercase(), l.name.clone());
         }
     }
 }

@@ -1,5 +1,6 @@
 # Lua のサポート（公式）。lua-language-server（brew install lua-language-server、GitHub のリリースなど）を PATH から使う。
-# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-lua
 name: Lua
 version: 1.0.0
@@ -12,7 +13,13 @@ permissions:
   process: [lua-language-server]
 contributes:
   languages:
-    - { name: lua, extensions: ["lua"] }
+    - name: lua
+      title: "Lua"
+      extensions: ["lua"]
+      line_comment: "--"
+      block_comment: ["--[[", "]]"]
+      grammar: grammars/lua.wasm
+      queries: queries/lua
   language_servers:
     - { language: lua, command: lua-language-server }
   snippets:

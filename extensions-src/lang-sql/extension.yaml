@@ -1,0 +1,26 @@
+# SQL のサポート（公式）。sqls（go install github.com/sqls-server/sqls@latest）を PATH から使う。
+# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
+# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
+id: nucleus.lang-sql
+name: SQL
+version: 1.0.0
+publisher: nucleus
+description: "SQL support: completion and formatting via sqls, plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [sqls]
+contributes:
+  languages:
+    - name: sql
+      title: "SQL"
+      extensions: ["sql"]
+      line_comment: "--"
+      block_comment: ["/*", "*/"]
+      grammar: grammars/sql.wasm
+      queries: queries/sql
+  language_servers:
+    - { language: sql, command: sqls }
+  snippets:
+    - { language: sql, path: snippets/sql.json }

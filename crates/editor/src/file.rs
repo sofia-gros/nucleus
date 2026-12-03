@@ -1,6 +1,6 @@
 //! ファイルの中身とテキストの変換。読み書きそのものはホストが行う（remote::Client）。
 
-use std::{io, path::Path};
+use std::io;
 
 /// これより大きいファイルは開かない（エディタの応答性を守るため）。
 pub const MAX_FILE_SIZE: u64 = 32 * 1024 * 1024;
@@ -263,56 +263,6 @@ pub fn detect_indentation(text: &str) -> Option<(usize, bool)> {
     (deltas[width] > 0).then_some((width, false))
 }
 
-/// ファイル名から gpui-kit の言語名を決める（tree-sitter の文法の名前）。
-pub fn language_for(path: &Path) -> String {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
-    match name.as_str() {
-        "cargo.lock" => return "toml".into(),
-        "makefile" | "gnumakefile" => return "make".into(),
-        "cmakelists.txt" => return "cmake".into(),
-        "dockerfile" => return "bash".into(),
-        ".editorconfig" | ".gitconfig" | ".npmrc" | "my.cnf" | "php.ini" => return "ini".into(),
-        "gemfile" | "rakefile" => return "ruby".into(),
-        _ => {}
-    }
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    match ext.as_str() {
-        "rs" => "rust",
-        "toml" => "toml",
-        "json" | "jsonc" | "json5" => "json",
-        "md" | "markdown" | "mdx" => "markdown",
-        "yml" | "yaml" => "yaml",
-        "js" | "mjs" | "cjs" => "javascript",
-        "jsx" => "jsx",
-        "vue" => "vue",
-        "zig" | "zon" => "zig",
-        "ts" | "mts" | "cts" => "typescript",
-        "tsx" => "tsx",
-        "py" | "pyi" => "python",
-        "sh" | "bash" | "zsh" => "bash",
-        "go" => "go",
-        "c" | "h" => "c",
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" => "cpp",
-        "css" | "scss" => "css",
-        "html" | "htm" => "html",
-        "java" => "java",
-        "kt" | "kts" => "kotlin",
-        "cs" | "csx" => "csharp",
-        "lua" => "lua",
-        "php" | "phtml" => "php",
-        "rb" | "rake" | "gemspec" => "ruby",
-        "sql" => "sql",
-        "mk" | "mak" => "make",
-        "cmake" => "cmake",
-        "diff" | "patch" => "diff",
-        "ps1" | "psm1" | "psd1" => "powershell",
-        "ini" | "cfg" | "cnf" | "conf" | "properties" | "inf" => "ini",
-        "" => "text",
-        other => return other.to_string(),
-    }
-    .into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,19 +351,5 @@ mod tests {
         assert_eq!(detect_indentation("a:\n    b\n    c:\n        d\n"), Some((4, false)));
         assert_eq!(detect_indentation("a {\n\tb\n\tc\n}\n"), Some((4, true)));
         assert_eq!(detect_indentation("plain\ntext\n"), None);
-    }
-
-    #[test]
-    fn picks_languages() {
-        assert_eq!(language_for(Path::new("src/main.rs")), "rust");
-        assert_eq!(language_for(Path::new("Cargo.lock")), "toml");
-        assert_eq!(language_for(Path::new("a.TSX")), "tsx");
-        assert_eq!(language_for(Path::new("App.jsx")), "jsx");
-        assert_eq!(language_for(Path::new("App.vue")), "vue");
-        assert_eq!(language_for(Path::new("build.zig.zon")), "zig");
-        assert_eq!(language_for(Path::new("profile.ps1")), "powershell");
-        assert_eq!(language_for(Path::new("my.cnf")), "ini");
-        assert_eq!(language_for(Path::new("a/Main.java")), "java");
-        assert_eq!(language_for(Path::new("LICENSE")), "text");
     }
 }
