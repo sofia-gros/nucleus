@@ -132,7 +132,7 @@ fn run_configs_completion_and_hooks() {
     let (ext, ui) = start(d.path());
     wait(|| !ui.lock().unwrap().run_configs.is_empty());
     let (keys, selected) = ui.lock().unwrap().run_configs[0].clone();
-    assert_eq!(keys, ["run", "check", "build"]);
+    assert_eq!(keys, ["run", "check", "build", "$settings"]);
     assert_eq!(selected, "run");
 
     // マニフェストのキー。
@@ -304,4 +304,121 @@ fn gui_editor_places_saves_and_generates() {
         r.texts["canvas"].iter().any(|t| t.spans[0].text == "D"),
         "the diamond is drawn"
     );
+}
+
+/// Horizon のコードの Mod で、PlutoLib のソースが `target/pluto-lib/` にある（リリースから取ってきた後）。
+fn pluto_project() -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    let w = |p: &str, s: &str| {
+        let path = d.path().join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, s).unwrap();
+    };
+    w(
+        "horizon-mixin.toml",
+        "[mod]\nid = \"greeter\"\nversion = \"0.1.0\"\n\n[api]\npath = \"api\"\n\n[dependencies]\npluto_lib = \"^0.1\"\n",
+    );
+    w("api/src/lib.rs", "pub fn hooks() {}\n");
+    w(
+        "target/pluto-lib/release.json",
+        r#"{"tag": "pluto-lib-v0.1.0", "version": "0.1.0", "horizon": "441f"}"#,
+    );
+    w(
+        "target/pluto-lib/api/src/lib.rs",
+        "mod exports;\npub mod pure;\npub use crate::exports::*;\n",
+    );
+    w(
+        "target/pluto-lib/api/src/exports.rs",
+        "pub use crate::pure::networking_api_v1::{self, PlayerConnection, ServerPlayConnectionEvents};\n",
+    );
+    w("target/pluto-lib/api/src/pure/mod.rs", "pub mod networking_api_v1;\n");
+    w(
+        "target/horizon-dev/pluto-lib-v0.1.0/pluto_lib/horizon-native.json",
+        r#"{"schema": 1, "id": "pluto_lib", "version": "0.1.0"}"#,
+    );
+    w(
+        "target/pluto-lib/api/src/pure/networking_api_v1.rs",
+        "/// What a connection callback receives.\npub struct PlayerConnection;\n\n/// Fabric: `ServerPlayConnectionEvents`.\npub struct ServerPlayConnectionEvents;\n\nimpl ServerPlayConnectionEvents {\n    /// A player has joined the server.\n    pub const JOIN: &'static Event<PlayerConnection, ()> = &JOIN;\n}\n",
+    );
+    d
+}
+
+#[test]
+fn pluto_events_completion_and_hover() {
+    let d = pluto_project();
+    let (ext, ui) = start(d.path());
+
+    // PlutoLib のイベントを探す → 選ぶと登録の形を入れる（`use` が要らない形）。
+    block_on(ext.run_command("mod-tools.find-pluto-event"))
+        .unwrap()
+        .unwrap();
+    wait(|| !ui.lock().unwrap().picks.is_empty());
+    let (placeholder, keys) = ui.lock().unwrap().picks[0].clone();
+    assert!(placeholder.contains("0.1.0"), "{placeholder}");
+    assert_eq!(keys, ["ServerPlayConnectionEvents::JOIN"]);
+    block_on(ext.ui_event(
+        "$quickpick",
+        "pluto-event",
+        UiEvent::Submit("ServerPlayConnectionEvents::JOIN".into()),
+    ))
+    .unwrap()
+    .unwrap();
+    wait(|| !ui.lock().unwrap().inserted.is_empty());
+    assert_eq!(
+        ui.lock().unwrap().inserted[0],
+        "pluto_lib::ServerPlayConnectionEvents::JOIN.register(|player_connection| {\n        \n    });"
+    );
+
+    // `pluto_lib::` の後ろと、イベントの名前の補完。
+    let r = query(&ext, "$complete", "api/src/lib.rs", "fn x() {\n    pluto_lib::Ser");
+    assert!(
+        r.completions.iter().any(|c| c.label == "ServerPlayConnectionEvents"),
+        "{:?}",
+        r.completions
+    );
+    let r = query(
+        &ext,
+        "$complete",
+        "api/src/lib.rs",
+        "    pluto_lib::ServerPlayConnectionEvents::J",
+    );
+    let join = r.completions.iter().find(|c| c.label == "JOIN").expect("JOIN");
+    assert!(
+        join.insert_text
+            .as_deref()
+            .unwrap()
+            .starts_with("pluto_lib::ServerPlayConnectionEvents::JOIN.register(")
+    );
+    // ホバー: ソースの説明。
+    let text = "    pluto_lib::ServerPlayConnectionEvents::JOIN";
+    let r = query(&ext, "$hover", "api/src/lib.rs", text);
+    assert!(r.hover.unwrap().contains("has joined"));
+}
+
+#[test]
+fn build_and_run_stages_pluto_and_follows_settings() {
+    let d = pluto_project();
+    let (ext, ui) = start(d.path());
+    wait(|| !ui.lock().unwrap().run_configs.is_empty());
+    let (keys, selected) = ui.lock().unwrap().run_configs[0].clone();
+    assert_eq!(keys, ["run", "build", "$settings"]);
+    assert_eq!(selected, "run");
+
+    // 設定（ワールド）を変えると保存され、構成が作り直される。
+    block_on(ext.ui_event("run@settings", "world", UiEvent::Change("Test World".into())))
+        .unwrap()
+        .unwrap();
+    let saved = std::fs::read_to_string(d.path().join(".nucleus/mod-tools.json")).unwrap();
+    assert!(saved.contains("Test World"), "{saved}");
+    let r = block_on(ext.render("run@settings")).unwrap().unwrap();
+    runtime::validate_tree(&r.nodes).unwrap();
+    assert!(r.fields.contains_key("profile"));
+
+    // ▶: Mod を PlutoLib の隣に写してから、native-build（dev）→ play。写すのは .hnmod に入るものだけ。
+    let _ = block_on(ext.run_command("mod-tools.run")).unwrap();
+    let staged = d.path().join("target/horizon-dev/pluto-lib-v0.1.0/greeter");
+    assert!(staged.join("horizon-mixin.toml").is_file());
+    assert!(staged.join("api/src/lib.rs").is_file());
+    assert!(!staged.join("target").exists());
+    assert!(!staged.join(".nucleus").exists());
 }

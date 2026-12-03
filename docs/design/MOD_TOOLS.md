@@ -123,7 +123,13 @@ GUI の配置のファイル（`*.screen.json`）を開くと、**エディタ�
 ### 3.6 作ったもの（実装のメモ）
 
 - ソースは `extensions-src/mod-tools`、配る形は `package/`（`build.sh` で WASM を作る）。組み込みではない。
-- 起動の構成の `.nucleus/launch.json` と ⚙ のフォームは、まだ作っていない（道具の既定の動きで足りるため）。
+- 起動の設定は `.nucleus/mod-tools.json`（`launch.json` ではなく、決まった項目だけ）。タイトルバーの構成の一覧の最後の「Run Settings…」でタブのフォームを開く。
+- 速く起動するために調べたこと（2026-12-03、Horizon と Sunrise のソースとドキュメント）:
+  - Horizon のコードの Mod: `native-build` はビルドの前に「Up to date（何もしない）・Incremental（変わったクレートだけ）・First build（全部、数分）」を決める。`--profile dev` は `horizon-client` だけを opt-level 0 にし、Mod の変更の再ビルドが約 6 倍速い（ゲームは最大 2 倍遅い）。`performance` とキャッシュを分け合う。`native-build <フォルダ>` はそのフォルダの Mod だけでビルドし、インスタンスに入れた Mod は使わないので、依存（PlutoLib）は隣に並べて渡す。ローカルのフォルダをインスタンスに入れるコマンドは無い。
+  - `horizon-launcher play --world <W> [--creative]` はタイトル画面を飛ばしてワールドを開く（無ければ作る）。`--arg` でゲームに引数。
+  - Horizon のデータの Mod: `cargo horizon-mod run` は `horizon-client --dev-mod <.hmod>`、`--` の後ろはゲームへ。
+  - Sunrise: `build`・`run` は Mod だけを SDK の作り済みのゲームに対してコンパイルする（SDK はユーザーごとのキャッシュ）。`run` は `--resources` が要る。ワールドとログは `target/sunrise-mod/run/` に残る。`--` の後ろの `--world W --creative` で直接ワールドへ。依存は `--with`。
+- PlutoLib は手で書いた一覧を持たず、リリースの `pluto-lib.hnmod`（中に `mixins/pluto_lib/api/src/` の Rust）から読む（ランチャーが依存を Cargo に足すのはビルドのときだけなので、rust-analyzer には見えない）。
 - `*.screen.json` の形:
 
 ```json
@@ -144,7 +150,7 @@ GUI の配置のファイル（`*.screen.json`）を開くと、**エディタ�
 - 書き出すもの: Horizon は `data/<id>/horizon/menu/<name>.json`（`slots`・`data_slots`・`results`）、コードの Mod なら
   API のクレートの `src/screens/<name>.rs`（位置の定数）。Sunrise のコードの Mod は `src/screens/<name>.rs`
   （`mount` でボタンと入力欄を置き、`draw` で板とスロットの枠を描く）。
-- 本体に足したもの（API 1.6.0）: `list-dir`、`ui.pane`、選ばれたフォルダの読み書き、拡張機能のタブへの Ctrl+S。
+- 本体に足したもの（API 1.6.0）: `list-dir`、`ui.pane`、選ばれたフォルダの読み書き、拡張機能のタブへの Ctrl+S、`granted-folders`（選ばれたフォルダを覚える）、`fetch`（HTTPS で取る）。
 
 ## 4. 本体（拡張機能 API）に足すもの
 

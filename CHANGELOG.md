@@ -24,11 +24,14 @@
   - 補完とホバー（`contributes.completions`、`ui.complete`・`ui.hover`。言語サーバーのものと合わせて出す）
   - タイトルバーの実行の選択と ▶（`host.set-run-configs`）、ようこその画面の項目（`contributes.welcome`）
   - フォルダの中身を読む（`host.list-dir`）、決まった幅の欄（`ui.pane`）、横並びの `grow` で画面を左右に分ける
+  - HTTPS で取ってくる（`host.fetch`、`network` の権限のホストだけ）。`pick-folder` で選ばれたフォルダを次の起動でも覚える（`host.granted-folders`）
   - `pick-folder` で選ばれたフォルダの中のファイルも読み書きできる、`write-file` は親のフォルダを作る
   - `open-file` に行を付けると、Custom Editor のあるファイルでもテキストで開く
 - Horizon / Sunrise Mod Tools（公式の拡張機能、拡張機能の画面から入れる）:
   - 新しい Mod を作るフォーム（エディタのタブ）。Sunrise・Horizon、データ・コードを選び、公式の道具で作って開く。PlutoLib（Horizon）も選べる
   - タイトルバーで check・build・run を選んで ▶。出力は出力パネル、エラーと警告は問題パネルとエディタに
+  - ▶ を速く: 開くワールドを決めてタイトル画面を飛ばす。Horizon のコードの Mod は「Build & Run」（ゲームがビルド済みなら Mod の変えたところだけ再ビルド、既定は再ビルドの速い dev）。設定は構成の一覧の「Run Settings…」
+  - PlutoLib: 使うと決めると、リリースページから対応した版を取ってきて依存に書き、ゲームに入れる。そのソースからイベントを探して入れる（「Mod: Find PlutoLib Event…」）、`pluto_lib::` の補完とホバー
   - hook を探して入れる（SDK の実物から。NeoForge・Fabric での名前でも探せる）
   - マニフェスト・データの JSON・Rust の hook の補完とホバー。無いテクスチャやモデルを保存のときに知らせる
   - GUI エディタ（`*.screen.json`）: 部品を置いて動かし、プレビューで試し、Horizon のメニューの型と Sunrise の画面のコードを書き出す

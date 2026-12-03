@@ -183,7 +183,9 @@ mod net {
             return Err(format!("ID `{id}` が正しくない"));
         }
         let dir = dest_root.join(id);
-        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        crate::runtime::grants::forget(id);
+        Ok(())
     }
 
     fn tempfile_dir(root: &Path) -> Result<PathBuf, String> {

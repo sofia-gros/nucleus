@@ -192,8 +192,8 @@ fn create(m: &mut NewMod) {
     }
 }
 
-/// `$task` の `new` が終わった。
-pub fn finished(m: &mut NewMod, code: i32, output: &str) {
+/// `$task` の `new` が終わった。作れたら、作ったフォルダ。
+pub fn finished(m: &mut NewMod, code: i32, output: &str) -> Option<String> {
     m.busy = false;
     if code != 0 {
         let lower = output.to_ascii_lowercase();
@@ -204,15 +204,16 @@ pub fn finished(m: &mut NewMod, code: i32, output: &str) {
             .find(|l| l.trim_start().starts_with("error"))
             .unwrap_or("The tool stopped with an error. See the Output panel.");
         m.error = Some(last.trim().to_string());
-        return;
+        return None;
     }
-    let Some(target) = m.target() else { return };
+    let target = m.target()?;
     if let Err(e) = finish_files(m, &target) {
         host::notify(host::NotificationLevel::Warning, &format!("The mod was made, but: {e}"));
     }
     if let Err(e) = host::open_folder(&target) {
         m.error = Some(e);
     }
+    Some(target)
 }
 
 /// 道具が作ったマニフェストに、作者・説明・PlutoLib を書き足す。

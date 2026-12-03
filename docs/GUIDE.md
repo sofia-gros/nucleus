@@ -55,7 +55,11 @@ macOS では Ctrl の代わりに Cmd です。
 「Horizon / Sunrise Mod Tools」を入れると、ようこその画面に「New Horizon / Sunrise mod」が出ます。
 
 - **作る**: 遊ぶ場所と種類を選び、名前と場所を決めて「Create」。公式の道具（`cargo sunrise-mod` / `cargo horizon-mod`）が作り、終わるとそのフォルダが開きます。道具が入っていなければ、入れ方が出ます。
-- **動かす**: タイトルバーの右で「Sunrise: Run」「Check」「Build」などを選んで ▶。出力は下の「出力」、エラーは「問題」に出ます。
+- **動かす**: タイトルバーの右で「Sunrise: Run」「Horizon: Build & Run」「Check」などを選んで ▶。出力は下の「出力」、エラーは「問題」に出ます。
+  - 同じ一覧の「Run Settings…」で、▶ で開くワールド（タイトル画面を飛ばしてすぐ遊べる。既定は「Dev」のクリエイティブ）などを決めます。
+  - Horizon のコードの Mod: 最初の一度だけゲーム全体をビルドします（数分）。そのあとは Mod が変えたところだけを再ビルドし、変えていなければすぐに起動します。ビルドの種類「Dev」（既定）は再ビルドが約 6 倍速い代わりにゲームが少し遅くなります。ビルドは選んだインスタンスで遊ぶものを置き換えるので、開発用のインスタンス（`horizon-launcher instance create "Mod Dev"`）を作って設定で選ぶのがおすすめです。
+  - Sunrise のコードの Mod: Mod だけをコンパイルします（ゲームはビルドしません）。最初に、`sunrise-prepare --prepare --output <フォルダ>` で作ったリソースのフォルダを設定で選んでください。
+- **PlutoLib を使う**（Horizon のコードの Mod）: 作成のフォームで「Use PlutoLib」を選ぶか、「Mod: Add PlutoLib Dependency」を実行すると、リリースページから対応した版を取ってきて、`horizon-mixin.toml` に書き、ゲームに入れます。「Mod: Find PlutoLib Event…」でイベントを探して入れられ、`pluto_lib::` の後ろで補完が出ます。
 - **hook を入れる**: `impl Hooks for …` の中で `fn ` と打つと候補が出ます。コマンドパレットの「Mod: Find Hook…」では説明や NeoForge・Fabric での名前でも探せます（先に一度 Check して SDK を取ってきてください）。
 - **GUI を作る**: 「Mod: New GUI Layout…」で雛形を選ぶと `gui/<名前>.screen.json` ができ、GUI エディタで開きます。左の部品を押してから画面を押すと置けます。「Preview」で試し、「Generate code」でコードを書き出します。
 

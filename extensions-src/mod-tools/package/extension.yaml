@@ -1,21 +1,25 @@
 # 公式の Horizon / Sunrise Mod Tools（ソースは extensions-src/mod-tools、組み込みではなく公開リポジトリから入れる）。API 1.6.0。
 # Mod の作成のフォーム、タイトルバーの実行（check・build・run）、hook を探す、マニフェストとデータの補完、
-# GUI エディタ（*.screen.json）。手で書いた API の一覧は持たず、いつもプロジェクトの SDK を読む。
+# GUI エディタ（*.screen.json）、PlutoLib（リリースページから取って入れ、そのソースでイベントを探す・補完する）。
+# 手で書いた API の一覧は持たず、いつもプロジェクトの SDK と PlutoLib のソースを読む。
+# network: PlutoLib のリリースの一覧（api.github.com）と pluto-lib.hnmod（github.com）。
 id: nucleus.mod-tools
 name: Horizon / Sunrise Mod Tools
 version: 1.0.0
 publisher: nucleus
-description: Make, build and run Horizon and Sunrise mods — a new-mod form, run configurations, hook search, manifest and data completion, and a GUI layout editor.
+description: Make, build and run Horizon and Sunrise mods — a new-mod form, run configurations, hook and PlutoLib event search, manifest, data and PlutoLib completion, and a GUI layout editor.
 api: { core: 1, ui: 1 }
 permissions:
   workspace: [fs.read, fs.write]
   editor: [read, edit, diagnostics]
   ui: [tab, statusbar, dialog, titlebar]
   process: [cargo, horizon-launcher]
+  network: [api.github.com, github.com]
 contributes:
   views:
     - { id: new, title: New Mod, icon: package, location: tab }
     - { id: screen, title: GUI Layout, icon: layout-template, location: tab }
+    - { id: run, title: Run Settings, icon: settings, location: tab }
   custom_editors:
     - { view: screen, patterns: ["*.screen.json"] }
   commands:
@@ -26,7 +30,9 @@ contributes:
     - { id: mod-tools.check, title: "Mod: Check" }
     - { id: mod-tools.build, title: "Mod: Build" }
     - { id: mod-tools.stop, title: "Mod: Stop" }
+    - { id: mod-tools.run-settings, title: "Mod: Run Settings…" }
     - { id: mod-tools.add-pluto, title: "Mod: Add PlutoLib Dependency" }
+    - { id: mod-tools.find-pluto-event, title: "Mod: Find PlutoLib Event…" }
   welcome:
     - { title: "New Horizon / Sunrise mod", description: "Content or Rust code, with the official tools", icon: package, command: mod-tools.new }
   completions:

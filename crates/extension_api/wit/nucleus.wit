@@ -12,7 +12,8 @@
 //        ターミナルで実行・出力パネルに流して実行（host.run-in-terminal・spawn-task）、問題（host.set-diagnostics）、
 //        補完とホバー（`contributes.completions`、ui.complete・hover）、カーソルに挿入（host.insert-text）、
 //        タイトルバーの実行（host.set-run-configs）、ようこその画面（`contributes.welcome`）、host.open-folder、
-//        host.list-dir、ui.pane（決まった幅の欄）。
+//        host.list-dir、ui.pane（決まった幅の欄）、host.granted-folders（選ばれたフォルダは次の起動でも覚えている）、
+//        host.fetch（HTTPS で取ってくる、`network` の権限）。
 package nucleus:extension@1.6.0;
 
 /// Host（Nucleus）が Extension に提供する関数。呼ぶには extension.yaml で権限を宣言する。
@@ -172,6 +173,17 @@ interface host {
     /// やめたら何も来ない。選ばれたフォルダの中は、ワークスペースの外でも（絶対パスで）`read-file`・`write-file`・
     /// `read-binary`・`list-dir`、`cwd`、`open-folder` に使える。
     pick-folder: func(view: string, key: string, title: string);
+
+    /// `pick-folder` で選ばれ、覚えているフォルダの絶対パス（1.6.0、権限不要）。選ばれたフォルダは Extension ごとに
+    /// 次の起動でも覚えている（新しいものが後ろ、最大 32、アンインストールで消える）。選び直さずに前のフォルダを使える。
+    granted-folders: func() -> list<string>;
+
+    /// HTTPS で取ってくる（`network: [<ホスト名>]`、1.6.0）。URL のホストが権限にあること（転送先は問わない）。上限 64 MiB。
+    /// 裏で取り、終わると `handle-ui-event("$fetch", key, submit(json))`。json は成功なら
+    /// `{"size": バイト数, "sha256": "16 進", "body": "本文"}`、失敗なら `{"error": "理由"}`。
+    /// `save-to` を渡すと本文はファイルに書き（`workspace: [fs.write]`、`write-file` と同じ場所だけ）、json に `body` は無い。
+    /// `save-to` が無いときの本文は UTF-8 の文字（8 MiB まで）。
+    fetch: func(key: string, url: string, save-to: option<string>);
 
     /// 候補から 1 つ選ぶ画面を出す（`ui: [dialog]`、1.6.0）。選ばれたら `handle-ui-event("$quickpick", key, submit(choice の key))`。
     quick-pick: func(key: string, placeholder: string, items: list<choice>);

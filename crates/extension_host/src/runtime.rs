@@ -368,6 +368,7 @@ impl Instance {
         bindings::Extension::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(|e| e.to_string())?;
         // 標準出力・標準エラーは捨てる（ログには `host.log` を使う）。ファイル・ネットワークは渡さない。
         let wasi = WasiCtxBuilder::new().build();
+        let manifest_id = manifest.id.clone();
         let state = State {
             manifest,
             host,
@@ -379,7 +380,7 @@ impl Instance {
             form_fields: HashMap::new(),
             panes: HashMap::new(),
             query: ui::QueryResult::default(),
-            granted: Arc::default(),
+            granted: Arc::new(std::sync::Mutex::new(grants::load(&manifest_id))),
             tasks,
             wasi,
             table: ResourceTable::new(),
@@ -1190,6 +1191,7 @@ impl host::Host for State {
         }
         // 答えは別のスレッドで待ち、選ばれたら自分に `submit` を送る（その間も Extension は動く）。
         let (calls, granted) = (self.calls.clone(), self.granted.clone());
+        let id = self.manifest.id.clone();
         let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
             let Ok(Some(path)) = futures::executor::block_on(rx) else {
                 return;
@@ -1202,10 +1204,72 @@ impl host::Host for State {
                 let real = p.canonicalize().unwrap_or_else(|_| p.clone());
                 if !g.contains(&real) {
                     g.push(real);
+                    // 覚えておく（次の起動でも、選び直さずに使える）。古いものから消す。
+                    if g.len() > grants::MAX {
+                        g.remove(0);
+                    }
+                    grants::save(&id, &g);
                 }
             }
             send_self(&calls, view, key, ui::UiEvent::Submit(path));
         });
+    }
+
+    fn fetch(&mut self, key: String, url: String, save_to: Option<String>) {
+        let calls = self.calls.clone();
+        let answer = move |calls: &TimerSender, key: String, v: serde_json::Value| {
+            send_self(calls, "$fetch".into(), key, ui::UiEvent::Submit(v.to_string()));
+        };
+        let checked = (|| -> Result<Option<PathBuf>, String> {
+            let host = fetch_host(&url)?;
+            self.require("network", &host)?;
+            save_to
+                .as_deref()
+                .map(|p| {
+                    self.require("workspace", "fs.write")?;
+                    self.resolve_dir(p)
+                })
+                .transpose()
+        })();
+        let dest = match checked {
+            Ok(d) => d,
+            Err(e) => return answer(&calls, key, serde_json::json!({ "error": e })),
+        };
+        let _ = std::thread::Builder::new().name("ext-fetch".into()).spawn(move || {
+            let v = match crate::registry::fetch(&url, 64 << 20) {
+                Err(e) => serde_json::json!({ "error": e }),
+                Ok(bytes) => {
+                    let mut v = serde_json::json!({
+                        "size": bytes.len(),
+                        "sha256": crate::registry::sha256_hex(&bytes),
+                    });
+                    match dest {
+                        Some(p) => {
+                            let r = p
+                                .parent()
+                                .map_or(Ok(()), std::fs::create_dir_all)
+                                .and_then(|_| std::fs::write(&p, &bytes));
+                            if let Err(e) = r {
+                                v = serde_json::json!({ "error": format!("{}: {e}", p.display()) });
+                            }
+                        }
+                        None if bytes.len() > 8 << 20 => {
+                            v = serde_json::json!({ "error": "8 MiB を超える（save-to に書く）" });
+                        }
+                        None => v["body"] = String::from_utf8_lossy(&bytes).into_owned().into(),
+                    }
+                    v
+                }
+            };
+            answer(&calls, key, v);
+        });
+    }
+
+    fn granted_folders(&mut self) -> Vec<String> {
+        self.granted
+            .lock()
+            .map(|g| g.iter().map(|p| p.to_string_lossy().into_owned()).collect())
+            .unwrap_or_default()
     }
 
     fn quick_pick(&mut self, key: String, placeholder: String, items: Vec<host::Choice>) {
@@ -1458,6 +1522,18 @@ impl host::Host for State {
 const TASK_TAIL: usize = 64 * 1024;
 
 /// 自分（Extension のスレッド）に UI のイベントを送る。
+/// `fetch` の URL のホスト名（`https://` だけ、ユーザー名やポートは付けない）。
+fn fetch_host(url: &str) -> Result<String, String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| format!("`{url}`: https:// の URL だけ取れる"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.is_empty() || host.contains(['@', ':']) {
+        return Err(format!("`{url}`: ホスト名だけを書く（ユーザー名・ポートは不可）"));
+    }
+    Ok(host.to_ascii_lowercase())
+}
+
 fn send_self(calls: &TimerSender, view: String, key: String, event: ui::UiEvent) {
     let sender = calls.lock().ok().and_then(|c| c.clone());
     if let Some(sender) = sender {
@@ -1559,6 +1635,16 @@ mod tests {
     }
 
     #[test]
+    fn fetch_takes_https_hosts_only() {
+        assert_eq!(fetch_host("https://API.github.com/repos/x").unwrap(), "api.github.com");
+        assert_eq!(fetch_host("https://github.com").unwrap(), "github.com");
+        assert!(fetch_host("http://github.com/x").is_err());
+        assert!(fetch_host("https://user@github.com/x").is_err());
+        assert!(fetch_host("https://github.com:8443/x").is_err());
+        assert!(fetch_host("https:///x").is_err());
+    }
+
+    #[test]
     fn trees_must_be_well_formed() {
         assert!(validate_tree(&[node(vec![1, 2]), node(vec![]), node(vec![])]).is_ok());
         assert!(validate_tree(&[]).is_err());
@@ -1581,6 +1667,79 @@ mod tests {
         {
             std::os::unix::fs::symlink("/etc", root.join("link")).unwrap();
             assert!(confine(root, "link/passwd").is_err());
+        }
+    }
+}
+
+/// `pick-folder` で利用者が選んだフォルダを、Extension ごとに覚えておく（`<データ>/nucleus/extension-grants/<id>.json`）。
+/// Extension を消すと一緒に消す（[`grants::forget`]）。
+pub mod grants {
+    use std::path::{Path, PathBuf};
+
+    /// 1 つの Extension が覚えておけるフォルダの数。
+    pub const MAX: usize = 32;
+
+    fn file(id: &str) -> Option<PathBuf> {
+        if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
+            return None;
+        }
+        Some(
+            dirs::data_dir()?
+                .join("nucleus")
+                .join("extension-grants")
+                .join(format!("{id}.json")),
+        )
+    }
+
+    /// 覚えているフォルダ（まだあるものだけ）。
+    pub fn load(id: &str) -> Vec<PathBuf> {
+        file(id).map(|f| read(&f)).unwrap_or_default()
+    }
+
+    pub(crate) fn read(f: &Path) -> Vec<PathBuf> {
+        let Ok(text) = std::fs::read_to_string(f) else {
+            return Vec::new();
+        };
+        let list: Vec<PathBuf> = serde_json::from_str(&text).unwrap_or_default();
+        list.into_iter()
+            .filter(|p| p.is_absolute() && p.is_dir())
+            .take(MAX)
+            .collect()
+    }
+
+    pub fn save(id: &str, list: &[PathBuf]) {
+        let Some(f) = file(id) else { return };
+        write(&f, list);
+    }
+
+    pub(crate) fn write(f: &Path, list: &[PathBuf]) {
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(list) {
+            let _ = std::fs::write(f, text);
+        }
+    }
+
+    /// Extension を消したとき、覚えていたフォルダも忘れる。
+    pub fn forget(id: &str) {
+        if let Some(f) = file(id) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn remembers_existing_folders_only() {
+            let d = tempfile::tempdir().unwrap();
+            let f = d.path().join("x.json");
+            let gone = d.path().join("gone");
+            write(&f, &[d.path().to_path_buf(), gone]);
+            assert_eq!(read(&f), vec![d.path().to_path_buf()]);
+            assert!(file("../x").is_none());
         }
     }
 }
