@@ -1,0 +1,140 @@
+{
+  "Single-file component": {
+    "prefix": "vbase",
+    "body": [
+      "<script setup lang=\"ts\">",
+      "$0",
+      "</script>",
+      "",
+      "<template>",
+      "\t<div></div>",
+      "</template>",
+      "",
+      "<style scoped>",
+      "</style>"
+    ],
+    "description": "A <script setup> component"
+  },
+  "Script setup": {
+    "prefix": "vscript",
+    "body": [
+      "<script setup lang=\"${1:ts}\">",
+      "$0",
+      "</script>"
+    ],
+    "description": "A <script setup> block"
+  },
+  "Template": {
+    "prefix": "vtemplate",
+    "body": [
+      "<template>",
+      "\t$0",
+      "</template>"
+    ],
+    "description": "A template block"
+  },
+  "Style scoped": {
+    "prefix": "vstyle",
+    "body": [
+      "<style scoped>",
+      "$0",
+      "</style>"
+    ],
+    "description": "A scoped style block"
+  },
+  "ref": {
+    "prefix": "vref",
+    "body": [
+      "const ${1:count} = ref(${2:0});"
+    ],
+    "description": "A reactive ref"
+  },
+  "reactive": {
+    "prefix": "vreactive",
+    "body": [
+      "const ${1:state} = reactive({ ${2:key}: ${3:value} });"
+    ],
+    "description": "A reactive object"
+  },
+  "computed": {
+    "prefix": "vcomputed",
+    "body": [
+      "const ${1:double} = computed(() => ${2:count.value * 2});"
+    ],
+    "description": "A computed value"
+  },
+  "watch": {
+    "prefix": "vwatch",
+    "body": [
+      "watch(${1:source}, (${2:value}) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "Watch a source"
+  },
+  "onMounted": {
+    "prefix": "vmounted",
+    "body": [
+      "onMounted(() => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "Run after mounting"
+  },
+  "defineProps": {
+    "prefix": "vprops",
+    "body": [
+      "const props = defineProps<{ ${1:title}: ${2:string} }>();"
+    ],
+    "description": "Declare props"
+  },
+  "defineEmits": {
+    "prefix": "vemits",
+    "body": [
+      "const emit = defineEmits<{ ${1:change}: [${2:value: string}] }>();"
+    ],
+    "description": "Declare events"
+  },
+  "defineModel": {
+    "prefix": "vmodel",
+    "body": [
+      "const ${1:model} = defineModel<${2:string}>();"
+    ],
+    "description": "A v-model binding"
+  },
+  "v-for": {
+    "prefix": "vfor",
+    "body": [
+      "<${1:li} v-for=\"${2:item} in ${3:items}\" :key=\"${2:item}.id\">$0</${1:li}>"
+    ],
+    "description": "Render a list"
+  },
+  "v-if": {
+    "prefix": "vif",
+    "body": [
+      "<${1:div} v-if=\"${2:condition}\">$0</${1:div}>"
+    ],
+    "description": "Render when a condition holds"
+  },
+  "v-model": {
+    "prefix": "vinput",
+    "body": [
+      "<input v-model=\"${1:value}\" />"
+    ],
+    "description": "An input bound with v-model"
+  },
+  "Event handler": {
+    "prefix": "von",
+    "body": [
+      "@${1:click}=\"${2:handler}\""
+    ],
+    "description": "Listen to an event"
+  },
+  "Import Vue": {
+    "prefix": "vimport",
+    "body": [
+      "import { ${1:ref} } from \"vue\";"
+    ],
+    "description": "Import from Vue"
+  }
+}

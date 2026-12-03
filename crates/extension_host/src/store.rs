@@ -261,6 +261,11 @@ impl ExtensionStore {
         self.enabled().flat_map(|e| e.themes.iter())
     }
 
+    /// 有効な Extension が提供するアイコンテーマ。
+    pub fn icon_themes(&self) -> impl Iterator<Item = &crate::icon_theme::IconTheme> {
+        self.enabled().flat_map(|e| e.icon_themes.iter())
+    }
+
     /// 有効な Extension が提供するビュー。
     pub fn views(&self) -> Vec<ExtensionView> {
         self.enabled()

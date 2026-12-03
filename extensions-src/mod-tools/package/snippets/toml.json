@@ -1,0 +1,55 @@
+{
+  "Horizon: injection": {
+    "prefix": "hz-injection",
+    "body": [
+      "[[injection]]",
+      "id = \"${1:my-hook}\"",
+      "hook = \"${2:frame}\"",
+      "hook_version = ${3:1}",
+      "kind = \"${4|HEAD,RETURN,BEFORE_CALL,MODIFY_ARG,OVERWRITE|}\"",
+      "helper = \"${5:my-hook.rs}\"",
+      "bindings = []"
+    ],
+    "description": "horizon-mixin.toml: inject at a named hook point"
+  },
+  "Horizon: api crate": {
+    "prefix": "hz-api",
+    "body": [
+      "[api]",
+      "path = \"${1:api}\""
+    ],
+    "description": "horizon-mixin.toml: the trait mod package"
+  },
+  "Horizon: crate": {
+    "prefix": "hz-crate",
+    "body": [
+      "[[crate]]",
+      "id = \"${1:engine}\"",
+      "path = \"${2:engine}\""
+    ],
+    "description": "horizon-mixin.toml: the mod's own crate"
+  },
+  "Horizon: compatibility": {
+    "prefix": "hz-compat",
+    "body": [
+      "[compatibility]",
+      "horizon_revision = \"${1:commit}\""
+    ],
+    "description": "horizon-mixin.toml: the Horizon commit it builds on"
+  },
+  "PlutoLib dependency": {
+    "prefix": "pl-dep",
+    "body": [
+      "[dependencies]",
+      "pluto_lib = \"${1:^0.1}\""
+    ],
+    "description": "horizon-mixin.toml: depend on PlutoLib"
+  },
+  "Optional dependency": {
+    "prefix": "hz-optional",
+    "body": [
+      "${1:extra_mod} = { version = \"${2:^1}\", optional = true }"
+    ],
+    "description": "horizon-mixin.toml: an optional dependency (guard with #[cfg(feature = \"…\")])"
+  }
+}

@@ -16,7 +16,10 @@ actions!(
 /// 言語ごとの行コメントの印（ないものは切り替えない）。
 pub(crate) fn line_comment(language: &str) -> Option<&'static str> {
     Some(match language {
-        "rust" | "c" | "cpp" | "go" | "javascript" | "typescript" | "tsx" | "jsx" | "jsonc" | "scss" => "//",
+        "rust" | "c" | "cpp" | "go" | "javascript" | "typescript" | "tsx" | "jsx" | "jsonc" | "scss" | "zig"
+        | "java" | "kotlin" | "csharp" | "php" => "//",
+        "lua" | "sql" => "--",
+        "powershell" | "ruby" | "ini" => "#",
         "python" | "bash" | "toml" | "yaml" | "make" | "cmake" | "dockerfile" => "#",
         _ => return None,
     })

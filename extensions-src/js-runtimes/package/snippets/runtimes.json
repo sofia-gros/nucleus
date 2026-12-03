@@ -1,0 +1,197 @@
+{
+  "Node: import fs": {
+    "prefix": "node-fs",
+    "body": [
+      "import { readFile, writeFile } from \"node:fs/promises\";"
+    ],
+    "description": "Import the promise fs API (Node.js)"
+  },
+  "Node: read file": {
+    "prefix": "node-read",
+    "body": [
+      "const ${1:text} = await readFile(${2:\"file.txt\"}, \"utf8\");"
+    ],
+    "description": "Read a text file (Node.js)"
+  },
+  "Node: HTTP server": {
+    "prefix": "node-http",
+    "body": [
+      "import { createServer } from \"node:http\";",
+      "",
+      "createServer((req, res) => {",
+      "\tres.writeHead(200, { \"content-type\": \"text/plain\" });",
+      "\tres.end(${1:\"Hello\"});",
+      "}).listen(${2:3000});"
+    ],
+    "description": "An HTTP server (Node.js)"
+  },
+  "Node: path from module": {
+    "prefix": "node-dirname",
+    "body": [
+      "import { fileURLToPath } from \"node:url\";",
+      "import { dirname } from \"node:path\";",
+      "const __dirname = dirname(fileURLToPath(import.meta.url));"
+    ],
+    "description": "__dirname in an ES module (Node.js)"
+  },
+  "Node: test": {
+    "prefix": "node-test",
+    "body": [
+      "import { test } from \"node:test\";",
+      "import assert from \"node:assert/strict\";",
+      "",
+      "test(\"${1:name}\", () => {",
+      "\tassert.equal(${2:actual}, ${3:expected});",
+      "});"
+    ],
+    "description": "A node:test test"
+  },
+  "Node: env": {
+    "prefix": "node-env",
+    "body": [
+      "const ${1:value} = process.env.${2:NAME} ?? ${3:\"default\"};"
+    ],
+    "description": "Read an environment variable (Node.js)"
+  },
+  "Node: args": {
+    "prefix": "node-args",
+    "body": [
+      "const ${1:args} = process.argv.slice(2);"
+    ],
+    "description": "Command line arguments (Node.js)"
+  },
+  "Express app": {
+    "prefix": "express",
+    "body": [
+      "import express from \"express\";",
+      "",
+      "const app = express();",
+      "app.use(express.json());",
+      "",
+      "app.get(\"${1:/}\", (req, res) => {",
+      "\tres.json({ ${2:ok: true} });",
+      "});",
+      "",
+      "app.listen(${3:3000}, () => console.log(\"listening on ${3:3000}\"));"
+    ],
+    "description": "An Express server"
+  },
+  "Bun: serve": {
+    "prefix": "bun-serve",
+    "body": [
+      "Bun.serve({",
+      "\tport: ${1:3000},",
+      "\tfetch(req) {",
+      "\t\treturn new Response(${2:\"Hello\"});",
+      "\t},",
+      "});"
+    ],
+    "description": "An HTTP server (Bun)"
+  },
+  "Bun: read file": {
+    "prefix": "bun-file",
+    "body": [
+      "const ${1:text} = await Bun.file(${2:\"file.txt\"}).text();"
+    ],
+    "description": "Read a text file (Bun)"
+  },
+  "Bun: write file": {
+    "prefix": "bun-write",
+    "body": [
+      "await Bun.write(${1:\"file.txt\"}, ${2:data});"
+    ],
+    "description": "Write a file (Bun)"
+  },
+  "Bun: test": {
+    "prefix": "bun-test",
+    "body": [
+      "import { expect, test } from \"bun:test\";",
+      "",
+      "test(\"${1:name}\", () => {",
+      "\texpect(${2:actual}).toBe(${3:expected});",
+      "});"
+    ],
+    "description": "A bun:test test"
+  },
+  "Bun: shell": {
+    "prefix": "bun-shell",
+    "body": [
+      "import { \\$ } from \"bun\";",
+      "",
+      "await \\$`${1:ls -la}`;"
+    ],
+    "description": "Run a shell command (Bun)"
+  },
+  "Deno: serve": {
+    "prefix": "deno-serve",
+    "body": [
+      "Deno.serve({ port: ${1:8000} }, (req) => {",
+      "\treturn new Response(${2:\"Hello\"});",
+      "});"
+    ],
+    "description": "An HTTP server (Deno)"
+  },
+  "Deno: read file": {
+    "prefix": "deno-read",
+    "body": [
+      "const ${1:text} = await Deno.readTextFile(${2:\"file.txt\"});"
+    ],
+    "description": "Read a text file (Deno)"
+  },
+  "Deno: write file": {
+    "prefix": "deno-write",
+    "body": [
+      "await Deno.writeTextFile(${1:\"file.txt\"}, ${2:text});"
+    ],
+    "description": "Write a text file (Deno)"
+  },
+  "Deno: test": {
+    "prefix": "deno-test",
+    "body": [
+      "import { assertEquals } from \"jsr:@std/assert\";",
+      "",
+      "Deno.test(\"${1:name}\", () => {",
+      "\tassertEquals(${2:actual}, ${3:expected});",
+      "});"
+    ],
+    "description": "A Deno test"
+  },
+  "Deno: env": {
+    "prefix": "deno-env",
+    "body": [
+      "const ${1:value} = Deno.env.get(\"${2:NAME}\") ?? ${3:\"default\"};"
+    ],
+    "description": "Read an environment variable (Deno)"
+  },
+  "Deno: command": {
+    "prefix": "deno-cmd",
+    "body": [
+      "const { stdout } = await new Deno.Command(\"${1:git}\", { args: [${2:\"status\"}] }).output();",
+      "console.log(new TextDecoder().decode(stdout));"
+    ],
+    "description": "Run a subprocess (Deno)"
+  },
+  "Import JSR": {
+    "prefix": "jsr",
+    "body": [
+      "import { ${1:name} } from \"jsr:@${2:std/path}\";"
+    ],
+    "description": "Import a JSR package"
+  },
+  "Import npm": {
+    "prefix": "npm",
+    "body": [
+      "import ${1:name} from \"npm:${2:package}\";"
+    ],
+    "description": "Import an npm package (Deno, Bun)"
+  },
+  "import.meta.main": {
+    "prefix": "main",
+    "body": [
+      "if (import.meta.main) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Run only when this is the entry file (Deno, Bun)"
+  }
+}

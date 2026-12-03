@@ -50,6 +50,32 @@ macOS では Ctrl の代わりに Cmd です。
 
 拡張機能の画面（Ctrl+Shift+X）の「探す」から入れられます。入れた拡張機能は、止めたり消したりできます。
 
+### 言語の拡張機能（1.2.0 から）
+
+色付けはエディタに入っています（Rust・TOML・YAML・JSON・Markdown・JavaScript・TypeScript・Python・Go・C・C++・CSS・HTML・
+Java・Kotlin・C#・Lua・PHP・Ruby・SQL・PowerShell・ini・Makefile・CMake・diff・シェル）。言語の拡張機能は、言語サーバー
+（エラー・補完・定義へ移動など）の起動の仕方とスニペットを足します。言語サーバーは別に入れて、PATH に置いてください。
+
+| 拡張機能 | 言語サーバー（入れ方の例） |
+|---|---|
+| Rust | `rust-analyzer`（`rustup component add rust-analyzer`） |
+| YAML | `yaml-language-server`（`npm i -g yaml-language-server`） |
+| TOML | `taplo`（`cargo install taplo-cli --locked`） |
+| INI / Config | なし（スニペットだけ） |
+| PowerShell | なし（スニペットだけ） |
+| JavaScript / TypeScript | `typescript-language-server`（`npm i -g typescript-language-server typescript`） |
+| Java | `jdtls`（`brew install jdtls` など。Java 21 以降） |
+| HTML・CSS / SCSS・JSON | `vscode-html-language-server` ほか（`npm i -g vscode-langservers-extracted`） |
+| Python | `pyright-langserver`（`npm i -g pyright`） |
+| Go | `gopls`（`go install golang.org/x/tools/gopls@latest`） |
+| C / C++ | `clangd`（LLVM） |
+| Shell Script | `bash-language-server`（`npm i -g bash-language-server`） |
+| Lua | `lua-language-server` |
+| Markdown | `marksman` |
+
+**スニペット**: 補完の一覧に「スニペット」の印で出ます。選ぶと、最初に打つところ（`${1:名前}` の名前）が選ばれた状態になり、
+2 行目からは今の行のインデントにそろいます（Tab で次の場所へ移る機能はまだありません）。言語サーバーのスニペットも同じように入ります。
+
 ### Horizon / Sunrise の Mod を作る
 
 「Horizon / Sunrise Mod Tools」を入れると、ようこその画面に「New Horizon / Sunrise mod」が出ます。
@@ -60,6 +86,7 @@ macOS では Ctrl の代わりに Cmd です。
   - Horizon のコードの Mod: 最初の一度だけゲーム全体をビルドします（数分）。そのあとは Mod が変えたところだけを再ビルドし、変えていなければすぐに起動します。ビルドの種類「Dev」（既定）は再ビルドが約 6 倍速い代わりにゲームが少し遅くなります。ビルドは選んだインスタンスで遊ぶものを置き換えるので、開発用のインスタンス（`horizon-launcher instance create "Mod Dev"`）を作って設定で選ぶのがおすすめです。
   - Sunrise のコードの Mod: Mod だけをコンパイルします（ゲームはビルドしません）。最初に、`sunrise-prepare --prepare --output <フォルダ>` で作ったリソースのフォルダを設定で選んでください。
 - **PlutoLib を使う**（Horizon のコードの Mod）: 作成のフォームで「Use PlutoLib」を選ぶか、「Mod: Add PlutoLib Dependency」を実行すると、リリースページから対応した版を取ってきて、`horizon-mixin.toml` に書き、ゲームに入れます。「Mod: Find PlutoLib Event…」でイベントを探して入れられ、`pluto_lib::` の後ろで補完が出ます。
+- **スニペット**: Sunrise は `sr-`（`sr-mod`・`sr-join`・`sr-command`・`sr-block` など）、Horizon は `hz-`（`hz-mod`・`hz-damage`、`horizon-mixin.toml` では `hz-injection`）、PlutoLib は `pl-`（`pl-mod`・`pl-join`・`pl-command`・`pl-loot` など）と打つと出ます。
 - **hook を入れる**: `impl Hooks for …` の中で `fn ` と打つと候補が出ます。コマンドパレットの「Mod: Find Hook…」では説明や NeoForge・Fabric での名前でも探せます（先に一度 Check して SDK を取ってきてください）。
 - **GUI を作る**: 「Mod: New GUI Layout…」で雛形を選ぶと `gui/<名前>.screen.json` ができ、GUI エディタで開きます。左の部品を押してから画面を押すと置けます。「Preview」で試し、「Generate code」でコードを書き出します。
 

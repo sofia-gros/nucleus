@@ -283,7 +283,9 @@ pub fn language_for(path: &Path) -> String {
         "md" | "markdown" | "mdx" => "markdown",
         "yml" | "yaml" => "yaml",
         "js" | "mjs" | "cjs" => "javascript",
-        "jsx" => "javascript",
+        "jsx" => "jsx",
+        "vue" => "vue",
+        "zig" | "zon" => "zig",
         "ts" | "mts" | "cts" => "typescript",
         "tsx" => "tsx",
         "py" | "pyi" => "python",
@@ -406,6 +408,9 @@ mod tests {
         assert_eq!(language_for(Path::new("src/main.rs")), "rust");
         assert_eq!(language_for(Path::new("Cargo.lock")), "toml");
         assert_eq!(language_for(Path::new("a.TSX")), "tsx");
+        assert_eq!(language_for(Path::new("App.jsx")), "jsx");
+        assert_eq!(language_for(Path::new("App.vue")), "vue");
+        assert_eq!(language_for(Path::new("build.zig.zon")), "zig");
         assert_eq!(language_for(Path::new("profile.ps1")), "powershell");
         assert_eq!(language_for(Path::new("my.cnf")), "ini");
         assert_eq!(language_for(Path::new("a/Main.java")), "java");

@@ -1,0 +1,378 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2}) ${3:-> ${4:()} }{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Public function": {
+    "prefix": "pfn",
+    "body": [
+      "pub fn ${1:name}(${2}) ${3:-> ${4:()} }{",
+      "\t$0",
+      "}"
+    ],
+    "description": "A public function"
+  },
+  "Async function": {
+    "prefix": "afn",
+    "body": [
+      "async fn ${1:name}(${2}) ${3:-> ${4:()} }{",
+      "\t$0",
+      "}"
+    ],
+    "description": "An async function"
+  },
+  "Function returning Result": {
+    "prefix": "fnr",
+    "body": [
+      "fn ${1:name}(${2}) -> Result<${3:()}, ${4:Error}> {",
+      "\t$0",
+      "\tOk(())",
+      "}"
+    ],
+    "description": "A function that can fail"
+  },
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "fn main() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "The main function"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "#[derive(Debug${1:, Clone})]",
+      "pub struct ${2:Name} {",
+      "\t${3:field}: ${4:Type},",
+      "}"
+    ],
+    "description": "A struct"
+  },
+  "Tuple struct": {
+    "prefix": "tstruct",
+    "body": [
+      "pub struct ${1:Name}(${2:Type});"
+    ],
+    "description": "A tuple struct"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "#[derive(Debug${1:, Clone, Copy, PartialEq, Eq})]",
+      "pub enum ${2:Name} {",
+      "\t${3:A},",
+      "\t${4:B},",
+      "}"
+    ],
+    "description": "An enum"
+  },
+  "Impl": {
+    "prefix": "impl",
+    "body": [
+      "impl ${1:Type} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An impl block"
+  },
+  "Impl trait": {
+    "prefix": "implt",
+    "body": [
+      "impl ${1:Trait} for ${2:Type} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Implement a trait"
+  },
+  "Constructor": {
+    "prefix": "new",
+    "body": [
+      "pub fn new(${1}) -> Self {",
+      "\tSelf { ${2} }",
+      "}"
+    ],
+    "description": "A new() constructor"
+  },
+  "Trait": {
+    "prefix": "trait",
+    "body": [
+      "pub trait ${1:Name} {",
+      "\tfn ${2:method}(&self)${3: -> ${4:()}};",
+      "}"
+    ],
+    "description": "A trait"
+  },
+  "Display": {
+    "prefix": "display",
+    "body": [
+      "impl std::fmt::Display for ${1:Type} {",
+      "\tfn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+      "\t\twrite!(f, \"{}\", ${2:self.0})",
+      "\t}",
+      "}"
+    ],
+    "description": "Implement Display"
+  },
+  "Default": {
+    "prefix": "default",
+    "body": [
+      "impl Default for ${1:Type} {",
+      "\tfn default() -> Self {",
+      "\t\tSelf { $0 }",
+      "\t}",
+      "}"
+    ],
+    "description": "Implement Default"
+  },
+  "From": {
+    "prefix": "from",
+    "body": [
+      "impl From<${1:Other}> for ${2:Type} {",
+      "\tfn from(${3:value}: ${1:Other}) -> Self {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Implement From"
+  },
+  "Error enum": {
+    "prefix": "error",
+    "body": [
+      "#[derive(Debug)]",
+      "pub enum ${1:Error} {",
+      "\t${2:Io}(std::io::Error),",
+      "}",
+      "",
+      "impl std::fmt::Display for ${1:Error} {",
+      "\tfn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+      "\t\tmatch self {",
+      "\t\t\tSelf::${2:Io}(e) => write!(f, \"{e}\"),",
+      "\t\t}",
+      "\t}",
+      "}",
+      "",
+      "impl std::error::Error for ${1:Error} {}"
+    ],
+    "description": "An error type"
+  },
+  "Derive": {
+    "prefix": "derive",
+    "body": [
+      "#[derive(${1:Debug, Clone, PartialEq})]"
+    ],
+    "description": "Derive traits"
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:pattern} => ${3},",
+      "\t_ => ${0},",
+      "}"
+    ],
+    "description": "match"
+  },
+  "If let": {
+    "prefix": "iflet",
+    "body": [
+      "if let ${1:Some(x)} = ${2:option} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if let"
+  },
+  "Let else": {
+    "prefix": "letelse",
+    "body": [
+      "let ${1:Some(x)} = ${2:option} else {",
+      "\t${0:return};",
+      "};"
+    ],
+    "description": "let … else"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop"
+  },
+  "While let": {
+    "prefix": "whilelet",
+    "body": [
+      "while let ${1:Some(x)} = ${2:iter.next()} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "while let"
+  },
+  "Loop": {
+    "prefix": "loop",
+    "body": [
+      "loop {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An endless loop"
+  },
+  "Closure": {
+    "prefix": "closure",
+    "body": [
+      "|${1:x}| ${0}"
+    ],
+    "description": "A closure"
+  },
+  "Test module": {
+    "prefix": [
+      "tests",
+      "modtest"
+    ],
+    "body": [
+      "#[cfg(test)]",
+      "mod tests {",
+      "\tuse super::*;",
+      "",
+      "\t#[test]",
+      "\tfn ${1:works}() {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "A test module"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "#[test]",
+      "fn ${1:works}() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A test"
+  },
+  "Assert eq": {
+    "prefix": "aeq",
+    "body": [
+      "assert_eq!(${1:left}, ${2:right});"
+    ],
+    "description": "assert_eq!"
+  },
+  "Println": {
+    "prefix": [
+      "println",
+      "pln"
+    ],
+    "body": [
+      "println!(\"{}\", ${1});"
+    ],
+    "description": "Print a line"
+  },
+  "Eprintln": {
+    "prefix": "eprintln",
+    "body": [
+      "eprintln!(\"{}\", ${1});"
+    ],
+    "description": "Print to stderr"
+  },
+  "Format": {
+    "prefix": "format",
+    "body": [
+      "format!(\"{}\", ${1})"
+    ],
+    "description": "format!"
+  },
+  "Debug print": {
+    "prefix": "dbg",
+    "body": [
+      "dbg!(${1});"
+    ],
+    "description": "dbg!"
+  },
+  "Todo": {
+    "prefix": "todo",
+    "body": [
+      "todo!(${1})"
+    ],
+    "description": "todo!"
+  },
+  "Macro": {
+    "prefix": "macro",
+    "body": [
+      "macro_rules! ${1:name} {",
+      "\t(${2}) => {",
+      "\t\t$0",
+      "\t};",
+      "}"
+    ],
+    "description": "A macro"
+  },
+  "Module": {
+    "prefix": "mod",
+    "body": [
+      "mod ${1:name} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An inline module"
+  },
+  "Const": {
+    "prefix": "const",
+    "body": [
+      "const ${1:NAME}: ${2:usize} = ${3:0};"
+    ],
+    "description": "A constant"
+  },
+  "Static": {
+    "prefix": "static",
+    "body": [
+      "static ${1:NAME}: ${2:&str} = ${3:\"\"};"
+    ],
+    "description": "A static"
+  },
+  "Doc comment": {
+    "prefix": "doc",
+    "body": [
+      "/// ${1:What it does.}",
+      "///",
+      "/// # Examples",
+      "///",
+      "/// ```",
+      "/// ${2}",
+      "/// ```"
+    ],
+    "description": "A doc comment with an example"
+  },
+  "Allow": {
+    "prefix": "allow",
+    "body": [
+      "#[allow(${1:dead_code})]"
+    ],
+    "description": "Allow a lint"
+  },
+  "Cfg": {
+    "prefix": "cfg",
+    "body": [
+      "#[cfg(${1:test})]"
+    ],
+    "description": "Conditional compilation"
+  },
+  "Tokio main": {
+    "prefix": "tokio",
+    "body": [
+      "#[tokio::main]",
+      "async fn main() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An async main with Tokio"
+  }
+}

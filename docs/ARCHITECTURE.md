@@ -135,7 +135,7 @@ main: claude.wasm              # コードを持たない Extension（テーマ�
 |---|---|---|
 | `theme.colors` / `theme.tokens` / `theme.icons` | 色のセット / 独自 Token / アイコンセット | |
 | `locale.messages` / `locale.pack` | 自分の文言の翻訳 / 言語パック（他の Extension や Core の翻訳） | |
-| `language.grammars` / `language.servers` / `language.formatters` | ファイルと言語の対応・文法 / 言語サーバーの起動 / フォーマッタ | `servers` |
+| `language.grammars` / `language.servers` / `language.formatters` / `language.snippets` | ファイルと言語の対応・文法 / 言語サーバーの起動 / フォーマッタ / スニペット | `servers` |
 | `editor.read` / `editor.edit` / `editor.decorate` | バッファの読み取り / 編集 / 診断・ヒント・ガター | `edit` |
 | `workspace.fs.read` / `workspace.fs.write` | ワークスペース内のファイル | `write` |
 | `process: [cmd…]` | 外部コマンドの実行（コマンド名を列挙） | ✓ |
@@ -333,7 +333,11 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
    - 例: テーマ Extension `extensions-src/theme-nord`（一覧から入れる）、言語パックの例 `examples/extensions/locale-es`。
    - 未対応: `theme.icons`（アイコンテーマ）、Extension からの tree-sitter 文法の読み込み（文法は今も Core に同梱。対応付けだけ Extension で足せる）。
 6. **P5 WASM:** `core@1` の API、コマンド、言語サーバーの起動設定 → LSP — **完了**
-   - `lsp`: 自前の LSP クライアント（JSON-RPC、読み書きは専用スレッド、位置は utf-32 を優先して交渉）。`contributes.language_servers` と `language: [servers]` + `process: [<コマンド>]` で起動する。Rust は `extensions-src/lang-rust`（rust-analyzer。一覧から入れる）。組み込みは Git と Word Tools だけ。
+   - スニペット（1.2.0）: `contributes.snippets: [{ language, path }]`（`language: [snippets]`、弱い権限）で、VS Code と同じ形の JSON（コメントと最後の `,` も可）を持てる。`extension_host::snippets` が読み、補完の候補（打った語に前から合う `prefix`）に出す。展開は gpui-base に足した `input/editor/lsp/snippet.rs`: `$1`・`${1:名前}`・`${1|a,b|}`・`$0`・変数（日付・`UUID`、知らないものは名前）を外して、2 行目から今の行のインデント、`\t` はエディタのインデントにし、いちばん小さい番号のタブストップ（無ければ `$0`）を選ぶ。LSP にも `snippetSupport: true` を伝えるので、言語サーバーのスニペットも同じに入る。Tab で次のタブストップへ移る機能はまだない。
+   - 要る Nucleus の版（1.2.0）: マニフェストの `nucleus: ">=1.2.0"`（semver の条件）。合わない Nucleus は、一覧から入れる前（一覧の項目にも写す）と、読み込むときに止めて理由を出す。開発版・ベータ版はプレリリースを外して比べる。
+   - 文法（1.2.0）: gpui-kit の tree-sitter の文法に Java・Kotlin・C#・Lua・PHP・Ruby・SQL・Makefile・CMake・diff を足し、gpui-kit に無い PowerShell と ini は `crates/nucleus/src/grammars.rs` が起動のときに登録する（色の決まりは `crates/nucleus/queries/`）。拡張子の対応は `editor::file::language_for`、LSP の languageId は `language_support::lsp_language_id`（`tsx` → `typescriptreact` など）。
+   - 外のコマンドの起動（`background::command`）は、Windows では名前だけのコマンドを PATH から PATHEXT の拡張子で探す（npm の `.cmd` の言語サーバーも起動できる）。
+   - `lsp`: 自前の LSP クライアント（JSON-RPC、読み書きは専用スレッド、位置は utf-32 を優先して交渉）。`contributes.language_servers` と `language: [servers]` + `process: [<コマンド>]` で起動する。言語の拡張機能は `extensions-src/lang-*`（データだけ: 拡張子・言語サーバー・スニペット。一覧から入れる）。組み込みは Git と Word Tools だけ。
    - エディタ: 診断（下線と Problems パネル、ステータスバーの件数）、補完、ホバー、定義へ移動（`F12`、別ファイルにも飛ぶ）。
    - WASM: wasmtime の Component Model。WIT は `crates/extension_api/wit/nucleus.wit`（`nucleus:extension@1.0.0`）、Extension 作者向けの SDK は `crates/extension_api`（crate 名 `nucleus-extension-api`、`export_extension!`）。`wasm32-wasip2` でビルドする。
    - ホスト関数（`core@1`）: `log` / `notify` / `workspace-root` / `read-file`（`workspace: [fs.read]`）/ `write-file`（`workspace: [fs.write]`）/ `active-document`（`editor: [read]`）/ `replace-active-text`（`editor: [edit]`、元に戻せる）/ `run-process`（`process: [<コマンド>]`、名前だけ。パスは不可）。権限は呼ぶたびに確かめ、なければエラーを返す。ファイルはワークスペースの中だけ（`..`・外への絶対パス・シンボリックリンクでの脱出を拒む）。
@@ -376,7 +380,7 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
      - `host.run-in-terminal(title, command, args, cwd)`（`process: [<コマンド>]`）: 新しいターミナルを開き、シェルが起動したらコマンドの行を打ち込む（対話が要るもの・ゲームの起動向け）。
      - `host.spawn-task(id, title, command, args, cwd)` / `stop-task(id)`（`process: [<コマンド>]`）: 裏で実行し、行ごとに出力パネル（下のドック）へ流す。チャンネルは `<拡張機能>/<id>`。終わると `("$task", id, submit({"code", "output"}))`（出力は最後の 64 KiB）。止めるときはプロセスのグループごと止める。拡張機能を止めたら動いているものも止める。
      - `host.set-diagnostics(path, list<diagnostic>)`（`editor: [diagnostics]`）: 問題パネルとエディタに、言語サーバーの診断と合わせて出す。列は文字の数。
-     - 補完とホバー: `contributes.completions`（`patterns`・`triggers`・`hover`、`editor: [read]`）に合うファイルでは、`("$complete", 相対パス, submit({"line","column","text","trigger"}))` を送り、拡張機能は中で `ui.complete(items)` を呼ぶ（ホバーは `$hover` と `ui.hover(markdown)`）。言語サーバーがあれば、その候補・ホバーと合わせて出す（エディタ部品の provider を包む）。候補はカーソルの前の語（英数字・`_`・`.`・`:`・`/`・`-`。`minecraft:block/stone` やパスをまとめて）を置き換える。今のエディタはスニペットの位置を移れないので、`${1:名前}` は名前だけを入れる。ワイヤには `Call::Query` / `Reply::Query` を足した（ランタイムでは `handle-ui-event` を呼び、その間に集めたものを返す）。
+     - 補完とホバー: `contributes.completions`（`patterns`・`triggers`・`hover`、`editor: [read]`）に合うファイルでは、`("$complete", 相対パス, submit({"line","column","text","trigger"}))` を送り、拡張機能は中で `ui.complete(items)` を呼ぶ（ホバーは `$hover` と `ui.hover(markdown)`）。言語サーバーがあれば、その候補・ホバーと合わせて出す（エディタ部品の provider を包む）。候補はカーソルの前の語（英数字・`_`・`.`・`:`・`/`・`-`。`minecraft:block/stone` やパスをまとめて）を置き換える。スニペット（`snippet: true`）はエディタ部品が展開する（下）。ワイヤには `Call::Query` / `Reply::Query` を足した（ランタイムでは `handle-ui-event` を呼び、その間に集めたものを返す）。
      - `host.insert-text(text)`（`editor: [edit]`）: 前のエディタのカーソルに入れる。
      - `host.set-run-configs(items, selected)`（`ui: [titlebar]`）: タイトルバーの右に「選ぶボタンと ▶」を出す。▶ は `("$run", 選んでいる key, click)`、選び直すと `("$run", key, change(key))`。
      - `host.open-folder(path)`（`ui: [dialog]`）: 作ったプロジェクトを開く。

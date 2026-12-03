@@ -204,6 +204,11 @@ const ITEMS: &[Item] = &[
         "workbench.side_bar_location",
         Control::Enum(&["left", "right"]),
     ),
+    item(
+        C::Workbench,
+        "workbench.icon_theme",
+        Control::Choice(PaletteKind::IconThemes),
+    ),
     item(C::Workbench, "workbench.status_bar", SW),
     item(C::Workbench, "workbench.tree_indent", float(4.0, 40.0)),
     item(C::Workbench, "workbench.tree_indent_guides", SW),
@@ -392,7 +397,12 @@ impl SettingsPage {
                                 *checked,
                                 Box::new(ChooseSetting {
                                     key: key.to_string(),
-                                    value: json!(value).to_string(),
+                                    // アイコンテーマの "" は組み込み（null）。
+                                    value: if kind == PaletteKind::IconThemes && value.is_empty() {
+                                        "null".into()
+                                    } else {
+                                        json!(value).to_string()
+                                    },
                                 }),
                             );
                         }

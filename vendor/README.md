@@ -39,3 +39,7 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 （追加）gpui-component の `src/tab/tab_bar.rs` の `offset_revealing`: いちばん後ろのタブを押したとき、帯の端まで
 送らず、そのタブの右端まで見せるだけにした。広がるタブ（サイドバーの Project・Search）で、押すたびに帯が
 後ろの余白の分（12px）ずれていた。
+
+（追加）スニペット: gpui-base の `src/input/editor/lsp/snippet.rs`（`$1`・`${1:名前}`・`${1|a,b|}`・`$0`・変数を外し、インデントを
+そろえ、最初に打つところを返す）と、`src/input/editor/lsp/overlay.rs` の `insert_completion` で、`InsertTextFormat::SNIPPET` の候補を
+それで展開して、最初のところを選ぶ。

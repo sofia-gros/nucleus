@@ -1,0 +1,231 @@
+{
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "const std = @import(\"std\");",
+      "",
+      "pub fn main() !void {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A program's entry point"
+  },
+  "Import std": {
+    "prefix": "std",
+    "body": [
+      "const std = @import(\"std\");"
+    ],
+    "description": "Import the standard library"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "const ${1:name} = @import(\"${2:file.zig}\");"
+    ],
+    "description": "Import a file or package"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2}) ${3:void} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Public function": {
+    "prefix": "pfn",
+    "body": [
+      "pub fn ${1:name}(${2}) ${3:void} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A public function"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "const ${1:Name} = struct {",
+      "\t${2:field}: ${3:u32},",
+      "",
+      "\tpub fn init(${4}) ${1:Name} {",
+      "\t\treturn .{ $0 };",
+      "\t}",
+      "};"
+    ],
+    "description": "A struct with init"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "const ${1:Name} = enum {",
+      "\t${2:a},",
+      "\t${3:b},",
+      "};"
+    ],
+    "description": "An enum"
+  },
+  "Tagged union": {
+    "prefix": "union",
+    "body": [
+      "const ${1:Name} = union(enum) {",
+      "\t${2:a}: ${3:u32},",
+      "\t${4:b}: ${5:void},",
+      "};"
+    ],
+    "description": "A tagged union"
+  },
+  "Error set": {
+    "prefix": "error",
+    "body": [
+      "const ${1:Error} = error{ ${2:Failed} };"
+    ],
+    "description": "An error set"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "test \"${1:name}\" {",
+      "\ttry std.testing.expect(${2:true});$0",
+      "}"
+    ],
+    "description": "A test block"
+  },
+  "Expect equal": {
+    "prefix": "expecteq",
+    "body": [
+      "try std.testing.expectEqual(${1:expected}, ${2:actual});"
+    ],
+    "description": "Assert two values are equal"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An if statement"
+  },
+  "If optional": {
+    "prefix": "ifopt",
+    "body": [
+      "if (${1:optional}) |${2:value}| {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Unwrap an optional"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for (${1:items}) |${2:item}| {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a slice"
+  },
+  "For index": {
+    "prefix": "fori",
+    "body": [
+      "for (${1:items}, 0..) |${2:item}, ${3:i}| {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop with an index"
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "while (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A while loop"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value}) {",
+      "\t${2:.a} => ${3:{}},",
+      "\telse => ${4:{}},",
+      "}"
+    ],
+    "description": "A switch expression"
+  },
+  "Catch": {
+    "prefix": "catch",
+    "body": [
+      "${1:call()} catch |${2:err}| ${3:return err};"
+    ],
+    "description": "Handle an error"
+  },
+  "Defer": {
+    "prefix": "defer",
+    "body": [
+      "defer ${1:allocator.free(buf)};"
+    ],
+    "description": "Run at the end of the scope"
+  },
+  "Errdefer": {
+    "prefix": "errdefer",
+    "body": [
+      "errdefer ${1:allocator.free(buf)};"
+    ],
+    "description": "Run when the scope returns an error"
+  },
+  "Allocator": {
+    "prefix": "gpa",
+    "body": [
+      "var gpa = std.heap.GeneralPurposeAllocator(.{}){};",
+      "defer _ = gpa.deinit();",
+      "const allocator = gpa.allocator();"
+    ],
+    "description": "A general purpose allocator"
+  },
+  "ArrayList": {
+    "prefix": "arraylist",
+    "body": [
+      "var ${1:list}: std.ArrayList(${2:u8}) = .empty;",
+      "defer ${1:list}.deinit(${3:allocator});"
+    ],
+    "description": "A growable list"
+  },
+  "Print": {
+    "prefix": "print",
+    "body": [
+      "std.debug.print(\"{s}\\n\", .{${1:value}});"
+    ],
+    "description": "Print to stderr"
+  },
+  "Log": {
+    "prefix": "log",
+    "body": [
+      "std.log.info(\"${1:message}\", .{${2}});"
+    ],
+    "description": "Log a message"
+  },
+  "build.zig": {
+    "prefix": "build",
+    "body": [
+      "const std = @import(\"std\");",
+      "",
+      "pub fn build(b: *std.Build) void {",
+      "\tconst target = b.standardTargetOptions(.{});",
+      "\tconst optimize = b.standardOptimizeOption(.{});",
+      "\tconst exe = b.addExecutable(.{",
+      "\t\t.name = \"${1:app}\",",
+      "\t\t.root_module = b.createModule(.{",
+      "\t\t\t.root_source_file = b.path(\"src/main.zig\"),",
+      "\t\t\t.target = target,",
+      "\t\t\t.optimize = optimize,",
+      "\t\t}),",
+      "\t});",
+      "\tb.installArtifact(exe);",
+      "\tconst run = b.addRunArtifact(exe);",
+      "\tb.step(\"run\", \"Run the app\").dependOn(&run.step);",
+      "}"
+    ],
+    "description": "A build.zig with a run step"
+  }
+}

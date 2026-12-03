@@ -5,6 +5,7 @@
 //! `native` 機能（ホスト側）だけにある。
 
 pub mod api;
+pub mod icon_theme;
 pub mod loader;
 pub mod manifest;
 pub mod registry;

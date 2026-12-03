@@ -287,6 +287,8 @@ pub struct WorkbenchSettings {
     pub tree_indent_guides: bool,
     /// 起動したとき、フォルダを開いていなければようこそ画面を出す。
     pub startup_welcome: bool,
+    /// ファイルツリーのアイコンテーマ（拡張機能のもの）の名前。null なら Nucleus のアイコン。
+    pub icon_theme: Option<String>,
 }
 
 impl Default for WorkbenchSettings {
@@ -297,6 +299,7 @@ impl Default for WorkbenchSettings {
             tree_indent: 16.0,
             tree_indent_guides: true,
             startup_welcome: true,
+            icon_theme: None,
         }
     }
 }

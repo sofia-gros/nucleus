@@ -91,6 +91,7 @@ pub struct LoadedExtension {
     pub builtin: bool,
     pub dir: Option<PathBuf>,
     pub themes: Vec<theme::ThemeFile>,
+    pub icon_themes: Vec<crate::icon_theme::IconTheme>,
     pub messages: Vec<i18n::Messages>,
     /// スニペット（言語名と、そのスニペット）。
     pub snippets: Vec<(String, Vec<crate::snippets::Snippet>)>,
@@ -183,6 +184,25 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         }
     }
 
+    let mut icon_themes = Vec::new();
+    for rel in &manifest.icon_themes {
+        // SVG はアイコンテーマのファイルからの相対パス。
+        let base = rel.rsplit_once('/').map(|(d, _)| format!("{d}/")).unwrap_or_default();
+        let loaded = source.read(rel).and_then(|b| {
+            crate::icon_theme::IconTheme::load(&String::from_utf8_lossy(&b), |p| {
+                source.read(&format!("{base}{p}")).map(|b| b.into_owned())
+            })
+            .map_err(|e| format!("`{rel}`: {e}"))
+        });
+        match loaded {
+            Ok((t, w)) => {
+                warnings.extend(w.into_iter().map(|w| format!("`{rel}`: {w}")));
+                icon_themes.push(t);
+            }
+            Err(e) => warnings.push(e),
+        }
+    }
+
     let mut messages = Vec::new();
     if let Some(dir) = &manifest.l10n {
         let pack = manifest.locale.as_ref();
@@ -213,10 +233,9 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
 
     let mut snippets = Vec::new();
     for c in &manifest.contributes.snippets {
-        match source
-            .read(&c.path)
-            .and_then(|b| crate::snippets::parse(&String::from_utf8_lossy(&b)).map_err(|e| format!("`{}`: {e}", c.path)))
-        {
+        match source.read(&c.path).and_then(|b| {
+            crate::snippets::parse(&String::from_utf8_lossy(&b)).map_err(|e| format!("`{}`: {e}", c.path))
+        }) {
             Ok((list, skipped)) => {
                 warnings.extend(skipped.into_iter().map(|w| format!("`{}`: {w}", c.path)));
                 snippets.push((c.language.clone(), list));
@@ -252,6 +271,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         builtin,
         dir,
         themes,
+        icon_themes,
         messages,
         snippets,
         wasm,
@@ -265,6 +285,14 @@ pub fn package_files(e: &LoadedExtension, source: &Source) -> Vec<(String, Vec<u
     let mut rels = vec!["extension.yaml".to_string()];
     rels.extend(e.manifest.themes.iter().cloned());
     rels.extend(e.manifest.contributes.snippets.iter().map(|s| s.path.clone()));
+    for rel in &e.manifest.icon_themes {
+        let base = rel.rsplit_once('/').map(|(d, _)| format!("{d}/")).unwrap_or_default();
+        if let Ok(b) = source.read(rel) {
+            let svgs = crate::icon_theme::IconTheme::files(&String::from_utf8_lossy(&b));
+            rels.extend(svgs.into_iter().map(|p| format!("{base}{p}")));
+        }
+        rels.push(rel.clone());
+    }
     if let Some(dir) = &e.manifest.l10n {
         let dir = dir.trim_end_matches('/').trim_start_matches("./").to_string();
         rels.extend(source.list(&dir).into_iter().map(|f| format!("{dir}/{f}")));
@@ -312,6 +340,21 @@ mod tests {
         let nord = load(Source::Dir(dir)).expect("nord loads");
         assert_eq!(nord.themes[0].name, "Nord");
         assert!(nord.warnings.is_empty(), "{:?}", nord.warnings);
+        // 暗い・明るいの 2 つずつを持つテーマ。
+        for (folder, names) in [
+            ("theme-github", ["GitHub Dark", "GitHub Light"]),
+            ("theme-vscode", ["VS Code Dark", "VS Code Light"]),
+            ("theme-discord", ["Discord Dark", "Discord Light"]),
+            ("theme-jetbrains", ["JetBrains Dark", "JetBrains Light"]),
+        ] {
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../extensions-src")
+                .join(folder);
+            let ext = load(Source::Dir(dir)).unwrap_or_else(|e| panic!("{folder}: {e:?}"));
+            assert!(ext.warnings.is_empty(), "{folder}: {:?}", ext.warnings);
+            let got: Vec<String> = ext.themes.iter().map(|t| t.name.to_string()).collect();
+            assert_eq!(got, names);
+        }
     }
 
     #[test]

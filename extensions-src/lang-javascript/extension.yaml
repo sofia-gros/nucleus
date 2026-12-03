@@ -1,10 +1,10 @@
-# JavaScript / TypeScript のサポート（公式）。typescript-language-server と typescript（npm i -g typescript-language-server typescript）を PATH から使う。js・ts・tsx を 1 つのサーバーで。
+# JavaScript / TypeScript のサポート（公式）。typescript-language-server と typescript（npm i -g typescript-language-server typescript）を PATH から使う。js・jsx・ts・tsx を 1 つのサーバーで。React のスニペット付き。
 # 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
 id: nucleus.lang-javascript
 name: JavaScript / TypeScript
 version: 1.0.0
 publisher: nucleus
-description: "JavaScript, TypeScript and TSX: errors, completion, hover, go to definition, rename and formatting via typescript-language-server, plus snippets."
+description: "JavaScript, TypeScript, JSX and TSX (React): errors, completion, hover, go to definition, rename and formatting via typescript-language-server, plus snippets."
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:
@@ -12,14 +12,17 @@ permissions:
   process: [typescript-language-server]
 contributes:
   languages:
-    - { name: javascript, extensions: ["js", "mjs", "cjs", "jsx"] }
+    - { name: javascript, extensions: ["js", "mjs", "cjs"] }
+    - { name: jsx, extensions: ["jsx"] }
     - { name: typescript, extensions: ["ts", "mts", "cts"] }
     - { name: tsx, extensions: ["tsx"] }
   language_servers:
-    - { language: javascript, command: typescript-language-server, args: ["--stdio"] }
-    - { language: typescript, command: typescript-language-server, args: ["--stdio"] }
-    - { language: tsx, command: typescript-language-server, args: ["--stdio"] }
+    - { language: javascript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
+    - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
+    - { language: typescript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
+    - { language: tsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
   snippets:
     - { language: javascript, path: snippets/javascript.json }
+    - { language: jsx, path: snippets/jsx.json }
     - { language: typescript, path: snippets/typescript.json }
     - { language: tsx, path: snippets/tsx.json }

@@ -35,6 +35,9 @@ pub struct Manifest {
     /// テーマファイル（`theme.colors` 権限）。マニフェストからの相対パス。
     #[serde(default)]
     pub themes: Vec<String>,
+    /// アイコンテーマ（`theme.icons` 権限、Nucleus 1.2.0）。マニフェストからの相対パスの JSON（`icon_theme.rs`）。
+    #[serde(default)]
+    pub icon_themes: Vec<String>,
     /// 文言（`<lang>.ftl` を置くディレクトリ。`locale.messages` / `locale.pack` 権限）。
     #[serde(default)]
     pub l10n: Option<String>,
@@ -320,6 +323,20 @@ pub struct LanguageServerContribution {
     pub args: Vec<String>,
     #[serde(default)]
     pub initialization_options: Option<serde_json::Value>,
+    /// どれかがプロジェクトのフォルダの頭にあるときだけ使う（例: Deno の `deno.json`）。空なら条件なし。
+    #[serde(default)]
+    pub when_root_has: Vec<String>,
+    /// どれかがプロジェクトのフォルダの頭にあれば使わない（例: Deno のプロジェクトでは Node の言語サーバーを使わない）。
+    #[serde(default)]
+    pub unless_root_has: Vec<String>,
+}
+
+impl LanguageServerContribution {
+    /// このプロジェクトで使うか。`has`: プロジェクトのフォルダの頭にそのファイルがあるか。
+    pub fn applies(&self, has: impl Fn(&str) -> bool) -> bool {
+        (self.when_root_has.is_empty() || self.when_root_has.iter().any(|f| has(f)))
+            && !self.unless_root_has.iter().any(|f| has(f))
+    }
 }
 
 /// この Nucleus の版（Cargo.toml の版。リリースのタグと同じ）。
@@ -337,7 +354,9 @@ pub fn check_nucleus(requirement: Option<&str>) -> Result<(), String> {
     if parsed.matches(&current) {
         Ok(())
     } else {
-        Err(format!("Nucleus {req} が必要（この Nucleus は {NUCLEUS_VERSION}）。Nucleus を更新してください"))
+        Err(format!(
+            "Nucleus {req} が必要（この Nucleus は {NUCLEUS_VERSION}）。Nucleus を更新してください"
+        ))
     }
 }
 
@@ -569,6 +588,13 @@ impl Manifest {
         };
         need(!self.tokens.is_empty(), "theme", "tokens", "tokens", &mut errors);
         need(!self.themes.is_empty(), "theme", "colors", "themes", &mut errors);
+        need(
+            !self.icon_themes.is_empty(),
+            "theme",
+            "icons",
+            "icon_themes",
+            &mut errors,
+        );
         need(self.locale.is_some(), "locale", "pack", "locale", &mut errors);
         if self.l10n.is_some() && !self.has("locale", "messages") && !self.has("locale", "pack") {
             errors.push("l10n には `locale: [messages]` か `locale: [pack]` の権限が必要".into());
@@ -635,6 +661,27 @@ contributes:
     - { id: claude.ask, title: "%cmd.ask%", key: "ctrl-alt-c" }
 main: claude.wasm
 "##;
+
+    #[test]
+    fn servers_can_depend_on_the_project() {
+        let m = Manifest::from_yaml(
+            "id: a.b\nname: n\nversion: 1.0.0\npublisher: a\npermissions: { language: [servers], process: [deno, tsls] }\n\
+             contributes:\n  language_servers:\n\
+             \x20   - { language: typescript, command: deno, args: [lsp], when_root_has: [deno.json, deno.jsonc] }\n\
+             \x20   - { language: typescript, command: tsls, unless_root_has: [deno.json, deno.jsonc] }\n",
+        )
+        .unwrap();
+        let pick = |files: &[&str]| {
+            m.contributes
+                .language_servers
+                .iter()
+                .find(|s| s.applies(|f| files.contains(&f)))
+                .map(|s| s.command.clone())
+        };
+        assert_eq!(pick(&["deno.jsonc"]).as_deref(), Some("deno"));
+        assert_eq!(pick(&["package.json"]).as_deref(), Some("tsls"));
+        assert_eq!(pick(&[]).as_deref(), Some("tsls"));
+    }
 
     #[test]
     fn checks_the_nucleus_version() {

@@ -1,0 +1,12 @@
+# VS Code Theme（データだけ。拡張機能の一覧から入れる）。色はそれぞれの製品の既定のテーマにならったもので、公式のものではない。
+id: nucleus.theme-vscode
+name: VS Code Theme
+version: 1.0.0
+publisher: nucleus
+description: "Colours of Visual Studio Code's default themes: VS Code Dark (Dark Modern) and VS Code Light (Light Modern). Not affiliated with the product's maker."
+api: { core: 1 }
+permissions:
+  theme: [colors]
+themes:
+  - themes/vs-code-dark.json
+  - themes/vs-code-light.json

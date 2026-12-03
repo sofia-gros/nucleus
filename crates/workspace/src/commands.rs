@@ -8,8 +8,8 @@ use crate::extension_bridge::{RunExtensionCommand, command_title};
 
 use crate::{
     CloseActiveEditor, CommandPalette, FindFile, NewTerminal, OpenExtensions, OpenFolder, OpenSettings,
-    OpenWorkspaceSettings, ProjectSearch, Quit, SaveActiveEditor, SearchInActiveEditor, SelectLanguage, SelectTheme,
-    ToggleBottomDock, ToggleLeftDock, ToggleRightDock, ToggleTerminal, ToggleTheme,
+    OpenWorkspaceSettings, ProjectSearch, Quit, SaveActiveEditor, SearchInActiveEditor, SelectIconTheme,
+    SelectLanguage, SelectTheme, ToggleBottomDock, ToggleLeftDock, ToggleRightDock, ToggleTerminal, ToggleTheme,
 };
 
 pub struct CommandDef {
@@ -140,6 +140,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         }),
         c("core.command.toggle-theme", IconName::Palette, || Box::new(ToggleTheme)),
         c("core.command.select-theme", IconName::Palette, || Box::new(SelectTheme)),
+        c("core.command.select-icon-theme", IconName::Folder, || {
+            Box::new(SelectIconTheme)
+        }),
         c("core.command.select-language", IconName::Languages, || {
             Box::new(SelectLanguage)
         }),

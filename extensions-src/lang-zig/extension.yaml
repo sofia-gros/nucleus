@@ -1,0 +1,19 @@
+# Zig のサポート（公式）。ZLS の `zls` コマンド（https://github.com/zigtools/zls、Zig 本体と同じ版のもの）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-zig
+name: Zig
+version: 1.0.0
+publisher: nucleus
+description: "Zig support via ZLS (errors, completion, hover, go to definition, formatting), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [zls]
+contributes:
+  languages:
+    - { name: zig, extensions: ["zig", "zon"] }
+  language_servers:
+    - { language: zig, command: zls }
+  snippets:
+    - { language: zig, path: snippets/zig.json }

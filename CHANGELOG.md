@@ -1,6 +1,19 @@
 # 変更の記録
 
-## 次の版
+## 1.2.0（未リリース）
+
+### 足したこと
+- 言語の拡張機能（一覧から入れる）: YAML・TOML・INI / Config・PowerShell・JavaScript / TypeScript・Java・HTML・
+  CSS / SCSS・JSON・Python・Go・C / C++・Shell Script・Lua・Markdown。言語サーバー（PATH にあるもの）とスニペット。
+  Rust（1.1.0）と Mod Tools（1.1.0、Sunrise `sr-`・Horizon `hz-`・PlutoLib `pl-`）にもスニペット。
+- スニペット: 拡張機能が VS Code と同じ形のスニペットを持てる（`contributes.snippets`）。選ぶと最初に打つところが選ばれ、
+  インデントもそろう。言語サーバーのスニペットも同じに入る。
+- 色付けの文法: Java・Kotlin・C#・Lua・PHP・Ruby・SQL・PowerShell・ini（.cfg・.conf・.cnf・.properties・my.cnf など）・
+  Makefile・CMake・diff。
+- 拡張機能が要る Nucleus の版を書ける（`nucleus: ">=1.2.0"`）。合わない版では入れる前に理由を出す。
+
+### 直したこと
+- Windows で、npm で入れた言語サーバー（`.cmd`）が起動できなかった。
 
 ### 変えたこと
 - リリースのビルドを速くした: ビルドのキャッシュを master への push ごとに温めておき（`release-cache.yml`）、

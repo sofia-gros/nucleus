@@ -1,0 +1,12 @@
+# Discord Theme（データだけ。拡張機能の一覧から入れる）。色はそれぞれの製品の既定のテーマにならったもので、公式のものではない。
+id: nucleus.theme-discord
+name: Discord Theme
+version: 1.0.0
+publisher: nucleus
+description: "Colours of Discord's app themes: Discord Dark and Discord Light (blurple accents). Not affiliated with the product's maker."
+api: { core: 1 }
+permissions:
+  theme: [colors]
+themes:
+  - themes/discord-dark.json
+  - themes/discord-light.json

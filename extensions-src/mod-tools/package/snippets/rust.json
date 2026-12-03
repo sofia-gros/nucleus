@@ -1,0 +1,337 @@
+{
+  "Sunrise: mod (crate root)": {
+    "prefix": "sr-mod",
+    "body": [
+      "use mod_api::{self, Hooks, ServerHost};",
+      "",
+      "#[derive(Default)]",
+      "struct ${1:Mod};",
+      "",
+      "#[mod_api::sunrise_mod]",
+      "impl Hooks for ${1:Mod} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: the one `impl Hooks` at the crate root"
+  },
+  "Sunrise: player joined": {
+    "prefix": "sr-join",
+    "body": [
+      "fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {",
+      "\tif let Some(player) = host.player(event.player) {",
+      "\t\tlet _ = player.tell(host, Text::literal(format!(\"${1:Hello}, {}!\", event.name)));",
+      "\t}",
+      "}"
+    ],
+    "description": "Sunrise: greet a player who joins"
+  },
+  "Sunrise: server tick": {
+    "prefix": "sr-tick",
+    "body": [
+      "fn server_tick(&self, host: &mut dyn ServerHost, _: &mut ServerTickEvent<'_>) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: every server tick"
+  },
+  "Sunrise: break block": {
+    "prefix": "sr-break",
+    "body": [
+      "fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {",
+      "\t$0",
+      "\tFlow::Continue",
+      "}"
+    ],
+    "description": "Sunrise: a block is broken (Flow::Cancel stops it)"
+  },
+  "Sunrise: incoming damage": {
+    "prefix": "sr-damage",
+    "body": [
+      "fn living_incoming_damage(&self, hit: &mut dyn HitHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {",
+      "\t$0",
+      "\tFlow::Continue",
+      "}"
+    ],
+    "description": "Sunrise: a living entity is about to be hurt"
+  },
+  "Sunrise: player respawned": {
+    "prefix": "sr-respawn",
+    "body": [
+      "fn player_respawned(&self, host: &mut dyn ServerHost, event: &mut PlayerRespawnedEvent<'_>) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: a player respawned"
+  },
+  "Sunrise: command": {
+    "prefix": "sr-command",
+    "body": [
+      "fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {",
+      "\tevent.commands.push(Command::new(\"${1:hello}\").executes(|host, _, _| {",
+      "\t\thost.commands()",
+      "\t\t\t.feedback(Text::literal(\"${2:Hello!}\"), false)",
+      "\t\t\t.map_err(|_| Text::literal(\"${3:could not reply}\"))?;",
+      "\t\tOk(1)",
+      "\t}));",
+      "}"
+    ],
+    "description": "Sunrise: add a server command"
+  },
+  "Sunrise: declare a block": {
+    "prefix": "sr-block",
+    "body": [
+      "fn blocks(&self, _: &RegistrationContext, event: &mut BlocksEvent<'_>) {",
+      "\t// The template gives the base behaviour; this also makes a placeable item with the same id.",
+      "\tlet _ = event.register(Block::new(\"${1:mymod}:${2:my_block}\", \"${3:minecraft:stone}\"));",
+      "}"
+    ],
+    "description": "Sunrise: declare a block (and its item) at startup"
+  },
+  "Sunrise: register parts": {
+    "prefix": "sr-register",
+    "body": [
+      "fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {",
+      "\tlet ${1:block} = r.block_key(\"${2:minecraft:stone}\");",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: the register hook (parts, keys, dimensions…)"
+  },
+  "Sunrise: client tick": {
+    "prefix": "sr-client-tick",
+    "body": [
+      "fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: every client tick"
+  },
+  "Sunrise: GUI after render": {
+    "prefix": "sr-gui",
+    "body": [
+      "fn render_gui_post(&self, _: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: draw over the HUD"
+  },
+  "Sunrise: server starting": {
+    "prefix": "sr-starting",
+    "body": [
+      "fn server_about_to_start(&self, _: &mut dyn ServerHost, _: &mut ServerAboutToStartEvent) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Sunrise: the server is about to start"
+  },
+  "Horizon: trait mod": {
+    "prefix": "hz-mod",
+    "body": [
+      "use horizon_client::mod_api::{Flow, Hooks};",
+      "",
+      "struct ${1:Mod};",
+      "",
+      "impl Hooks for ${1:Mod} {",
+      "\t$0",
+      "}",
+      "",
+      "pub fn hooks() -> Box<dyn Hooks> {",
+      "\tBox::new(${1:Mod})",
+      "}"
+    ],
+    "description": "Horizon: the [api] crate's hooks()"
+  },
+  "Horizon: incoming damage": {
+    "prefix": "hz-damage",
+    "body": [
+      "fn living_incoming_damage(&self, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {",
+      "\tif event.kind == \"${1:minecraft:pig}\" {",
+      "\t\tevent.amount *= ${2:0.5};",
+      "\t}",
+      "\tFlow::Continue",
+      "}"
+    ],
+    "description": "Horizon: change damage before it is dealt"
+  },
+  "Horizon: mob goals": {
+    "prefix": "hz-goals",
+    "body": [
+      "fn register_goals(&self, event: &mut RegisterGoalsEvent<'_>) {",
+      "\tif event.mob.kind.id == \"${1:mymod:guard}\" {",
+      "\t\tlet ai = &mut event.mob.ai;",
+      "\t\tai.goals.add(${2:0}, ${3:goals::Float});",
+      "\t}",
+      "}"
+    ],
+    "description": "Horizon: give a mob its goals"
+  },
+  "Horizon: world primitives": {
+    "prefix": "hz-draw",
+    "body": [
+      "fn world_primitives(&self, _host: &dyn Host, event: &mut WorldPrimitivesEvent<'_>) {",
+      "\tevent.primitives.text([${1:0.5}, ${2:66.0}, ${3:0.5}], \"${4:Here}\", 0xFFFF_FFFF, 1.0);",
+      "}"
+    ],
+    "description": "Horizon: draw beams and text in the world"
+  },
+  "Horizon: item model property": {
+    "prefix": "hz-model-property",
+    "body": [
+      "fn item_model_property(&self, _host: &dyn Host, event: &mut ItemModelPropertyEvent<'_>) {",
+      "\tif event.property == \"${1:mymod:charged}\" {",
+      "\t\tevent.value = ${0:false};",
+      "\t}",
+      "}"
+    ],
+    "description": "Horizon: answer a minecraft:condition property"
+  },
+  "PlutoLib: mod entry": {
+    "prefix": "pl-mod",
+    "body": [
+      "pub fn hooks() -> pluto_lib::ModHooks {",
+      "\t${1:register}();",
+      "\tpluto_lib::no_hooks()",
+      "}",
+      "",
+      "fn ${1:register}() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "PlutoLib: a mod that only uses PlutoLib's events"
+  },
+  "PlutoLib: player joined": {
+    "prefix": "pl-join",
+    "body": [
+      "pluto_lib::ServerPlayConnectionEvents::JOIN.register(|player| {",
+      "\tplayer.send_message(&format!(\"${1:Welcome}, {}!\", player.name));",
+      "});"
+    ],
+    "description": "PlutoLib: a player joined"
+  },
+  "PlutoLib: player left": {
+    "prefix": "pl-leave",
+    "body": [
+      "pluto_lib::ServerPlayConnectionEvents::DISCONNECT.register(|player| {",
+      "\t$0",
+      "});"
+    ],
+    "description": "PlutoLib: a player left"
+  },
+  "PlutoLib: server tick": {
+    "prefix": "pl-tick",
+    "body": [
+      "pluto_lib::ServerTickEvents::END_SERVER_TICK.register(|_| {",
+      "\t$0",
+      "});"
+    ],
+    "description": "PlutoLib: the end of each server tick"
+  },
+  "PlutoLib: server starting": {
+    "prefix": "pl-starting",
+    "body": [
+      "pluto_lib::ServerLifecycleEvents::SERVER_STARTING.register(|server| {",
+      "\t$0",
+      "});"
+    ],
+    "description": "PlutoLib: the server is starting"
+  },
+  "PlutoLib: server stopping": {
+    "prefix": "pl-stopping",
+    "body": [
+      "pluto_lib::ServerLifecycleEvents::SERVER_STOPPING.register(|_| {",
+      "\t$0",
+      "});"
+    ],
+    "description": "PlutoLib: the server is stopping (save your data)"
+  },
+  "PlutoLib: command": {
+    "prefix": "pl-command",
+    "body": [
+      "pluto_lib::CommandRegistrationCallback::EVENT.register(|registrar| {",
+      "\tregistrar.register(\"${1:mymod hello}\", |ctx| {",
+      "\t\tctx.source.send_message(\"${2:Hello!}\");",
+      "\t\t1",
+      "\t});",
+      "});"
+    ],
+    "description": "PlutoLib: add a command"
+  },
+  "PlutoLib: use block": {
+    "prefix": "pl-use-block",
+    "body": [
+      "pluto_lib::UseBlockCallback::EVENT.register(|used| {",
+      "\t$0",
+      "\tpluto_lib::ActionResult::Pass",
+      "});"
+    ],
+    "description": "PlutoLib: a player uses a block"
+  },
+  "PlutoLib: use item on block": {
+    "prefix": "pl-use-item",
+    "body": [
+      "pluto_lib::UseItemOnBlockCallback::EVENT.register(|used| {",
+      "\tif used.item != \"${1:mymod:item}\" {",
+      "\t\treturn pluto_lib::ActionResult::Pass;",
+      "\t}",
+      "\t$0",
+      "\tpluto_lib::ActionResult::Success",
+      "});"
+    ],
+    "description": "PlutoLib: a player uses an item on a block"
+  },
+  "PlutoLib: allow damage": {
+    "prefix": "pl-damage",
+    "body": [
+      "pluto_lib::ServerLivingEntityEvents::ALLOW_DAMAGE.register(|damage| {",
+      "\tdamage.damage_type != \"${1:minecraft:fall}\"",
+      "});"
+    ],
+    "description": "PlutoLib: veto damage (false cancels it)"
+  },
+  "PlutoLib: entity load": {
+    "prefix": "pl-entity",
+    "body": [
+      "pluto_lib::ServerEntityEvents::ENTITY_LOAD.register(|entity| {",
+      "\tif entity.kind == \"${1:minecraft:zombie}\" {",
+      "\t\t$0",
+      "\t}",
+      "});"
+    ],
+    "description": "PlutoLib: an entity is loaded into a world"
+  },
+  "PlutoLib: loot table": {
+    "prefix": "pl-loot",
+    "body": [
+      "pluto_lib::LootTableEvents::MODIFY.register(|context| {",
+      "\tif context.id == \"${1:minecraft:blocks/stone}\" {",
+      "\t\tlet mut table = context.table.borrow_mut();",
+      "\t\t$0",
+      "\t}",
+      "});"
+    ],
+    "description": "PlutoLib: edit a loot table's JSON as it loads"
+  },
+  "PlutoLib: tooltip": {
+    "prefix": "pl-tooltip",
+    "body": [
+      "pluto_lib::ItemTooltipCallback::EVENT.register(|tip| {",
+      "\tif tip.item == \"${1:minecraft:diamond}\" {",
+      "\t\ttip.added.borrow_mut().push(pluto_lib::TooltipLine::grey(\"${2:Shiny}\"));",
+      "\t}",
+      "});"
+    ],
+    "description": "PlutoLib: add a tooltip line"
+  },
+  "PlutoLib: config": {
+    "prefix": "pl-config",
+    "body": [
+      "pluto_lib::ConfigRegistry::register(\"${1:mymod}\", pluto_lib::ConfigKind::${2|Common,Client,Server|}, \"${3:enabled = true}\\n\");",
+      "pluto_lib::ConfigEvents::LOADING.register(|config| {",
+      "\tif config.mod_id == \"${1:mymod}\" {",
+      "\t\t$0",
+      "\t}",
+      "});"
+    ],
+    "description": "PlutoLib: a config file and reading it"
+  }
+}

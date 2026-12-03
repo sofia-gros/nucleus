@@ -1,0 +1,19 @@
+# Vue のサポート（公式）。Vue の言語サーバー（npm i -g @vue/language-server@2 typescript）を PATH から使う。色付けは HTML の文法。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-vue
+name: Vue
+version: 1.0.0
+publisher: nucleus
+description: "Vue single-file components (.vue): errors, completion, hover and go to definition via the Vue language server (@vue/language-server 2.x), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [vue-language-server]
+contributes:
+  languages:
+    - { name: vue, extensions: ["vue"] }
+  language_servers:
+    - { language: vue, command: vue-language-server, args: ["--stdio"], initialization_options: {"vue": {"hybridMode": false}, "typescript": {"tsdk": "node_modules/typescript/lib"}} }
+  snippets:
+    - { language: vue, path: snippets/vue.json }

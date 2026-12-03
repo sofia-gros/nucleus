@@ -189,6 +189,7 @@ impl LanguageSupport {
 fn lsp_language_id(language: &str) -> &str {
     match language {
         "tsx" => "typescriptreact",
+        "jsx" => "javascriptreact",
         "bash" => "shellscript",
         "make" => "makefile",
         "markdown_inline" => "markdown",
@@ -196,15 +197,15 @@ fn lsp_language_id(language: &str) -> &str {
     }
 }
 
-/// 言語に対応するサーバーの設定（有効な Extension の宣言から探す）。
-fn server_for(language: &str, cx: &App) -> Option<ServerConfig> {
+/// 言語に対応するサーバーの設定（有効な Extension の宣言から、`root` のプロジェクトに合うものを探す）。
+fn server_for(language: &str, root: &Path, cx: &App) -> Option<ServerConfig> {
     let store = extension_host::ExtensionStore::get(cx)?;
     store.enabled().find_map(|e| {
         e.manifest
             .contributes
             .language_servers
             .iter()
-            .find(|s| s.language == language)
+            .find(|s| s.language == language && s.applies(|f| root.join(f).exists()))
             .map(|s| ServerConfig {
                 name: s.command.clone(),
                 command: s.command.clone(),
@@ -218,15 +219,15 @@ impl Workspace {
     /// エディタを開いたとき: 言語サーバーがあれば起動（または既存のものに接続）する。
     pub(crate) fn lsp_attach(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
         let language = editor.read(cx).language().to_string();
-        let Some(config) = server_for(&language, cx) else {
-            return;
-        };
         let path = editor.read(cx).path().to_path_buf();
         let root = self
             .project
             .read(cx)
             .root()
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let Some(config) = server_for(&language, &root, cx) else {
+            return;
+        };
         let key = (config.name.clone(), root.clone());
         match self.lsp.servers.get_mut(&key) {
             Some(Slot::Running(server)) => {

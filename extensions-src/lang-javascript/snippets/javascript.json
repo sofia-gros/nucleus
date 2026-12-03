@@ -166,32 +166,5 @@
       "});"
     ],
     "description": "A group of tests"
-  },
-  "React component": {
-    "prefix": "rfc",
-    "body": [
-      "export function ${1:Component}(${2:props}) {",
-      "\treturn (",
-      "\t\t<div>$0</div>",
-      "\t);",
-      "}"
-    ],
-    "description": "A React function component"
-  },
-  "useState": {
-    "prefix": "usestate",
-    "body": [
-      "const [${1:value}, ${2:setValue}] = useState(${3:initial});"
-    ],
-    "description": "A React state hook"
-  },
-  "useEffect": {
-    "prefix": "useeffect",
-    "body": [
-      "useEffect(() => {",
-      "\t$0",
-      "}, [${1}]);"
-    ],
-    "description": "A React effect hook"
   }
 }

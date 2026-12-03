@@ -1,0 +1,32 @@
+# 公式の Node.js / Bun / Deno の Extension（ソースは extensions-src/js-runtimes）。
+# - タイトルバーの ▶ に package.json の scripts（npm・pnpm・yarn・bun）と deno.json の tasks を並べ、ターミナルで実行する。
+# - deno.json か deno.jsonc があるフォルダでは、JavaScript / TypeScript の言語サーバーに `deno lsp` を使う
+#   （JavaScript / TypeScript の拡張機能の typescript-language-server は、そのフォルダでは使わない）。
+# - Node.js・Bun・Deno のスニペット。
+id: nucleus.js-runtimes
+name: Node.js / Bun / Deno
+version: 1.0.0
+publisher: nucleus
+description: Run package.json scripts (npm, pnpm, yarn, bun) and deno.json tasks from the title bar, use the Deno language server in Deno projects, and Node.js, Bun and Deno snippets.
+api: { core: 1, ui: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  workspace: [fs.read]
+  ui: [titlebar, dialog]
+  process: [npm, pnpm, yarn, bun, deno]
+  language: [servers, snippets]
+contributes:
+  commands:
+    - { id: js-runtimes.run, title: "JS: Run Selected Script" }
+    - { id: js-runtimes.pick, title: "JS: Run Script…" }
+  language_servers:
+    - { language: javascript, command: deno, args: [lsp], when_root_has: [deno.json, deno.jsonc], initialization_options: {"enable": true, "lint": true, "unstable": false} }
+    - { language: jsx, command: deno, args: [lsp], when_root_has: [deno.json, deno.jsonc], initialization_options: {"enable": true, "lint": true, "unstable": false} }
+    - { language: typescript, command: deno, args: [lsp], when_root_has: [deno.json, deno.jsonc], initialization_options: {"enable": true, "lint": true, "unstable": false} }
+    - { language: tsx, command: deno, args: [lsp], when_root_has: [deno.json, deno.jsonc], initialization_options: {"enable": true, "lint": true, "unstable": false} }
+  snippets:
+    - { language: javascript, path: snippets/runtimes.json }
+    - { language: jsx, path: snippets/runtimes.json }
+    - { language: typescript, path: snippets/runtimes.json }
+    - { language: tsx, path: snippets/runtimes.json }
+main: js_runtimes.wasm
