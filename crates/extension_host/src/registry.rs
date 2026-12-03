@@ -31,6 +31,9 @@ pub struct IndexEntry {
     pub description: Option<String>,
     #[serde(default)]
     pub api: Api,
+    /// 要る Nucleus の版（マニフェストの `nucleus`）。合わなければ入れない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nucleus: Option<String>,
     #[serde(default)]
     pub permissions: BTreeMap<String, Vec<String>>,
     /// 配布物の場所（URL か、一覧からの相対パス）。
@@ -137,6 +140,7 @@ mod net {
 
     /// 一覧の項目を入れる。入れたフォルダを返す。
     pub fn install(entry: &IndexEntry, index_url: &str, dest_root: &Path) -> Result<PathBuf, String> {
+        crate::manifest::check_nucleus(entry.nucleus.as_deref())?;
         let url = resolve(index_url, &entry.download);
         let bytes = fetch(&url, MAX_ARCHIVE)?;
         let sum = sha256_hex(&bytes);
@@ -153,6 +157,7 @@ mod net {
         let result = (|| {
             extract(bytes, &staging)?;
             let manifest = read_manifest(&staging)?;
+            crate::manifest::check_nucleus(manifest.nucleus.as_deref())?;
             if let Some(entry) = entry {
                 if manifest.id != entry.id || manifest.version != entry.version {
                     return Err(format!(
@@ -305,6 +310,7 @@ mod net {
             publisher: m.publisher,
             description: m.description,
             api: m.api,
+            nucleus: m.nucleus,
             permissions: m.permissions,
             download: download.to_string(),
             sha256: sha256_hex(archive),

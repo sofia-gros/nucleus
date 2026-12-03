@@ -1,0 +1,170 @@
+{
+  "Function": {
+    "prefix": "function",
+    "body": [
+      "function ${1:Verb-Noun} {",
+      "\tparam(",
+      "\t\t[Parameter(Mandatory)]",
+      "\t\t[string]\\$${2:Name}",
+      "\t)",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function with a parameter"
+  },
+  "Advanced function": {
+    "prefix": "cmdlet",
+    "body": [
+      "function ${1:Verb-Noun} {",
+      "\t[CmdletBinding()]",
+      "\tparam(",
+      "\t\t[Parameter(Mandatory, ValueFromPipeline)]",
+      "\t\t[string]\\$${2:InputObject}",
+      "\t)",
+      "\tbegin {}",
+      "\tprocess {",
+      "\t\t$0",
+      "\t}",
+      "\tend {}",
+      "}"
+    ],
+    "description": "A function that works in a pipeline"
+  },
+  "Parameter": {
+    "prefix": "param",
+    "body": [
+      "[Parameter(${1:Mandatory})][${2:string}]\\$${3:Name}"
+    ],
+    "description": "A parameter"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:\\$condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if"
+  },
+  "If / else": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:\\$condition}) {",
+      "\t$2",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if … else"
+  },
+  "Foreach": {
+    "prefix": "foreach",
+    "body": [
+      "foreach (\\$${1:item} in \\$${2:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a collection"
+  },
+  "ForEach-Object": {
+    "prefix": "%",
+    "body": [
+      "${1:\\$items} | ForEach-Object { ${0:\\$_} }"
+    ],
+    "description": "Do something with each pipeline item"
+  },
+  "Where-Object": {
+    "prefix": "?",
+    "body": [
+      "${1:\\$items} | Where-Object { \\$_.${2:Name} -${3:eq} ${4:'value'} }"
+    ],
+    "description": "Filter the pipeline"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for (\\$${1:i} = 0; \\$${1:i} -lt ${2:10}; \\$${1:i}++) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A counting loop"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:\\$value}) {",
+      "\t${2:'a'} { $3 }",
+      "\tdefault { $0 }",
+      "}"
+    ],
+    "description": "switch"
+  },
+  "Try / catch": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "\t$1",
+      "} catch {",
+      "\tWrite-Error \\$_",
+      "} finally {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Handle errors"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "\t[${2:string}]\\$${3:Property}",
+      "",
+      "\t${1:Name}([${2:string}]\\$${4:value}) {",
+      "\t\t\\$this.${3:Property} = \\$${4:value}",
+      "\t}",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "Hashtable": {
+    "prefix": "hash",
+    "body": [
+      "\\$${1:table} = @{",
+      "\t${2:Key} = ${3:'value'}",
+      "}"
+    ],
+    "description": "A hashtable"
+  },
+  "PSCustomObject": {
+    "prefix": "pscustom",
+    "body": [
+      "[PSCustomObject]@{",
+      "\t${1:Name} = ${2:'value'}",
+      "}"
+    ],
+    "description": "A custom object"
+  },
+  "Comment-based help": {
+    "prefix": "help",
+    "body": [
+      "<#",
+      ".SYNOPSIS",
+      "\t${1:What it does}",
+      ".DESCRIPTION",
+      "\t${2:More detail}",
+      ".EXAMPLE",
+      "\t${3:Verb-Noun -Name x}",
+      "#>"
+    ],
+    "description": "Help for a script or function"
+  },
+  "Script header": {
+    "prefix": "strict",
+    "body": [
+      "#Requires -Version ${1:7.0}",
+      "Set-StrictMode -Version Latest",
+      "\\$ErrorActionPreference = 'Stop'",
+      "$0"
+    ],
+    "description": "Strict mode and stop on errors"
+  }
+}

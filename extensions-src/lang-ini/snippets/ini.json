@@ -1,0 +1,77 @@
+{
+  "Section": {
+    "prefix": "section",
+    "body": [
+      "[${1:section}]",
+      "${2:key} = ${3:value}"
+    ],
+    "description": "A section"
+  },
+  "Key": {
+    "prefix": "key",
+    "body": [
+      "${1:key} = ${2:value}"
+    ],
+    "description": "A key and its value"
+  },
+  "Comment": {
+    "prefix": "comment",
+    "body": [
+      "; ${0}"
+    ],
+    "description": "A comment"
+  },
+  "editorconfig": {
+    "prefix": "editorconfig",
+    "body": [
+      "root = true",
+      "",
+      "[*]",
+      "charset = utf-8",
+      "end_of_line = ${1|lf,crlf|}",
+      "indent_style = ${2|space,tab|}",
+      "indent_size = ${3:4}",
+      "insert_final_newline = true",
+      "trim_trailing_whitespace = true"
+    ],
+    "description": ".editorconfig: the usual settings"
+  },
+  "MySQL [mysqld]": {
+    "prefix": "mysqld",
+    "body": [
+      "[mysqld]",
+      "port = ${1:3306}",
+      "bind-address = ${2:127.0.0.1}",
+      "character-set-server = utf8mb4",
+      "max_connections = ${3:151}"
+    ],
+    "description": "my.cnf: the server section"
+  },
+  "MySQL [client]": {
+    "prefix": "client",
+    "body": [
+      "[client]",
+      "user = ${1:root}",
+      "host = ${2:localhost}",
+      "port = ${3:3306}"
+    ],
+    "description": "my.cnf: the client section"
+  },
+  "Git user": {
+    "prefix": "user",
+    "body": [
+      "[user]",
+      "\tname = ${1:Your Name}",
+      "\temail = ${2:you@example.com}"
+    ],
+    "description": ".gitconfig: who you are"
+  },
+  "Git alias": {
+    "prefix": "alias",
+    "body": [
+      "[alias]",
+      "\t${1:st} = ${2:status}"
+    ],
+    "description": ".gitconfig: an alias"
+  }
+}

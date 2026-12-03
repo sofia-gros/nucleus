@@ -1,0 +1,16 @@
+# INI / Config のサポート（公式）。言語サーバーは無い（色付けはエディタの文法、スニペットだけ）。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-ini
+name: INI / Config
+version: 1.0.0
+publisher: nucleus
+description: "Syntax colours and snippets for INI-style config files (.ini, .cfg, .conf, .cnf, .properties, .editorconfig, my.cnf, php.ini, .gitconfig)."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets]
+contributes:
+  languages:
+    - { name: ini, extensions: ["ini", "cfg", "cnf", "conf", "properties", "inf"], file_names: [".editorconfig", ".gitconfig", ".npmrc", "my.cnf", "php.ini"] }
+  snippets:
+    - { language: ini, path: snippets/ini.json }

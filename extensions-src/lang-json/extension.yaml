@@ -1,0 +1,19 @@
+# JSON のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-json-language-server を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-json
+name: JSON
+version: 1.0.0
+publisher: nucleus
+description: "JSON support via the VS Code JSON language server (schema validation and completion for package.json, tsconfig.json and more, formatting), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [vscode-json-language-server]
+contributes:
+  languages:
+    - { name: json, extensions: ["json", "jsonc", "json5"] }
+  language_servers:
+    - { language: json, command: vscode-json-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
+  snippets:
+    - { language: json, path: snippets/json.json }

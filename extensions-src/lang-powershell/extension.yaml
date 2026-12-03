@@ -1,0 +1,16 @@
+# PowerShell のサポート（公式）。色付けはエディタの文法（tree-sitter-powershell）。言語サーバー（PowerShell Editor Services）は起動に場所の指定が要るので、今は入れない。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-powershell
+name: PowerShell
+version: 1.0.0
+publisher: nucleus
+description: "PowerShell syntax colours and snippets (functions, parameters, pipelines, try/catch, classes)."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets]
+contributes:
+  languages:
+    - { name: powershell, extensions: ["ps1", "psm1", "psd1"] }
+  snippets:
+    - { language: powershell, path: snippets/powershell.json }

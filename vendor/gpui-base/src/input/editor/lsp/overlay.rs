@@ -189,10 +189,33 @@ impl InputBaseState<EditorMode> {
             new_text.clone_from(insert_text);
             range = range.end..range.end;
         }
+        // Nucleus: スニペットは印を外して、2 行目からを今の行のインデントにそろえ、最初に打つところを選ぶ。
+        let mut select = None;
+        if item.insert_text_format == Some(lsp_types::InsertTextFormat::SNIPPET) {
+            let line_start = self.text.line_start_offset(self.text.offset_to_point(range.start).row as usize);
+            let indent: String = self
+                .text
+                .slice(line_start..range.start)
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
+            let tab = self.mode.tab_size();
+            let unit = if tab.hard_tabs {
+                "\t".to_string()
+            } else {
+                " ".repeat(tab.tab_size.max(1))
+            };
+            let expanded = super::snippet::expand(&new_text, &indent, &unit);
+            new_text = expanded.text;
+            select = expanded.select.map(|r| range.start + r.start..range.start + r.end);
+        }
         self.completion_inserting = true;
         let range = self.range_to_utf16(&range);
         self.replace_text_in_range_silent(Some(range), &new_text, window, cx);
         self.completion_inserting = false;
+        if let Some(select) = select {
+            self.set_selected_range(select, cx);
+        }
         self.focus(window, cx);
     }
 

@@ -1,0 +1,19 @@
+# TOML のサポート（公式）。Taplo の CLI（cargo install taplo-cli --locked、または npm i -g @taplo/cli）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-toml
+name: TOML
+version: 1.0.0
+publisher: nucleus
+description: "TOML support: validation, completion and formatting via Taplo (with schemas for Cargo.toml, pyproject.toml\u2026), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [taplo]
+contributes:
+  languages:
+    - { name: toml, extensions: ["toml"], file_names: ["Cargo.lock"] }
+  language_servers:
+    - { language: toml, command: taplo, args: ["lsp", "stdio"] }
+  snippets:
+    - { language: toml, path: snippets/toml.json }

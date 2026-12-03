@@ -11,6 +11,8 @@ gpui-kit = { workspace = true, features = [
         "tree-sitter", "tree-sitter-rust", "tree-sitter-toml", "tree-sitter-markdown", "tree-sitter-markdown-inline",
         "tree-sitter-yaml", "tree-sitter-javascript", "tree-sitter-typescript", "tree-sitter-tsx", "tree-sitter-python",
         "tree-sitter-bash", "tree-sitter-go", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-css", "tree-sitter-html",
+        "tree-sitter-java", "tree-sitter-kotlin", "tree-sitter-csharp", "tree-sitter-lua", "tree-sitter-php",
+        "tree-sitter-ruby", "tree-sitter-sql", "tree-sitter-make", "tree-sitter-cmake", "tree-sitter-diff",
     
 ] }
 anyhow.workspace = true
@@ -26,6 +28,11 @@ identity.workspace = true
 nucleus-server = { path = "../nucleus-server" }
 rand = "0.8"
 background.workspace = true
+# gpui-kit に無い文法（PowerShell・ini）。起動のときに登録する（grammars.rs）。
+tree-sitter-powershell = "0.26"
+tree-sitter-ini = "1.4"
+tree-sitter = "0.26"
+tree-sitter-language = "0.1"
 
 [lints]
 workspace = true

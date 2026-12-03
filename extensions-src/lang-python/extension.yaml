@@ -1,0 +1,19 @@
+# Python のサポート（公式）。Pyright（npm i -g pyright、または pip install pyright）の pyright-langserver を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-python
+name: Python
+version: 1.0.0
+publisher: nucleus
+description: "Python support via Pyright (type checking, completion, hover, go to definition, rename), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [pyright-langserver]
+contributes:
+  languages:
+    - { name: python, extensions: ["py", "pyi"] }
+  language_servers:
+    - { language: python, command: pyright-langserver, args: ["--stdio"] }
+  snippets:
+    - { language: python, path: snippets/python.json }

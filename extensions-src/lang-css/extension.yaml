@@ -1,0 +1,19 @@
+# CSS / SCSS のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-css-language-server を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-css
+name: CSS / SCSS
+version: 1.0.0
+publisher: nucleus
+description: "CSS and SCSS support via the VS Code CSS language server (property and value completion, colour info, errors, hover), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [vscode-css-language-server]
+contributes:
+  languages:
+    - { name: css, extensions: ["css", "scss"] }
+  language_servers:
+    - { language: css, command: vscode-css-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
+  snippets:
+    - { language: css, path: snippets/css.json }

@@ -1,0 +1,92 @@
+{
+  "Shebang": {
+    "prefix": [
+      "bash",
+      "#!"
+    ],
+    "body": [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      "$0"
+    ],
+    "description": "A script header that stops on errors"
+  },
+  "Function": {
+    "prefix": "function",
+    "body": [
+      "${1:name}() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if [[ ${1:condition} ]]; then",
+      "\t$0",
+      "fi"
+    ],
+    "description": "if"
+  },
+  "If / else": {
+    "prefix": "ifelse",
+    "body": [
+      "if [[ ${1:condition} ]]; then",
+      "\t$2",
+      "else",
+      "\t$0",
+      "fi"
+    ],
+    "description": "if … else"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:\"\\$@\"}; do",
+      "\t$0",
+      "done"
+    ],
+    "description": "Loop"
+  },
+  "While read": {
+    "prefix": "read",
+    "body": [
+      "while IFS= read -r ${1:line}; do",
+      "\t$0",
+      "done < ${2:file}"
+    ],
+    "description": "Read a file line by line"
+  },
+  "Case": {
+    "prefix": "case",
+    "body": [
+      "case \"${1:\\$1}\" in",
+      "\t${2:a})",
+      "\t\t$3",
+      "\t\t;;",
+      "\t*)",
+      "\t\t$0",
+      "\t\t;;",
+      "esac"
+    ],
+    "description": "case"
+  },
+  "Script dir": {
+    "prefix": "dir",
+    "body": [
+      "dir=\"\\$(cd \"\\$(dirname \"\\${BASH_SOURCE[0]}\")\" && pwd)\""
+    ],
+    "description": "The folder this script is in"
+  },
+  "Usage": {
+    "prefix": "usage",
+    "body": [
+      "usage() {",
+      "\techo \"Usage: \\$0 ${1:<args>}\" >&2",
+      "\texit 1",
+      "}"
+    ],
+    "description": "Print usage and exit"
+  }
+}

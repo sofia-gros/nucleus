@@ -1,0 +1,92 @@
+{
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "#include <stdio.h>",
+      "",
+      "int main(int argc, char *argv[]) {",
+      "\t$0",
+      "\treturn 0;",
+      "}"
+    ],
+    "description": "A main function"
+  },
+  "Include": {
+    "prefix": [
+      "inc",
+      "#include"
+    ],
+    "body": [
+      "#include <${1:stdio.h}>"
+    ],
+    "description": "Include a header"
+  },
+  "Include guard": {
+    "prefix": [
+      "guard",
+      "once"
+    ],
+    "body": [
+      "#ifndef ${1:NAME_H}",
+      "#define ${1:NAME_H}",
+      "",
+      "$0",
+      "",
+      "#endif"
+    ],
+    "description": "An include guard"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "${1:void} ${2:name}(${3:void}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "typedef struct {",
+      "\t${2:int x};",
+      "} ${1:Name};"
+    ],
+    "description": "A struct type"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for (${1:int} ${2:i} = 0; ${2:i} < ${3:n}; ${2:i}++) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A counting loop"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if"
+  },
+  "Printf": {
+    "prefix": "printf",
+    "body": [
+      "printf(\"${1:%d}\\n\", ${2});"
+    ],
+    "description": "Print formatted"
+  },
+  "Malloc": {
+    "prefix": "malloc",
+    "body": [
+      "${1:int} *${2:p} = malloc(sizeof(${1:int}) * ${3:n});",
+      "if (!${2:p}) {",
+      "\treturn ${4:-1};",
+      "}"
+    ],
+    "description": "Allocate and check"
+  }
+}

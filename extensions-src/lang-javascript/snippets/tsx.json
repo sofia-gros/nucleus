@@ -1,0 +1,231 @@
+{
+  "Function": {
+    "prefix": "function",
+    "body": [
+      "function ${1:name}(${2:params}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Arrow function": {
+    "prefix": "arrow",
+    "body": [
+      "const ${1:name} = (${2:params}) => {\n\t$0\n};"
+    ],
+    "description": "An arrow function"
+  },
+  "Async function": {
+    "prefix": "async",
+    "body": [
+      "async function ${1:name}(${2:params}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An async function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "\tconstructor(${2:params}) {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if"
+  },
+  "If / else": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$2",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if … else"
+  },
+  "For of": {
+    "prefix": "forof",
+    "body": [
+      "for (const ${1:item} of ${2:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over values"
+  },
+  "For in": {
+    "prefix": "forin",
+    "body": [
+      "for (const ${1:key} in ${2:object}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over keys"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for (let ${1:i} = 0; ${1:i} < ${2:items}.length; ${1:i}++) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A counting loop"
+  },
+  "Try / catch": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "\t$1",
+      "} catch (${2:error}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Handle errors"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "import { ${2:name} } from '${1:module}';"
+    ],
+    "description": "Import names from a module"
+  },
+  "Import default": {
+    "prefix": "importd",
+    "body": [
+      "import ${2:name} from '${1:module}';"
+    ],
+    "description": "Import the default export"
+  },
+  "Export function": {
+    "prefix": "exportf",
+    "body": [
+      "export function ${1:name}(${2:params}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Export a function"
+  },
+  "Console log": {
+    "prefix": "log",
+    "body": [
+      "console.log(${0});"
+    ],
+    "description": "Print to the console"
+  },
+  "Promise": {
+    "prefix": "promise",
+    "body": [
+      "new Promise((resolve, reject) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A new promise"
+  },
+  "Fetch JSON": {
+    "prefix": "fetch",
+    "body": [
+      "const ${1:res} = await fetch(${2:url});",
+      "const ${3:data} = await ${1:res}.json();"
+    ],
+    "description": "Fetch and read JSON"
+  },
+  "setTimeout": {
+    "prefix": "timeout",
+    "body": [
+      "setTimeout(() => {",
+      "\t$0",
+      "}, ${1:1000});"
+    ],
+    "description": "Run later"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "test('${1:does something}', () => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A test (Jest / Vitest / node:test)"
+  },
+  "Describe": {
+    "prefix": "describe",
+    "body": [
+      "describe('${1:thing}', () => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A group of tests"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Name} {",
+      "\t${2:key}: ${3:string};",
+      "}"
+    ],
+    "description": "An interface"
+  },
+  "Type alias": {
+    "prefix": "type",
+    "body": [
+      "type ${1:Name} = ${0};"
+    ],
+    "description": "A type alias"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "\t${2:A},",
+      "}"
+    ],
+    "description": "An enum"
+  },
+  "Typed function": {
+    "prefix": "tfunction",
+    "body": [
+      "function ${1:name}(${2:arg}: ${3:string}): ${4:void} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function with types"
+  },
+  "React component": {
+    "prefix": "rfc",
+    "body": [
+      "export function ${1:Component}(${2:props}) {",
+      "\treturn (",
+      "\t\t<div>$0</div>",
+      "\t);",
+      "}"
+    ],
+    "description": "A React function component"
+  },
+  "useState": {
+    "prefix": "usestate",
+    "body": [
+      "const [${1:value}, ${2:setValue}] = useState(${3:initial});"
+    ],
+    "description": "A React state hook"
+  },
+  "useEffect": {
+    "prefix": "useeffect",
+    "body": [
+      "useEffect(() => {",
+      "\t$0",
+      "}, [${1}]);"
+    ],
+    "description": "A React effect hook"
+  }
+}

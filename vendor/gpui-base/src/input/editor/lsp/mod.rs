@@ -12,6 +12,8 @@ mod document_colors;
 mod hover;
 mod overlay;
 mod semantic_tokens;
+/// Nucleus: スニペットの展開。
+mod snippet;
 
 pub use code_actions::*;
 pub use completions::*;

@@ -1,0 +1,107 @@
+{
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "#include <iostream>",
+      "",
+      "int main() {",
+      "\tstd::cout << ${1:\"hello\"} << '\\n';",
+      "\treturn 0;",
+      "}"
+    ],
+    "description": "A main function"
+  },
+  "Include": {
+    "prefix": [
+      "inc",
+      "#include"
+    ],
+    "body": [
+      "#include <${1:vector}>"
+    ],
+    "description": "Include a header"
+  },
+  "Pragma once": {
+    "prefix": "once",
+    "body": [
+      "#pragma once"
+    ],
+    "description": "Include once"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "public:",
+      "\t${1:Name}();",
+      "\t~${1:Name}();",
+      "",
+      "private:",
+      "\t$0",
+      "};"
+    ],
+    "description": "A class"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name} {",
+      "\t$0",
+      "};"
+    ],
+    "description": "A struct"
+  },
+  "Namespace": {
+    "prefix": "ns",
+    "body": [
+      "namespace ${1:name} {",
+      "",
+      "$0",
+      "",
+      "}  // namespace ${1:name}"
+    ],
+    "description": "A namespace"
+  },
+  "Range for": {
+    "prefix": [
+      "for",
+      "forr"
+    ],
+    "body": [
+      "for (${1:const auto&} ${2:item} : ${3:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a range"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if"
+  },
+  "Lambda": {
+    "prefix": "lambda",
+    "body": [
+      "[${1:&}](${2}) { $0 }"
+    ],
+    "description": "A lambda"
+  },
+  "Unique pointer": {
+    "prefix": "unique",
+    "body": [
+      "auto ${1:p} = std::make_unique<${2:T}>(${3});"
+    ],
+    "description": "A unique_ptr"
+  },
+  "Cout": {
+    "prefix": "cout",
+    "body": [
+      "std::cout << ${1} << '\\n';"
+    ],
+    "description": "Print a line"
+  }
+}

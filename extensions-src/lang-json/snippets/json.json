@@ -1,0 +1,37 @@
+{
+  "Key": {
+    "prefix": "key",
+    "body": [
+      "\"${1:key}\": ${2:\"value\"}"
+    ],
+    "description": "A key and its value"
+  },
+  "Object": {
+    "prefix": "object",
+    "body": [
+      "\"${1:key}\": {\n\t$0\n}"
+    ],
+    "description": "A key with an object"
+  },
+  "Array": {
+    "prefix": "array",
+    "body": [
+      "\"${1:key}\": [\n\t$0\n]"
+    ],
+    "description": "A key with an array"
+  },
+  "Schema": {
+    "prefix": "schema",
+    "body": [
+      "\"\\$schema\": \"${1:https://json.schemastore.org/}\""
+    ],
+    "description": "Pick the JSON Schema"
+  },
+  "npm script": {
+    "prefix": "script",
+    "body": [
+      "\"${1:build}\": \"${2:command}\""
+    ],
+    "description": "package.json: a script"
+  }
+}

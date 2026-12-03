@@ -1,0 +1,144 @@
+{
+  "Key: value": {
+    "prefix": "key",
+    "body": [
+      "${1:key}: ${2:value}"
+    ],
+    "description": "A key and its value"
+  },
+  "Mapping": {
+    "prefix": "map",
+    "body": [
+      "${1:key}:",
+      "\t${2:child}: ${3:value}"
+    ],
+    "description": "A nested mapping"
+  },
+  "List": {
+    "prefix": "list",
+    "body": [
+      "${1:key}:",
+      "\t- ${2:item}",
+      "\t- ${3:item}"
+    ],
+    "description": "A key with a list"
+  },
+  "Multi-line string": {
+    "prefix": [
+      "block",
+      "|"
+    ],
+    "body": [
+      "${1:key}: |",
+      "\t${0}"
+    ],
+    "description": "A literal block (keeps newlines)"
+  },
+  "Folded string": {
+    "prefix": [
+      "folded",
+      ">"
+    ],
+    "body": [
+      "${1:key}: >",
+      "\t${0}"
+    ],
+    "description": "A folded block (joins lines)"
+  },
+  "Anchor": {
+    "prefix": "anchor",
+    "body": [
+      "${1:defaults}: &${1:defaults}",
+      "\t${2:key}: ${3:value}"
+    ],
+    "description": "Define an anchor"
+  },
+  "Merge anchor": {
+    "prefix": "merge",
+    "body": [
+      "${1:name}:",
+      "\t<<: *${2:defaults}",
+      "\t${3:key}: ${4:value}"
+    ],
+    "description": "Merge an anchor into a mapping"
+  },
+  "Document": {
+    "prefix": "---",
+    "body": [
+      "---",
+      "$0"
+    ],
+    "description": "Start a new document"
+  },
+  "Schema comment": {
+    "prefix": "schema",
+    "body": [
+      "# yaml-language-server: \\$schema=${1:https://json.schemastore.org/}$0"
+    ],
+    "description": "Pick the JSON Schema for this file"
+  },
+  "GitHub Actions workflow": {
+    "prefix": "workflow",
+    "body": [
+      "name: ${1:CI}",
+      "",
+      "on:",
+      "\tpush:",
+      "\t\tbranches: [${2:main}]",
+      "\tpull_request:",
+      "",
+      "jobs:",
+      "\t${3:build}:",
+      "\t\truns-on: ${4:ubuntu-latest}",
+      "\t\tsteps:",
+      "\t\t\t- uses: actions/checkout@v4",
+      "\t\t\t- run: ${5:echo hello}"
+    ],
+    "description": "A GitHub Actions workflow"
+  },
+  "GitHub Actions step": {
+    "prefix": "step",
+    "body": [
+      "- name: ${1:Step}",
+      "\trun: ${0}"
+    ],
+    "description": "A workflow step"
+  },
+  "docker-compose service": {
+    "prefix": "service",
+    "body": [
+      "${1:web}:",
+      "\timage: ${2:nginx:latest}",
+      "\tports:",
+      "\t\t- \"${3:8080}:${4:80}\"",
+      "\tenvironment:",
+      "\t\t${5:KEY}: ${6:value}"
+    ],
+    "description": "A docker-compose service"
+  },
+  "Kubernetes Deployment": {
+    "prefix": "deployment",
+    "body": [
+      "apiVersion: apps/v1",
+      "kind: Deployment",
+      "metadata:",
+      "\tname: ${1:app}",
+      "spec:",
+      "\treplicas: ${2:1}",
+      "\tselector:",
+      "\t\tmatchLabels:",
+      "\t\t\tapp: ${1:app}",
+      "\ttemplate:",
+      "\t\tmetadata:",
+      "\t\t\tlabels:",
+      "\t\t\t\tapp: ${1:app}",
+      "\t\tspec:",
+      "\t\t\tcontainers:",
+      "\t\t\t\t- name: ${1:app}",
+      "\t\t\t\t\timage: ${3:image}",
+      "\t\t\t\t\tports:",
+      "\t\t\t\t\t\t- containerPort: ${4:80}"
+    ],
+    "description": "A Kubernetes Deployment"
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "public class ${1:Name} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A class"
+  },
+  "Main": {
+    "prefix": [
+      "main",
+      "psvm"
+    ],
+    "body": [
+      "public static void main(String[] args) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "The main method"
+  },
+  "Println": {
+    "prefix": [
+      "sout",
+      "println"
+    ],
+    "body": [
+      "System.out.println(${0});"
+    ],
+    "description": "Print a line"
+  },
+  "Method": {
+    "prefix": "method",
+    "body": [
+      "${1:public} ${2:void} ${3:name}(${4}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A method"
+  },
+  "Constructor": {
+    "prefix": "ctor",
+    "body": [
+      "public ${1:Name}(${2}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A constructor"
+  },
+  "Field": {
+    "prefix": "field",
+    "body": [
+      "private ${1:String} ${2:name};"
+    ],
+    "description": "A private field"
+  },
+  "Getter and setter": {
+    "prefix": "getset",
+    "body": [
+      "public ${1:String} get${2:Name}() {",
+      "\treturn ${3:name};",
+      "}",
+      "",
+      "public void set${2:Name}(${1:String} ${3:name}) {",
+      "\tthis.${3:name} = ${3:name};",
+      "}"
+    ],
+    "description": "A getter and a setter"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "public interface ${1:Name} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "An interface"
+  },
+  "Record": {
+    "prefix": "record",
+    "body": [
+      "public record ${1:Name}(${2:String name}) {}"
+    ],
+    "description": "A record"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "public enum ${1:Name} {",
+      "\t${2:A}, ${3:B}",
+      "}"
+    ],
+    "description": "An enum"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if"
+  },
+  "For each": {
+    "prefix": [
+      "foreach",
+      "fore"
+    ],
+    "body": [
+      "for (${1:var} ${2:item} : ${3:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a collection"
+  },
+  "For": {
+    "prefix": [
+      "for",
+      "fori"
+    ],
+    "body": [
+      "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A counting loop"
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "while (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "while"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value}) {",
+      "\tcase ${2:A} -> ${3};",
+      "\tdefault -> ${0};",
+      "}"
+    ],
+    "description": "A switch with arrows"
+  },
+  "Try / catch": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "\t$1",
+      "} catch (${2:Exception} ${3:e}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Handle an exception"
+  },
+  "Try with resources": {
+    "prefix": "trywr",
+    "body": [
+      "try (${1:var} ${2:in} = ${3}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Close a resource for you"
+  },
+  "Lambda": {
+    "prefix": "lambda",
+    "body": [
+      "(${1:x}) -> ${0}"
+    ],
+    "description": "A lambda"
+  },
+  "Override": {
+    "prefix": "override",
+    "body": [
+      "@Override",
+      "public ${1:String} ${2:toString}() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Override a method"
+  },
+  "JUnit test": {
+    "prefix": "test",
+    "body": [
+      "@Test",
+      "void ${1:doesSomething}() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A JUnit 5 test"
+  }
+}

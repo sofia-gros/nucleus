@@ -1,0 +1,108 @@
+{
+  "Rule": {
+    "prefix": "rule",
+    "body": [
+      "${1:selector} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A rule"
+  },
+  "Flex row": {
+    "prefix": "flex",
+    "body": [
+      "display: flex;",
+      "align-items: ${1:center};",
+      "justify-content: ${2:space-between};",
+      "gap: ${3:8px};"
+    ],
+    "description": "A flex row"
+  },
+  "Grid": {
+    "prefix": "grid",
+    "body": [
+      "display: grid;",
+      "grid-template-columns: ${1:repeat(3, 1fr)};",
+      "gap: ${2:16px};"
+    ],
+    "description": "A grid"
+  },
+  "Center": {
+    "prefix": "center",
+    "body": [
+      "display: grid;",
+      "place-items: center;"
+    ],
+    "description": "Centre the contents"
+  },
+  "Media query": {
+    "prefix": "media",
+    "body": [
+      "@media (${1:max-width}: ${2:600px}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A media query"
+  },
+  "Dark mode": {
+    "prefix": "dark",
+    "body": [
+      "@media (prefers-color-scheme: dark) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Styles for dark mode"
+  },
+  "Custom property": {
+    "prefix": [
+      "var",
+      "--"
+    ],
+    "body": [
+      "--${1:name}: ${2:value};"
+    ],
+    "description": "A custom property"
+  },
+  "Use variable": {
+    "prefix": "usevar",
+    "body": [
+      "var(--${1:name})"
+    ],
+    "description": "Use a custom property"
+  },
+  "Keyframes": {
+    "prefix": "keyframes",
+    "body": [
+      "@keyframes ${1:name} {",
+      "\tfrom { ${2} }",
+      "\tto { ${0} }",
+      "}"
+    ],
+    "description": "An animation"
+  },
+  "Transition": {
+    "prefix": "transition",
+    "body": [
+      "transition: ${1:all} ${2:0.2s} ${3:ease};"
+    ],
+    "description": "A transition"
+  },
+  "Font face": {
+    "prefix": "fontface",
+    "body": [
+      "@font-face {",
+      "\tfont-family: '${1:Name}';",
+      "\tsrc: url('${2:font.woff2}') format('woff2');",
+      "\tfont-display: swap;",
+      "}"
+    ],
+    "description": "Load a font"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "@import '${1:file}';"
+    ],
+    "description": "Import another stylesheet"
+  }
+}

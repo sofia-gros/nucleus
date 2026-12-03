@@ -1,0 +1,103 @@
+{
+  "Main": {
+    "prefix": "main",
+    "body": [
+      "package main",
+      "",
+      "import \"fmt\"",
+      "",
+      "func main() {",
+      "\tfmt.Println(${0:\"hello\"})",
+      "}"
+    ],
+    "description": "A main package"
+  },
+  "Function": {
+    "prefix": "func",
+    "body": [
+      "func ${1:name}(${2}) ${3:error} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Method": {
+    "prefix": "meth",
+    "body": [
+      "func (${1:r} *${2:Type}) ${3:Name}(${4}) ${5:error} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A method"
+  },
+  "If err": {
+    "prefix": [
+      "iferr",
+      "ife"
+    ],
+    "body": [
+      "if err != nil {",
+      "\treturn ${1:err}",
+      "}"
+    ],
+    "description": "Return the error"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "type ${1:Name} struct {",
+      "\t${2:Field} ${3:string}",
+      "}"
+    ],
+    "description": "A struct"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "type ${1:Name} interface {",
+      "\t${2:Method}() ${3:error}",
+      "}"
+    ],
+    "description": "An interface"
+  },
+  "For range": {
+    "prefix": [
+      "forr",
+      "range"
+    ],
+    "body": [
+      "for ${1:i}, ${2:v} := range ${3:items} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a slice or map"
+  },
+  "Goroutine": {
+    "prefix": "go",
+    "body": [
+      "go func() {",
+      "\t$0",
+      "}()"
+    ],
+    "description": "Run concurrently"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "func Test${1:Name}(t *testing.T) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A test"
+  },
+  "Printf": {
+    "prefix": [
+      "pf",
+      "printf"
+    ],
+    "body": [
+      "fmt.Printf(\"${1:%v}\\n\", ${2})"
+    ],
+    "description": "Print formatted"
+  }
+}

@@ -24,6 +24,9 @@ pub struct Manifest {
     pub api: Api,
     #[serde(default)]
     pub depends: Vec<String>,
+    /// 要る Nucleus の版（semver の条件。例 `>=1.2.0`）。合わない Nucleus は入れず、読み込まない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nucleus: Option<String>,
     #[serde(default)]
     pub permissions: BTreeMap<String, Vec<String>>,
     /// 独自の Token（`theme.tokens` 権限）。
@@ -77,6 +80,9 @@ pub struct Contributes {
     /// 言語サーバーの起動方法（`language` 権限の `servers`）。
     #[serde(default)]
     pub language_servers: Vec<LanguageServerContribution>,
+    /// スニペット（`language` 権限の `snippets`、VS Code と同じ形の JSON）。補完に出す。
+    #[serde(default)]
+    pub snippets: Vec<SnippetContribution>,
     /// ドックに置くビュー（ui@1、`ui: [panel.<場所>]` の権限）。
     #[serde(default)]
     pub views: Vec<ViewContribution>,
@@ -294,6 +300,16 @@ pub struct LanguageContribution {
     pub file_names: Vec<String>,
 }
 
+/// スニペットのファイル。`{ "名前": { "prefix": "fn", "body": ["fn ${1:name}() {", "\t$0", "}"], "description": "…" } }`。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnippetContribution {
+    /// 言語名（エディタの言語。`rust`・`yaml` など）。
+    pub language: String,
+    /// マニフェストからの相対パス。
+    pub path: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguageServerContribution {
@@ -304,6 +320,25 @@ pub struct LanguageServerContribution {
     pub args: Vec<String>,
     #[serde(default)]
     pub initialization_options: Option<serde_json::Value>,
+}
+
+/// この Nucleus の版（Cargo.toml の版。リリースのタグと同じ）。
+pub const NUCLEUS_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// `nucleus` の条件にこの Nucleus が合うか。合わなければ利用者に見せる理由。
+pub fn check_nucleus(requirement: Option<&str>) -> Result<(), String> {
+    let Some(req) = requirement.map(str::trim).filter(|r| !r.is_empty()) else {
+        return Ok(());
+    };
+    let parsed = semver::VersionReq::parse(req).map_err(|e| format!("nucleus `{req}` が読めない: {e}"))?;
+    let mut current = semver::Version::parse(NUCLEUS_VERSION).map_err(|e| e.to_string())?;
+    // 開発版・ベータ版（1.2.0-beta.1）も 1.2.0 として比べる。
+    current.pre = semver::Prerelease::EMPTY;
+    if parsed.matches(&current) {
+        Ok(())
+    } else {
+        Err(format!("Nucleus {req} が必要（この Nucleus は {NUCLEUS_VERSION}）。Nucleus を更新してください"))
+    }
 }
 
 /// 権限の一覧（docs/ARCHITECTURE.md §4.2）。`(カテゴリ, 値, 強い権限か)`。
@@ -317,6 +352,7 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "grammars", false),
     ("language", "servers", true),
     ("language", "formatters", false),
+    ("language", "snippets", false),
     ("editor", "read", false),
     ("editor", "edit", true),
     ("editor", "decorate", false),
@@ -520,6 +556,11 @@ impl Manifest {
         if self.uses_ui() && self.api.ui.is_none() {
             errors.push("ui 権限を使うときは api.ui を書く".into());
         }
+        if let Some(req) = &self.nucleus
+            && let Err(e) = semver::VersionReq::parse(req)
+        {
+            errors.push(format!("nucleus `{req}` が読めない: {e}"));
+        }
         // 宣言と権限の対応
         let need = |cond: bool, cat: &str, v: &str, what: &str, errors: &mut Vec<String>| {
             if cond && !self.has(cat, v) {
@@ -544,6 +585,13 @@ impl Manifest {
             "language",
             "servers",
             "contributes.language_servers",
+            &mut errors,
+        );
+        need(
+            !self.contributes.snippets.is_empty(),
+            "language",
+            "snippets",
+            "contributes.snippets",
             &mut errors,
         );
         for key in self.tokens.keys() {
@@ -587,6 +635,22 @@ contributes:
     - { id: claude.ask, title: "%cmd.ask%", key: "ctrl-alt-c" }
 main: claude.wasm
 "##;
+
+    #[test]
+    fn checks_the_nucleus_version() {
+        assert!(check_nucleus(None).is_ok());
+        assert!(check_nucleus(Some(&format!(">={NUCLEUS_VERSION}"))).is_ok());
+        assert!(check_nucleus(Some(">=99.0.0")).unwrap_err().contains("99.0.0"));
+        assert!(check_nucleus(Some("not a version")).is_err());
+        let mut m = Manifest::from_yaml(CLAUDE).unwrap();
+        m.nucleus = Some("one".into());
+        assert!(m.validate().iter().any(|e| e.contains("nucleus")));
+        m.contributes.snippets.push(SnippetContribution {
+            language: "rust".into(),
+            path: "s.json".into(),
+        });
+        assert!(m.validate().iter().any(|e| e.contains("snippets")));
+    }
 
     #[test]
     fn parses_and_validates_the_architecture_example() {

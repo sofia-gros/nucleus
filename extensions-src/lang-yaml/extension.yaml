@@ -1,0 +1,19 @@
+# YAML のサポート（公式）。yaml-language-server（npm i -g yaml-language-server）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-yaml
+name: YAML
+version: 1.0.0
+publisher: nucleus
+description: "YAML support: completion, validation and hover from JSON Schemas (GitHub Actions, Kubernetes, docker-compose\u2026) via yaml-language-server, plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [yaml-language-server]
+contributes:
+  languages:
+    - { name: yaml, extensions: ["yml", "yaml"] }
+  language_servers:
+    - { language: yaml, command: yaml-language-server, args: ["--stdio"] }
+  snippets:
+    - { language: yaml, path: snippets/yaml.json }

@@ -1,0 +1,67 @@
+{
+  "Code block": {
+    "prefix": [
+      "code",
+      "```"
+    ],
+    "body": [
+      "```${1:rust}",
+      "$0",
+      "```"
+    ],
+    "description": "A fenced code block"
+  },
+  "Link": {
+    "prefix": "link",
+    "body": [
+      "[${1:text}](${2:url})"
+    ],
+    "description": "A link"
+  },
+  "Image": {
+    "prefix": "img",
+    "body": [
+      "![${1:alt}](${2:path})"
+    ],
+    "description": "An image"
+  },
+  "Table": {
+    "prefix": "table",
+    "body": [
+      "| ${1:A} | ${2:B} |",
+      "| --- | --- |",
+      "| ${3} | ${0} |"
+    ],
+    "description": "A table"
+  },
+  "Task": {
+    "prefix": "task",
+    "body": [
+      "- [ ] ${0}"
+    ],
+    "description": "A task list item"
+  },
+  "Details": {
+    "prefix": "details",
+    "body": [
+      "<details>",
+      "<summary>${1:Summary}</summary>",
+      "",
+      "$0",
+      "",
+      "</details>"
+    ],
+    "description": "A collapsible section"
+  },
+  "Front matter": {
+    "prefix": "front",
+    "body": [
+      "---",
+      "title: ${1}",
+      "date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE}",
+      "---",
+      "$0"
+    ],
+    "description": "YAML front matter"
+  }
+}

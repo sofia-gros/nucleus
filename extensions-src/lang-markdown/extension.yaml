@@ -1,0 +1,19 @@
+# Markdown のサポート（公式）。Marksman（brew install marksman、GitHub のリリースなど）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-markdown
+name: Markdown
+version: 1.0.0
+publisher: nucleus
+description: "Markdown support via Marksman (links and headings: completion, go to definition, rename, broken-link errors), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [marksman]
+contributes:
+  languages:
+    - { name: markdown, extensions: ["md", "markdown", "mdx"] }
+  language_servers:
+    - { language: markdown, command: marksman, args: ["server"] }
+  snippets:
+    - { language: markdown, path: snippets/markdown.json }

@@ -1,0 +1,132 @@
+{
+  "HTML document": {
+    "prefix": [
+      "html5",
+      "!"
+    ],
+    "body": [
+      "<!DOCTYPE html>",
+      "<html lang=\"${1:en}\">",
+      "<head>",
+      "\t<meta charset=\"UTF-8\">",
+      "\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">",
+      "\t<title>${2:Document}</title>",
+      "</head>",
+      "<body>",
+      "\t$0",
+      "</body>",
+      "</html>"
+    ],
+    "description": "A whole HTML5 page"
+  },
+  "Div": {
+    "prefix": "div",
+    "body": [
+      "<div class=\"${1}\">$0</div>"
+    ],
+    "description": "A div with a class"
+  },
+  "Link": {
+    "prefix": "a",
+    "body": [
+      "<a href=\"${1:#}\">$0</a>"
+    ],
+    "description": "A link"
+  },
+  "Image": {
+    "prefix": "img",
+    "body": [
+      "<img src=\"${1}\" alt=\"${2}\">"
+    ],
+    "description": "An image"
+  },
+  "Stylesheet": {
+    "prefix": [
+      "link",
+      "css"
+    ],
+    "body": [
+      "<link rel=\"stylesheet\" href=\"${1:style.css}\">"
+    ],
+    "description": "Link a stylesheet"
+  },
+  "Script": {
+    "prefix": "script",
+    "body": [
+      "<script src=\"${1:main.js}\"${2: defer}></script>"
+    ],
+    "description": "Load a script"
+  },
+  "Module script": {
+    "prefix": "module",
+    "body": [
+      "<script type=\"module\">",
+      "\t$0",
+      "</script>"
+    ],
+    "description": "An inline module script"
+  },
+  "Unordered list": {
+    "prefix": "ul",
+    "body": [
+      "<ul>",
+      "\t<li>$1</li>",
+      "\t<li>$0</li>",
+      "</ul>"
+    ],
+    "description": "A list"
+  },
+  "Table": {
+    "prefix": "table",
+    "body": [
+      "<table>",
+      "\t<thead>",
+      "\t\t<tr><th>${1}</th></tr>",
+      "\t</thead>",
+      "\t<tbody>",
+      "\t\t<tr><td>$0</td></tr>",
+      "\t</tbody>",
+      "</table>"
+    ],
+    "description": "A table"
+  },
+  "Form": {
+    "prefix": "form",
+    "body": [
+      "<form action=\"${1}\" method=\"${2|post,get|}\">",
+      "\t$0",
+      "\t<button type=\"submit\">${3:Send}</button>",
+      "</form>"
+    ],
+    "description": "A form"
+  },
+  "Input": {
+    "prefix": "input",
+    "body": [
+      "<label for=\"${1:name}\">${2:Name}</label>",
+      "<input id=\"${1:name}\" name=\"${1:name}\" type=\"${3|text,email,password,number,checkbox|}\">"
+    ],
+    "description": "A labelled input"
+  },
+  "Button": {
+    "prefix": "button",
+    "body": [
+      "<button type=\"${1|button,submit|}\">$0</button>"
+    ],
+    "description": "A button"
+  },
+  "Meta": {
+    "prefix": "meta",
+    "body": [
+      "<meta name=\"${1:description}\" content=\"${2}\">"
+    ],
+    "description": "A meta tag"
+  },
+  "Comment": {
+    "prefix": "comment",
+    "body": [
+      "<!-- $0 -->"
+    ],
+    "description": "A comment"
+  }
+}

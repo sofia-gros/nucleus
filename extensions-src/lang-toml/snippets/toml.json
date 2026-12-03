@@ -1,0 +1,81 @@
+{
+  "Table": {
+    "prefix": "table",
+    "body": [
+      "[${1:table}]",
+      "${2:key} = ${3:\"value\"}"
+    ],
+    "description": "A table"
+  },
+  "Array of tables": {
+    "prefix": "array-table",
+    "body": [
+      "[[${1:items}]]",
+      "${2:key} = ${3:\"value\"}"
+    ],
+    "description": "An array of tables"
+  },
+  "Key": {
+    "prefix": "key",
+    "body": [
+      "${1:key} = ${2:\"value\"}"
+    ],
+    "description": "A key and its value"
+  },
+  "Inline table": {
+    "prefix": "inline",
+    "body": [
+      "${1:key} = { ${2:a} = ${3:1}, ${4:b} = ${5:2} }"
+    ],
+    "description": "An inline table"
+  },
+  "Multi-line string": {
+    "prefix": "multiline",
+    "body": [
+      "${1:key} = \"\"\"",
+      "${0}",
+      "\"\"\""
+    ],
+    "description": "A multi-line string"
+  },
+  "Cargo package": {
+    "prefix": "package",
+    "body": [
+      "[package]",
+      "name = \"${1:name}\"",
+      "version = \"${2:0.1.0}\"",
+      "edition = \"${3:2024}\"",
+      "",
+      "[dependencies]",
+      "$0"
+    ],
+    "description": "Cargo.toml: the package"
+  },
+  "Cargo dependency": {
+    "prefix": "dep",
+    "body": [
+      "${1:serde} = { version = \"${2:1}\", features = [${3:\"derive\"}] }"
+    ],
+    "description": "Cargo.toml: a dependency with features"
+  },
+  "Cargo workspace": {
+    "prefix": "workspace",
+    "body": [
+      "[workspace]",
+      "resolver = \"3\"",
+      "members = [\"${1:crates/*}\"]"
+    ],
+    "description": "Cargo.toml: a workspace"
+  },
+  "pyproject": {
+    "prefix": "project",
+    "body": [
+      "[project]",
+      "name = \"${1:name}\"",
+      "version = \"${2:0.1.0}\"",
+      "requires-python = \">=${3:3.10}\"",
+      "dependencies = [$0]"
+    ],
+    "description": "pyproject.toml: the project"
+  }
+}

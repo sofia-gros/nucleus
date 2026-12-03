@@ -271,6 +271,8 @@ pub fn language_for(path: &Path) -> String {
         "makefile" | "gnumakefile" => return "make".into(),
         "cmakelists.txt" => return "cmake".into(),
         "dockerfile" => return "bash".into(),
+        ".editorconfig" | ".gitconfig" | ".npmrc" | "my.cnf" | "php.ini" => return "ini".into(),
+        "gemfile" | "rakefile" => return "ruby".into(),
         _ => {}
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -291,6 +293,18 @@ pub fn language_for(path: &Path) -> String {
         "cc" | "cpp" | "cxx" | "hpp" | "hh" => "cpp",
         "css" | "scss" => "css",
         "html" | "htm" => "html",
+        "java" => "java",
+        "kt" | "kts" => "kotlin",
+        "cs" | "csx" => "csharp",
+        "lua" => "lua",
+        "php" | "phtml" => "php",
+        "rb" | "rake" | "gemspec" => "ruby",
+        "sql" => "sql",
+        "mk" | "mak" => "make",
+        "cmake" => "cmake",
+        "diff" | "patch" => "diff",
+        "ps1" | "psm1" | "psd1" => "powershell",
+        "ini" | "cfg" | "cnf" | "conf" | "properties" | "inf" => "ini",
         "" => "text",
         other => return other.to_string(),
     }
@@ -392,6 +406,9 @@ mod tests {
         assert_eq!(language_for(Path::new("src/main.rs")), "rust");
         assert_eq!(language_for(Path::new("Cargo.lock")), "toml");
         assert_eq!(language_for(Path::new("a.TSX")), "tsx");
+        assert_eq!(language_for(Path::new("profile.ps1")), "powershell");
+        assert_eq!(language_for(Path::new("my.cnf")), "ini");
+        assert_eq!(language_for(Path::new("a/Main.java")), "java");
         assert_eq!(language_for(Path::new("LICENSE")), "text");
     }
 }

@@ -8,6 +8,8 @@
 
 use gpui_kit::{App, AppContext as _};
 
+mod grammars;
+
 /// `--join <場所> [--fingerprint <指紋>]`: ほかの人が公開しているところへ入る。
 struct JoinArgs {
     address: String,
@@ -48,6 +50,7 @@ fn main() {
         .with_assets(workspace::Assets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
+            grammars::register();
             let paths = if let Some(client) = joined.clone() {
                 // ほかの人のところ: そのホストにつなぐ（開くのは、持ち主が開いているフォルダ）。
                 let info = futures::executor::block_on(client.bootstrap()).unwrap_or_default();

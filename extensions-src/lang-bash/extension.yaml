@@ -1,0 +1,19 @@
+# Shell Script のサポート（公式）。bash-language-server（npm i -g bash-language-server）を PATH から使う。ShellCheck があれば問題も出る。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-bash
+name: Shell Script
+version: 1.0.0
+publisher: nucleus
+description: "Bash / sh support via bash-language-server (errors with ShellCheck, completion, hover, go to definition), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [bash-language-server]
+contributes:
+  languages:
+    - { name: bash, extensions: ["sh", "bash", "zsh"] }
+  language_servers:
+    - { language: bash, command: bash-language-server, args: ["start"] }
+  snippets:
+    - { language: bash, path: snippets/bash.json }

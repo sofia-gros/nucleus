@@ -92,6 +92,8 @@ pub struct LoadedExtension {
     pub dir: Option<PathBuf>,
     pub themes: Vec<theme::ThemeFile>,
     pub messages: Vec<i18n::Messages>,
+    /// スニペット（言語名と、そのスニペット）。
+    pub snippets: Vec<(String, Vec<crate::snippets::Snippet>)>,
     /// `main` の WASM（Component）。段階3で起動する。
     pub wasm: Option<std::sync::Arc<[u8]>>,
     /// 読み込めなかった部分（Extension 自体は有効なまま）。
@@ -168,6 +170,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
     if !errors.is_empty() {
         return Err(errors);
     }
+    crate::manifest::check_nucleus(manifest.nucleus.as_deref()).map_err(|e| vec![e])?;
     let mut warnings = Vec::new();
 
     let mut themes = Vec::new();
@@ -208,6 +211,20 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         }
     }
 
+    let mut snippets = Vec::new();
+    for c in &manifest.contributes.snippets {
+        match source
+            .read(&c.path)
+            .and_then(|b| crate::snippets::parse(&String::from_utf8_lossy(&b)).map_err(|e| format!("`{}`: {e}", c.path)))
+        {
+            Ok((list, skipped)) => {
+                warnings.extend(skipped.into_iter().map(|w| format!("`{}`: {w}", c.path)));
+                snippets.push((c.language.clone(), list));
+            }
+            Err(e) => warnings.push(e),
+        }
+    }
+
     let mut wasm = None;
     // 画面側（ホストから届いたファイル）には WASM はない（動かすのはホスト）。
     let has_wasm = !matches!(source, Source::Files { .. });
@@ -236,6 +253,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
         dir,
         themes,
         messages,
+        snippets,
         wasm,
         warnings,
         builtin_dir,
@@ -246,6 +264,7 @@ pub fn load(source: Source) -> Result<LoadedExtension, Vec<String>> {
 pub fn package_files(e: &LoadedExtension, source: &Source) -> Vec<(String, Vec<u8>)> {
     let mut rels = vec!["extension.yaml".to_string()];
     rels.extend(e.manifest.themes.iter().cloned());
+    rels.extend(e.manifest.contributes.snippets.iter().map(|s| s.path.clone()));
     if let Some(dir) = &e.manifest.l10n {
         let dir = dir.trim_end_matches('/').trim_start_matches("./").to_string();
         rels.extend(source.list(&dir).into_iter().map(|f| format!("{dir}/{f}")));

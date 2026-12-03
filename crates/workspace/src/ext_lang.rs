@@ -20,7 +20,10 @@ use lsp_types::{
     Hover, HoverContents, MarkupContent, MarkupKind, Position, Range, TextEdit,
 };
 
-use extension_host::ui::{self as ext_ui, QueryResult};
+use extension_host::{
+    snippets::Snippet,
+    ui::{self as ext_ui, QueryResult},
+};
 
 use crate::Workspace;
 
@@ -71,6 +74,58 @@ fn sources_for(file_name: &str, cx: &App) -> Vec<Source> {
     out
 }
 
+/// その言語のスニペット（有効な拡張機能のもの）。
+fn snippets_for(language: &str, cx: &App) -> Vec<Snippet> {
+    let Some(store) = extension_host::ExtensionStore::get(cx) else {
+        return Vec::new();
+    };
+    store
+        .enabled()
+        .flat_map(|e| e.snippets.iter())
+        .filter(|(l, _)| l == language)
+        .flat_map(|(_, list)| list.iter().cloned())
+        .collect()
+}
+
+/// 打った言葉に合うスニペットの補完（前から合うもの。大文字と小文字は区別しない）。
+fn snippet_items(snippets: &[Snippet], word: &str, range: Range) -> Vec<CompletionItem> {
+    if word.is_empty() {
+        return Vec::new();
+    }
+    let w = word.to_lowercase();
+    let mut out = Vec::new();
+    for s in snippets {
+        let Some(prefix) = s.prefixes.iter().find(|p| p.to_lowercase().starts_with(&w)) else {
+            continue;
+        };
+        let mut doc = String::new();
+        if let Some(d) = &s.description {
+            doc.push_str(d);
+            doc.push_str("\n\n");
+        }
+        doc.push_str("```\n");
+        doc.push_str(&s.body);
+        doc.push_str("\n```");
+        out.push(CompletionItem {
+            label: prefix.clone(),
+            kind: Some(CompletionItemKind::SNIPPET),
+            detail: Some(s.name.clone()),
+            documentation: Some(Documentation::MarkupContent(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: doc,
+            })),
+            filter_text: Some(prefix.clone()),
+            insert_text_format: Some(lsp_types::InsertTextFormat::SNIPPET),
+            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                range,
+                new_text: s.body.clone(),
+            })),
+            ..Default::default()
+        });
+    }
+    out
+}
+
 impl Workspace {
     /// エディタに拡張機能の補完・ホバーを付ける（言語サーバーのものがあれば包む）。何度呼んでもよい。
     pub(crate) fn ext_lang_attach(&mut self, editor: Entity<EditorPanel>, cx: &mut Context<Self>) {
@@ -81,7 +136,8 @@ impl Workspace {
             return;
         };
         let sources = sources_for(&name, cx);
-        if sources.is_empty() {
+        let snippets = Rc::new(snippets_for(editor.read(cx).language(), cx));
+        if sources.is_empty() && snippets.is_empty() {
             return;
         }
         let Some(rel) = self.project.read(cx).root().and_then(|r| {
@@ -105,6 +161,7 @@ impl Workspace {
             return;
         }
         let completion: Rc<dyn CompletionProvider> = Rc::new(ExtCompletion {
+            snippets,
             sources: sources.clone(),
             rel: rel.clone(),
             inner: current_c,
@@ -234,53 +291,6 @@ fn word_start(text: &Rope, offset: usize) -> u32 {
     col - n as u32
 }
 
-/// スニペットの印（`$1`・`${1:名前}`・`$0`）を外す（今のエディタは印の間を移れないので、名前だけ残す）。
-fn strip_snippet(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                if let Some(n) = chars.next() {
-                    out.push(n);
-                }
-            }
-            '$' if chars.peek().is_some_and(|c| c.is_ascii_digit()) => {
-                while chars.peek().is_some_and(|c| c.is_ascii_digit()) {
-                    chars.next();
-                }
-            }
-            '$' if chars.peek() == Some(&'{') => {
-                chars.next();
-                while chars.peek().is_some_and(|c| c.is_ascii_digit()) {
-                    chars.next();
-                }
-                if chars.peek() == Some(&':') {
-                    chars.next();
-                }
-                let mut depth = 1;
-                for c in chars.by_ref() {
-                    match c {
-                        '{' => depth += 1,
-                        '}' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                    if depth > 0 {
-                        out.push(c);
-                    }
-                }
-            }
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 fn kind(k: ext_ui::CompletionKind) -> CompletionItemKind {
     use ext_ui::CompletionKind as K;
     match k {
@@ -305,8 +315,9 @@ fn kind(k: ext_ui::CompletionKind) -> CompletionItemKind {
 
 fn to_item(i: ext_ui::CompletionItem, range: Range) -> CompletionItem {
     let text = i.insert_text.clone().unwrap_or_else(|| i.label.clone());
-    let text = if i.snippet { strip_snippet(&text) } else { text };
     CompletionItem {
+        // スニペットはエディタが印を外し、最初に打つところを選ぶ。
+        insert_text_format: i.snippet.then_some(lsp_types::InsertTextFormat::SNIPPET),
         label: i.label.clone(),
         kind: Some(kind(i.kind)),
         detail: i.detail,
@@ -324,6 +335,7 @@ fn to_item(i: ext_ui::CompletionItem, range: Range) -> CompletionItem {
 }
 
 struct ExtCompletion {
+    snippets: Rc<Vec<Snippet>>,
     sources: Vec<Source>,
     rel: String,
     inner: Option<Rc<dyn CompletionProvider>>,
@@ -354,8 +366,13 @@ impl CompletionProvider for ExtCompletion {
             .filter_map(|s| extension_host::WasmHost::get(&s.extension, cx))
             .map(|e| e.query("$complete", &self.rel, json.clone()))
             .collect();
+        let word: String = {
+            let line_text: String = text.slice_line(line as usize).chars().take(col as usize).collect();
+            line_text.chars().skip(range.start.character as usize).collect()
+        };
+        let snippets = snippet_items(&self.snippets, &word, range);
         cx.spawn(async move |_| {
-            let mut items: Vec<CompletionItem> = Vec::new();
+            let mut items: Vec<CompletionItem> = snippets;
             let mut incomplete = false;
             if let Some(inner) = inner {
                 match inner.await {
@@ -470,12 +487,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn snippets_keep_placeholder_names() {
-        assert_eq!(
-            strip_snippet("fn ${1:name}(&self) {\n    $0\n}"),
-            "fn name(&self) {\n    \n}"
-        );
-        assert_eq!(strip_snippet("a$1b\\$c"), "ab$c");
+    fn snippets_match_the_typed_word() {
+        let s = vec![Snippet {
+            name: "Function".into(),
+            prefixes: vec!["fn".into(), "func".into()],
+            body: "fn ${1:name}() {}".into(),
+            description: Some("A function".into()),
+        }];
+        let range = Range::default();
+        assert!(snippet_items(&s, "", range).is_empty());
+        assert!(snippet_items(&s, "x", range).is_empty());
+        let items = snippet_items(&s, "FU", range);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].label, "func");
+        assert_eq!(items[0].insert_text_format, Some(lsp_types::InsertTextFormat::SNIPPET));
+        assert_eq!(snippet_items(&s, "f", range)[0].label, "fn");
     }
 
     #[test]

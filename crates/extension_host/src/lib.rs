@@ -10,6 +10,7 @@ pub mod manifest;
 pub mod registry;
 #[cfg(feature = "native")]
 pub mod runtime;
+pub mod snippets;
 mod store;
 pub mod ui;
 pub mod wire;

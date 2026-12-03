@@ -1,0 +1,22 @@
+# C / C++ のサポート（公式）。clangd（LLVM。apt install clangd、brew install llvm、winget install LLVM など）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-c
+name: C / C++
+version: 1.0.0
+publisher: nucleus
+description: "C and C++ support via clangd (errors, completion, hover, go to definition, formatting; reads compile_commands.json), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [clangd]
+contributes:
+  languages:
+    - { name: c, extensions: ["c", "h"] }
+    - { name: cpp, extensions: ["cc", "cpp", "cxx", "hpp", "hh"] }
+  language_servers:
+    - { language: c, command: clangd }
+    - { language: cpp, command: clangd }
+  snippets:
+    - { language: c, path: snippets/c.json }
+    - { language: cpp, path: snippets/cpp.json }

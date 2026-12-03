@@ -1,0 +1,19 @@
+# Go のサポート（公式）。gopls（go install golang.org/x/tools/gopls@latest）を PATH から使う。
+# 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
+id: nucleus.lang-go
+name: Go
+version: 1.0.0
+publisher: nucleus
+description: "Go support via gopls (errors, completion, hover, go to definition, formatting, imports), plus snippets."
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  language: [grammars, snippets, servers]
+  process: [gopls]
+contributes:
+  languages:
+    - { name: go, extensions: ["go"] }
+  language_servers:
+    - { language: go, command: gopls }
+  snippets:
+    - { language: go, path: snippets/go.json }

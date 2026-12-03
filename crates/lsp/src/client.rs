@@ -224,7 +224,7 @@ fn client_capabilities() -> ClientCapabilities {
         "textDocument": {
             "synchronization": { "didSave": true, "dynamicRegistration": false },
             "completion": {
-                "completionItem": { "snippetSupport": false, "documentationFormat": ["markdown", "plaintext"] },
+                "completionItem": { "snippetSupport": true, "documentationFormat": ["markdown", "plaintext"] },
                 "contextSupport": true
             },
             "hover": { "contentFormat": ["markdown", "plaintext"] },

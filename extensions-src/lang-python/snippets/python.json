@@ -1,0 +1,109 @@
+{
+  "Function": {
+    "prefix": "def",
+    "body": [
+      "def ${1:name}(${2}) -> ${3:None}:",
+      "\t${0:pass}"
+    ],
+    "description": "A function"
+  },
+  "Async function": {
+    "prefix": "adef",
+    "body": [
+      "async def ${1:name}(${2}) -> ${3:None}:",
+      "\t${0:pass}"
+    ],
+    "description": "An async function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}:",
+      "\tdef __init__(self${2}) -> None:",
+      "\t\t${0:pass}"
+    ],
+    "description": "A class"
+  },
+  "Dataclass": {
+    "prefix": "dataclass",
+    "body": [
+      "from dataclasses import dataclass",
+      "",
+      "@dataclass",
+      "class ${1:Name}:",
+      "\t${2:field}: ${3:str}"
+    ],
+    "description": "A dataclass"
+  },
+  "Main": {
+    "prefix": [
+      "main",
+      "ifmain"
+    ],
+    "body": [
+      "def main() -> None:",
+      "\t${0:pass}",
+      "",
+      "",
+      "if __name__ == \"__main__\":",
+      "\tmain()"
+    ],
+    "description": "Run main when the file is run"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition}:",
+      "\t${0:pass}"
+    ],
+    "description": "if"
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items}:",
+      "\t${0:pass}"
+    ],
+    "description": "Loop"
+  },
+  "Try / except": {
+    "prefix": "try",
+    "body": [
+      "try:",
+      "\t${1:pass}",
+      "except ${2:Exception} as ${3:e}:",
+      "\t${0:raise}"
+    ],
+    "description": "Handle an exception"
+  },
+  "With open": {
+    "prefix": "with",
+    "body": [
+      "with open(${1:path}, \"${2|r,w,a,rb,wb|}\", encoding=\"utf-8\") as ${3:f}:",
+      "\t${0:pass}"
+    ],
+    "description": "Open a file"
+  },
+  "List comprehension": {
+    "prefix": "lc",
+    "body": [
+      "[${1:x} for ${1:x} in ${2:items}${3: if ${4:cond}}]"
+    ],
+    "description": "Build a list"
+  },
+  "Print f-string": {
+    "prefix": "pf",
+    "body": [
+      "print(f\"{${1:value}}\")"
+    ],
+    "description": "Print an f-string"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "def test_${1:name}() -> None:",
+      "\tassert ${0:True}"
+    ],
+    "description": "A pytest test"
+  }
+}
