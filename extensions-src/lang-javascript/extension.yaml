@@ -18,35 +18,23 @@ contributes:
       extensions: ["js", "mjs", "cjs"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/javascript.wasm
-      queries: queries/javascript
-      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
     - name: jsx
       title: "JavaScript JSX"
       extensions: ["jsx"]
       lsp_id: javascriptreact
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/javascript.wasm
-      queries: queries/jsx
-      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
     - name: typescript
       title: "TypeScript"
       extensions: ["ts", "mts", "cts"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/typescript.wasm
-      queries: queries/typescript
-      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
     - name: tsx
       title: "TypeScript JSX"
       extensions: ["tsx"]
       lsp_id: typescriptreact
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/tsx.wasm
-      queries: queries/tsx
-      injection_languages: ["jsdoc", "json", "css", "html", "sql", "typescript", "javascript", "tsx", "yaml", "graphql"]
   language_servers:
     - { language: javascript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
     - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }

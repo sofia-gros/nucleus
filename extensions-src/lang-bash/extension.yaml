@@ -19,8 +19,6 @@ contributes:
       file_names: ["Dockerfile", ".bashrc", ".zshrc", ".profile"]
       lsp_id: shellscript
       line_comment: "#"
-      grammar: grammars/bash.wasm
-      queries: queries/bash
   language_servers:
     - { language: bash, command: bash-language-server, args: ["start"] }
   snippets:

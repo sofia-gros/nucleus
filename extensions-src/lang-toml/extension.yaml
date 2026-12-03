@@ -18,8 +18,6 @@ contributes:
       extensions: ["toml"]
       file_names: ["Cargo.lock"]
       line_comment: "#"
-      grammar: grammars/toml.wasm
-      queries: queries/toml
   language_servers:
     - { language: toml, command: taplo, args: ["lsp", "stdio"] }
   snippets:

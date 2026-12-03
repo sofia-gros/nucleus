@@ -18,8 +18,6 @@ contributes:
       extensions: ["java"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/java.wasm
-      queries: queries/java
   language_servers:
     - { language: java, command: jdtls }
   snippets:

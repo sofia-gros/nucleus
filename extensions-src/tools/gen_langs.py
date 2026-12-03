@@ -581,6 +581,9 @@ for ext, lang, _c, _v, _d, symbol, *_ in build_grammars.GRAMMARS:
     GRAMMAR_FILES[lang] = (f"grammars/{symbol}.wasm", f"queries/{lang}")
 for ext, lang, _se, src_lang, _hl in build_grammars.ALIASES:
     GRAMMAR_FILES[lang] = (GRAMMAR_FILES[src_lang][0], f"queries/{lang}")
+# gpui-kit に文法が組み込まれている言語は、本体が色分けする（拡張機能に文法を入れない）。
+for lang in build_grammars.BUILTIN:
+    GRAMMAR_FILES.pop(lang, None)
 
 for key, d in L.items():
     ext_id = f"nucleus.lang-{key}"
@@ -626,7 +629,7 @@ for key, d in L.items():
             g, q = GRAMMAR_FILES[name]
             lines.append(f"      grammar: {g}")
             lines.append(f"      queries: {q}")
-        if m.get("inject"):
+        if m.get("inject") and name in GRAMMAR_FILES:
             lines.append(f"      injection_languages: {yaml_list(m['inject'])}")
     if d["servers"]:
         lines.append("  language_servers:")

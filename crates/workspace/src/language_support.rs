@@ -187,10 +187,7 @@ impl LanguageSupport {
 
 /// エディタの言語名を、LSP の languageId にする（言語の拡張機能の `lsp_id`。無ければ言語名）。
 fn lsp_language_id(language: &str, cx: &App) -> String {
-    extension_host::ExtensionStore::get(cx)
-        .and_then(|s| s.language(language))
-        .map_or(language, |l| l.lsp_id())
-        .to_string()
+    editor::language_info(language, cx).map_or_else(|| language.to_string(), |l| l.lsp_id)
 }
 
 /// 言語に対応するサーバーの設定（有効な Extension の宣言から、`root` のプロジェクトに合うものを探す）。

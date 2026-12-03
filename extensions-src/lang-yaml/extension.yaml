@@ -17,8 +17,6 @@ contributes:
       title: "YAML"
       extensions: ["yml", "yaml"]
       line_comment: "#"
-      grammar: grammars/yaml.wasm
-      queries: queries/yaml
   language_servers:
     - { language: yaml, command: yaml-language-server, args: ["--stdio"] }
   snippets:

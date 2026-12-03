@@ -18,8 +18,6 @@ contributes:
       extensions: ["kt", "kts"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/kotlin.wasm
-      queries: queries/kotlin
   language_servers:
     - { language: kotlin, command: kotlin-language-server }
   snippets:

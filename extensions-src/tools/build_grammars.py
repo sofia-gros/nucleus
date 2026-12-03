@@ -129,10 +129,19 @@ def write(path, text):
         f.write(text)
 
 
+# gpui-kit に文法が組み込まれている言語（本体が色分けする。拡張機能には文法を入れない）。
+# crates/editor/src/languages.rs の BUILTIN と合わせる。
+BUILTIN = {
+    "astro", "bash", "c", "cmake", "cpp", "csharp", "css", "diff", "ejs", "elixir", "erb", "go", "graphql",
+    "html", "java", "javascript", "jsx", "json", "kotlin", "lua", "make", "markdown", "markdown_inline", "php",
+    "proto", "python", "ruby", "rust", "scala", "sql", "svelte", "swift", "toml", "tsx", "typescript", "yaml", "zig",
+}
+
+
 def main():
     only = set(sys.argv[1:])
     for ext, lang, crate, version, srcdir, symbol, hl, inj, loc in GRAMMARS:
-        if only and lang not in only:
+        if lang in BUILTIN or (only and lang not in only):
             continue
         print(f"{ext}: {lang}")
         c = crate_dir(crate, version)
@@ -149,17 +158,14 @@ def main():
                 os.remove(path)
     by_lang = {g[1]: g for g in GRAMMARS}
     for ext, lang, src_ext, src_lang, hl in ALIASES:
-        if only and lang not in only:
+        if lang in BUILTIN or (only and lang not in only):
             continue
         g = by_lang[src_lang]
         print(f"{ext}: {lang}（{src_lang} の文法）")
-        wasm = os.path.join(EXT, src_ext, "grammars", f"{g[5]}.wasm")
-        out = os.path.join(EXT, ext, "grammars", f"{g[5]}.wasm")
-        if out != wasm:
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            with open(wasm, "rb") as a, open(out, "wb") as b:
-                b.write(a.read())
         c = crate_dir(g[2], g[3])
+        out = os.path.join(EXT, ext, "grammars", f"{g[5]}.wasm")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        compile_wasm(os.path.join(c, g[4]), g[5], out)
         for name, spec in (("highlights.scm", hl or g[6]), ("injections.scm", g[7]), ("locals.scm", g[8])):
             text = query(spec, c)
             if text:

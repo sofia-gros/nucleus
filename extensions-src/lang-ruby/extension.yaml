@@ -18,8 +18,6 @@ contributes:
       extensions: ["rb", "rake", "gemspec"]
       file_names: ["Gemfile", "Rakefile"]
       line_comment: "#"
-      grammar: grammars/ruby.wasm
-      queries: queries/ruby
   language_servers:
     - { language: ruby, command: ruby-lsp }
   snippets:

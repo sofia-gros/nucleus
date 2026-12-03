@@ -17,8 +17,6 @@ contributes:
       title: "Python"
       extensions: ["py", "pyi"]
       line_comment: "#"
-      grammar: grammars/python.wasm
-      queries: queries/python
   language_servers:
     - { language: python, command: pyright-langserver, args: ["--stdio"] }
   snippets:

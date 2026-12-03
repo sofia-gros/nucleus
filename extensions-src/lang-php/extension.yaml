@@ -18,9 +18,6 @@ contributes:
       extensions: ["php", "phtml"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/php.wasm
-      queries: queries/php
-      injection_languages: ["php", "html", "css", "javascript", "json", "jsdoc", "graphql"]
   language_servers:
     - { language: php, command: intelephense, args: ["--stdio"] }
   snippets:

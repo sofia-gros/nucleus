@@ -19,8 +19,20 @@ static REGISTERED: LazyLock<Mutex<HashMap<String, Arc<[u8]>>>> = LazyLock::new(D
 /// 有効な拡張機能の文法を登録する（拡張機能が変わるたびに呼ぶ）。
 pub fn register(grammars: &[Grammar]) {
     let registry = LanguageRegistry::singleton();
+    // 文法を借りる言語（`jsx` は JavaScript の文法）。
+    for (alias, target) in editor::languages::ALIASES {
+        if registry.language(alias).is_none()
+            && let Some(config) = registry.language(target)
+        {
+            registry.register(alias, &config);
+        }
+    }
     let mut done = REGISTERED.lock().unwrap();
     for g in grammars {
+        // gpui-kit に文法が組み込まれている言語は、組み込みのものを使う。
+        if !done.contains_key(&g.language) && registry.language(&g.language).is_some_and(|c| c.language.is_some()) {
+            continue;
+        }
         if done.get(&g.language).is_some_and(|w| Arc::ptr_eq(w, &g.wasm)) {
             continue;
         }
@@ -66,6 +78,21 @@ pub fn register(grammars: &[Grammar]) {
 
 #[cfg(test)]
 mod tests {
+    use gpui_kit::component::highlighter::LanguageRegistry;
+
+    /// 本体の言語の一覧（editor の languages.rs）は、どれも gpui-kit の組み込みの文法で色分けできること。
+    #[test]
+    fn builtin_languages_have_gpui_kit_grammars() {
+        super::register(&[]);
+        let registry = LanguageRegistry::singleton();
+        for (name, ..) in editor::languages::BUILTIN {
+            let config = registry
+                .language(name)
+                .unwrap_or_else(|| panic!("`{name}` が gpui-kit に無い"));
+            assert!(config.language.is_some(), "`{name}` に文法が無い");
+        }
+    }
+
     use extension_host::loader::{Source, load};
 
     fn read_all(root: &std::path::Path, dir: &std::path::Path, out: &mut std::collections::HashMap<String, Vec<u8>>) {
@@ -122,6 +149,6 @@ mod tests {
                 seen += 1;
             }
         }
-        assert!(seen >= 30, "found {seen}");
+        assert!(seen >= 3, "found {seen}");
     }
 }

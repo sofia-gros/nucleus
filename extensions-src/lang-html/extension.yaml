@@ -17,9 +17,6 @@ contributes:
       title: "HTML"
       extensions: ["html", "htm"]
       block_comment: ["<!--", "-->"]
-      grammar: grammars/html.wasm
-      queries: queries/html
-      injection_languages: ["javascript", "css"]
   language_servers:
     - { language: html, command: vscode-html-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true, "embeddedLanguages": {"css": true, "javascript": true}} }
   snippets:

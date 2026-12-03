@@ -17,8 +17,6 @@ contributes:
       title: "Zig"
       extensions: ["zig", "zon"]
       line_comment: "//"
-      grammar: grammars/zig.wasm
-      queries: queries/zig
   language_servers:
     - { language: zig, command: zls }
   snippets:

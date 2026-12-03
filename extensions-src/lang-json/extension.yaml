@@ -17,8 +17,6 @@ contributes:
       title: "JSON"
       extensions: ["json", "jsonc", "json5"]
       line_comment: "//"
-      grammar: grammars/json.wasm
-      queries: queries/json
   language_servers:
     - { language: json, command: vscode-json-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
   snippets:

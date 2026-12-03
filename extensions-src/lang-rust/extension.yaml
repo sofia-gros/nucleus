@@ -17,9 +17,6 @@ contributes:
       extensions: [rs]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/rust.wasm
-      queries: queries/rust
-      injection_languages: [rust]
   language_servers:
     - { language: rust, command: rust-analyzer }
   snippets:

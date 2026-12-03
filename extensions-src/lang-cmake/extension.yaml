@@ -17,7 +17,5 @@ contributes:
       extensions: ["cmake"]
       file_names: ["CMakeLists.txt"]
       line_comment: "#"
-      grammar: grammars/cmake.wasm
-      queries: queries/cmake
   snippets:
     - { language: cmake, path: snippets/cmake.json }

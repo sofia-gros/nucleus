@@ -8,8 +8,10 @@ publish.workspace = true
 [dependencies]
 gpui-kit = { workspace = true, features = [
     "x11",
-    # 色分けの仕組みだけ。文法は言語の拡張機能が WASM で持ってくる（workspace の grammars.rs）。
+    # gpui-kit に組み込まれている文法をすべて使う（言語の一覧は editor の languages.rs）。
+    # gpui-kit に無い言語の文法は、言語の拡張機能が WASM で持ってくる（workspace の grammars.rs）。
     "tree-sitter",
+    "tree-sitter-languages",
 ] }
 anyhow.workspace = true
 log.workspace = true

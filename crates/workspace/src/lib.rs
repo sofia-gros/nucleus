@@ -184,6 +184,9 @@ pub fn init(cx: &mut App) {
     app_update::init(cx);
     tab_menu::init(cx);
     editor::init(cx);
+    // 文法を借りる言語（`jsx`）。拡張機能の文法は読み込みが終わってから登録する。
+    #[cfg(not(target_family = "wasm"))]
+    grammars::register(&[]);
     prompt::init(cx);
     terminal::init(cx);
     cx.bind_keys([
@@ -1333,10 +1336,7 @@ fn display_name(path: &Path) -> String {
 
 /// 言語の名前（言語の拡張機能の `title`）。
 fn language_label(name: &str, cx: &App) -> String {
-    extension_host::ExtensionStore::get(cx)
-        .and_then(|s| s.language(name))
-        .map(|l| l.title())
-        .unwrap_or_else(|| name.to_string())
+    editor::language_info(name, cx).map_or_else(|| name.to_string(), |l| l.title)
 }
 
 impl Render for Workspace {

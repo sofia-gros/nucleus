@@ -18,8 +18,6 @@ contributes:
       extensions: ["lua"]
       line_comment: "--"
       block_comment: ["--[[", "]]"]
-      grammar: grammars/lua.wasm
-      queries: queries/lua
   language_servers:
     - { language: lua, command: lua-language-server }
   snippets:

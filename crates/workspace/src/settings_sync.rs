@@ -49,27 +49,25 @@ pub fn on_extensions_changed(cx: &mut App) {
     if store.stage != extension_host::Stage::Ready {
         return;
     }
-    // 言語の対応と情報は、有効な言語の拡張機能だけから作る（Core は言語を知らない）。
-    let mut overrides = editor::LanguageOverrides::default();
+    // 言語の対応と情報: 本体の一覧（gpui-kit に文法がある言語）に、有効な言語の拡張機能を重ねる。
+    // 同じ言語を宣言した拡張機能が複数あれば、先のものを使う。
+    let mut overrides = editor::LanguageOverrides::builtin();
+    let mut seen = std::collections::HashSet::new();
     for l in store.languages() {
-        for x in &l.extensions {
-            overrides
-                .by_extension
-                .entry(x.to_lowercase())
-                .or_insert_with(|| l.name.clone());
+        if !seen.insert(l.name.as_str()) {
+            continue;
         }
-        for f in &l.file_names {
-            overrides
-                .by_file_name
-                .entry(f.to_lowercase())
-                .or_insert_with(|| l.name.clone());
-        }
-        if let Some(c) = &l.line_comment {
-            overrides
-                .line_comments
-                .entry(l.name.clone())
-                .or_insert_with(|| c.clone());
-        }
+        let info = editor::LanguageInfo {
+            title: l.title(),
+            lsp_id: l.lsp_id().to_string(),
+            line_comment: l.line_comment.clone(),
+        };
+        overrides.add(
+            &l.name,
+            info,
+            l.extensions.iter().map(String::as_str),
+            l.file_names.iter().map(String::as_str),
+        );
     }
     // 色分けの文法（ブラウザ版はまだ色分けしない）。
     #[cfg(not(target_family = "wasm"))]

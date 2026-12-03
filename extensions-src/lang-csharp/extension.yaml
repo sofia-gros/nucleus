@@ -18,8 +18,6 @@ contributes:
       extensions: ["cs", "csx"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/c_sharp.wasm
-      queries: queries/csharp
   language_servers:
     - { language: csharp, command: csharp-ls }
   snippets:

@@ -17,14 +17,9 @@ contributes:
       title: "Markdown"
       extensions: ["md", "markdown", "mdx"]
       block_comment: ["<!--", "-->"]
-      grammar: grammars/markdown.wasm
-      queries: queries/markdown
-      injection_languages: ["markdown_inline", "html", "toml", "yaml"]
     - name: markdown_inline
       title: "Markdown (inline)"
       extensions: []
-      grammar: grammars/markdown_inline.wasm
-      queries: queries/markdown_inline
   language_servers:
     - { language: markdown, command: marksman, args: ["server"] }
   snippets:

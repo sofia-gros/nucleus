@@ -17,8 +17,6 @@ contributes:
       title: "CSS"
       extensions: ["css", "scss"]
       block_comment: ["/*", "*/"]
-      grammar: grammars/css.wasm
-      queries: queries/css
   language_servers:
     - { language: css, command: vscode-css-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
   snippets:

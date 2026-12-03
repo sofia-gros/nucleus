@@ -15,5 +15,3 @@ contributes:
     - name: diff
       title: "Diff"
       extensions: ["diff", "patch"]
-      grammar: grammars/diff.wasm
-      queries: queries/diff

@@ -18,15 +18,11 @@ contributes:
       extensions: ["c", "h"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/c.wasm
-      queries: queries/c
     - name: cpp
       title: "C++"
       extensions: ["cc", "cpp", "cxx", "hpp", "hh"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/cpp.wasm
-      queries: queries/cpp
   language_servers:
     - { language: c, command: clangd }
     - { language: cpp, command: clangd }

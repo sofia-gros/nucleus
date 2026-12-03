@@ -36,3 +36,5 @@ workspace = true
 updater.workspace = true
 # 拡張機能の文法（WASM）を読む。
 tree-sitter = { version = "0.26", features = ["wasm"] }
+# gpui-kit に組み込まれている文法（editor の languages.rs の一覧と同じもの）。
+gpui-kit = { workspace = true, features = ["tree-sitter", "tree-sitter-languages"] }

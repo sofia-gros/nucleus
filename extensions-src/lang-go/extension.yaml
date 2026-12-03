@@ -18,8 +18,6 @@ contributes:
       extensions: ["go"]
       line_comment: "//"
       block_comment: ["/*", "*/"]
-      grammar: grammars/go.wasm
-      queries: queries/go
   language_servers:
     - { language: go, command: gopls }
   snippets:
