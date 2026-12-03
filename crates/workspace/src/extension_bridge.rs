@@ -235,6 +235,27 @@ impl Workspace {
                 };
                 let _ = reply.send(r);
             }
+            UiRequest::OpenTab {
+                extension,
+                view,
+                instance,
+                title,
+            } => self.open_extension_tab(&extension, &view, &instance, title, window, cx),
+            UiRequest::SetTab {
+                extension,
+                view,
+                instance,
+                title,
+                dirty,
+            } => self.set_extension_tab(&extension, &view, &instance, title, dirty, cx),
+            UiRequest::CopyText { text } => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text)),
+            UiRequest::SetStatus { extension, items } => {
+                self.ext_status.retain(|(e, _)| *e != extension);
+                if !items.is_empty() {
+                    self.ext_status.push((extension, items));
+                }
+                cx.notify();
+            }
         }
     }
 
@@ -254,7 +275,7 @@ impl Workspace {
                 ViewLocation::Left => primary,
                 ViewLocation::Right => secondary,
                 ViewLocation::Bottom => DockPlacement::Bottom,
-                ViewLocation::Editor => continue,
+                ViewLocation::Editor | ViewLocation::Tab => continue,
             };
             let panel = cx.new(|cx| ExtensionPanel::new(v.extension.clone(), v.view.clone(), window, cx));
             self.extension_panels.push(panel.downgrade());

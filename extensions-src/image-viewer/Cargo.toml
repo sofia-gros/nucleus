@@ -1,0 +1,21 @@
+[package]
+name = "nucleus-image-viewer"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# Nucleus 本体の workspace には入れない（WASM 向けに別にビルドする）。
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nucleus-extension-api = { path = "../../crates/extension_api" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

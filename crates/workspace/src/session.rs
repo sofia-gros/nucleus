@@ -54,7 +54,15 @@ impl Workspace {
         let area = self.dock_area.read(cx);
         Session {
             root: self.project.read(cx).root(),
-            open_files: self.open_order.clone(),
+            open_files: self
+                .open_order
+                .iter()
+                .cloned()
+                .chain(self.custom_files.iter().filter_map(|(p, w)| {
+                    let id = gpui_kit::component::dock::PanelId::from(w.upgrade()?.entity_id());
+                    area.panel(id).is_some().then(|| p.clone())
+                }))
+                .collect(),
             active: self.active_editor(cx).map(|e| e.read(cx).path().to_path_buf()),
             docks: DOCKS
                 .iter()

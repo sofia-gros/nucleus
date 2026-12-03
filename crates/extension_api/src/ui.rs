@@ -7,9 +7,215 @@
 
 use crate::bindings::nucleus::extension::ui::IconProps;
 pub use crate::bindings::nucleus::extension::ui::{
-    ButtonProps, ButtonVariant, CanvasProps, Direction, DrawRect, InputProps, Kind, ListItemProps, Node, PointerEvent,
-    PointerKind, SectionProps, Size, StackProps, TextLine, TextProps, TextSpan, Tone, UiEvent, canvas_text,
+    ButtonProps, ButtonVariant, CanvasInput, CanvasProps, Direction, DrawRect, ImageDraw, InputProps, Kind,
+    ListItemProps, Node, PointerEvent, PointerKind, SectionProps, Size, StackProps, TextLine, TextProps, TextSpan, Tone,
+    UiEvent, canvas_image, canvas_options, canvas_text,
 };
+
+/// canvas に描く画像（1.5.0）。`canvas_image(key, &[image_draw(...)])` で描く。
+pub fn image_draw(path: impl Into<String>, x: f32, y: f32, width: f32, height: f32) -> ImageDraw {
+    ImageDraw {
+        path: path.into(),
+        x,
+        y,
+        width,
+        height,
+        pixelated: false,
+        background: String::new(),
+        alpha: 1.0,
+        version: 0,
+        src_x: 0.0,
+        src_y: 0.0,
+        src_width: 0.0,
+        src_height: 0.0,
+    }
+}
+
+/// canvas の操作の決まり（1.5.0）。何も受け取らない、ふつうのマウスの形。
+pub fn canvas_input() -> CanvasInput {
+    CanvasInput {
+        wheel: false,
+        hover: false,
+        right_click: false,
+        keys: false,
+        cursor: "default".into(),
+    }
+}
+
+/// canvas から `change(<JSON>)` で届く操作（1.5.0、[`CanvasInput`] で受け取ると決めたもの）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum CanvasEvent {
+    Wheel {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    },
+    Move {
+        x: f32,
+        y: f32,
+    },
+    Leave,
+    /// canvas の大きさ（操作を受け取る canvas の、最初と変わったとき）。
+    Resize {
+        width: f32,
+        height: f32,
+    },
+    Context {
+        x: f32,
+        y: f32,
+    },
+    Key {
+        key: String,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    },
+}
+
+impl CanvasEvent {
+    /// `change` の文字を読む。canvas の操作でなければ `None`。
+    pub fn parse(s: &str) -> Option<CanvasEvent> {
+        let (kind, fields) = mini_json(s)?;
+        let num = |k: &str| fields.iter().find(|(n, _)| n == k).and_then(|(_, v)| v.parse::<f32>().ok());
+        let flag = |k: &str| fields.iter().any(|(n, v)| n == k && v == "true");
+        let text = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+        Some(match kind.as_str() {
+            "wheel" => CanvasEvent::Wheel {
+                x: num("x")?,
+                y: num("y")?,
+                dx: num("dx").unwrap_or(0.0),
+                dy: num("dy").unwrap_or(0.0),
+                ctrl: flag("ctrl"),
+                shift: flag("shift"),
+                alt: flag("alt"),
+            },
+            "move" => CanvasEvent::Move {
+                x: num("x")?,
+                y: num("y")?,
+            },
+            "leave" => CanvasEvent::Leave,
+            "resize" => CanvasEvent::Resize {
+                width: num("width")?,
+                height: num("height")?,
+            },
+            "context" => CanvasEvent::Context {
+                x: num("x")?,
+                y: num("y")?,
+            },
+            "key" => CanvasEvent::Key {
+                key: text("key")?,
+                ctrl: flag("ctrl"),
+                shift: flag("shift"),
+                alt: flag("alt"),
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// `{"kind":{"a":1,"b":"x","c":true}}` の形だけを読む（入れ子はこの 1 段まで）。
+fn mini_json(s: &str) -> Option<(String, Vec<(String, String)>)> {
+    let mut chars = s.trim().chars().peekable();
+    let mut tokens: Vec<String> = Vec::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' | '}' | ':' | ',' => tokens.push(c.to_string()),
+            '"' => {
+                let mut t = String::from("\"");
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => {
+                            if let Some(n) = chars.next() {
+                                t.push(n);
+                            }
+                        }
+                        '"' => break,
+                        c => t.push(c),
+                    }
+                }
+                tokens.push(t);
+            }
+            c if c.is_whitespace() => {}
+            c => {
+                let mut t = String::from(c);
+                while let Some(&n) = chars.peek() {
+                    if matches!(n, '{' | '}' | ':' | ',') || n.is_whitespace() {
+                        break;
+                    }
+                    t.push(n);
+                    chars.next();
+                }
+                tokens.push(t);
+            }
+        }
+    }
+    // { "kind" : { ... } }
+    let mut it = tokens.into_iter();
+    if it.next()? != "{" {
+        return None;
+    }
+    let kind = it.next()?.strip_prefix('"')?.to_string();
+    if it.next()? != ":" || it.next()? != "{" {
+        return None;
+    }
+    let mut fields = Vec::new();
+    loop {
+        let t = it.next()?;
+        if t == "}" {
+            break;
+        }
+        if t == "," {
+            continue;
+        }
+        let name = t.strip_prefix('"')?.to_string();
+        if it.next()? != ":" {
+            return None;
+        }
+        let v = it.next()?;
+        fields.push((name, v.strip_prefix('"').map(str::to_string).unwrap_or(v)));
+    }
+    Some((kind, fields))
+}
+
+#[cfg(test)]
+mod canvas_event_tests {
+    use super::*;
+
+    #[test]
+    fn reads_canvas_events() {
+        assert_eq!(
+            CanvasEvent::parse(r#"{"wheel":{"x":1.5,"y":2,"dx":0,"dy":-3,"ctrl":true,"shift":false,"alt":false}}"#),
+            Some(CanvasEvent::Wheel {
+                x: 1.5,
+                y: 2.0,
+                dx: 0.0,
+                dy: -3.0,
+                ctrl: true,
+                shift: false,
+                alt: false
+            })
+        );
+        assert_eq!(CanvasEvent::parse(r#"{"leave":{}}"#), Some(CanvasEvent::Leave));
+        assert_eq!(
+            CanvasEvent::parse(r#"{"resize":{"width":640,"height":480}}"#),
+            Some(CanvasEvent::Resize { width: 640.0, height: 480.0 })
+        );
+        assert_eq!(
+            CanvasEvent::parse(r#"{"key":{"key":",","ctrl":false,"shift":true,"alt":false}}"#),
+            Some(CanvasEvent::Key {
+                key: ",".into(),
+                ctrl: false,
+                shift: true,
+                alt: false
+            })
+        );
+        assert_eq!(CanvasEvent::parse("hello"), None);
+    }
+}
 
 /// 要素（子を持てる）。`flatten` で WIT の平らな配列にする。
 pub struct El {

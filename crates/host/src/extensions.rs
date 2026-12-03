@@ -146,6 +146,32 @@ impl Extensions {
                 base_label,
             },
             UiRequest::Invalidate { extension } => Ask::Invalidate { extension },
+            UiRequest::OpenTab {
+                extension,
+                view,
+                instance,
+                title,
+            } => Ask::OpenTab {
+                extension,
+                view,
+                instance,
+                title,
+            },
+            UiRequest::SetTab {
+                extension,
+                view,
+                instance,
+                title,
+                dirty,
+            } => Ask::SetTab {
+                extension,
+                view,
+                instance,
+                title,
+                dirty,
+            },
+            UiRequest::SetStatus { extension, items } => Ask::SetStatus { extension, items },
+            UiRequest::CopyText { text } => Ask::CopyText { text },
         };
         let owner = self.owner.lock().unwrap().clone();
         match owner {

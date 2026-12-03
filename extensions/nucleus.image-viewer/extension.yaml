@@ -1,0 +1,22 @@
+# 公式の画像ビューア（ソースは extensions-src/image-viewer）。画像のファイルをエディタのタブで開く（API 1.5.0）。
+id: nucleus.image-viewer
+name: Image Viewer
+version: 1.0.0
+publisher: nucleus
+description: View images in an editor tab — pixel-perfect zoom, pixel grid, colors under the cursor and Minecraft .mcmeta animations.
+api: { core: 1, ui: 1 }
+permissions:
+  workspace: [fs.read]
+  ui: [tab, statusbar]
+contributes:
+  views:
+    - { id: image, title: Image, icon: image, location: tab }
+  custom_editors:
+    - { view: image, patterns: ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.ico"] }
+  commands:
+    - { id: image-viewer.zoom-in, title: "Image: Zoom In" }
+    - { id: image-viewer.zoom-out, title: "Image: Zoom Out" }
+    - { id: image-viewer.fit, title: "Image: Zoom to Fit" }
+    - { id: image-viewer.actual-size, title: "Image: Actual Size" }
+    - { id: image-viewer.toggle-grid, title: "Image: Toggle Pixel Grid" }
+main: image_viewer.wasm

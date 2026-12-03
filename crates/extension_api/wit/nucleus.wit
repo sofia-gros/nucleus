@@ -4,7 +4,11 @@
 // 1.1.0: host.get-setting、ui.canvas-text を追加。
 // 1.3.0: host.decorate-files を追加（1.2.0 は API の変更なし）。UI の API は `ui` interface にまとめ、manifest の api.ui で版を宣言する。
 // 1.4.0: host.editor-lines（エディタが描いている構文の色つきの行）。canvas の色に `#rrggbb` も書ける。
-package nucleus:extension@1.4.0;
+// 1.5.0: エディタのタブのビュー（`location: tab`、host.open-tab・set-tab）と、ファイルをビューで開く
+//        `contributes.custom_editors`。host.read-binary、host.set-status（ステータスバー）。
+//        ui.canvas-image（canvas に画像）と ui.canvas-options（ホイール・マウスの位置・カーソル）。
+//        新しい知らせは handle-ui-event の決まった key で届く（`$` で始まる。ui の説明を見る）。
+package nucleus:extension@1.5.0;
 
 /// Host（Nucleus）が Extension に提供する関数。呼ぶには extension.yaml で権限を宣言する。
 interface host {
@@ -107,6 +111,38 @@ interface host {
     /// プロジェクトツリーの印を、この Extension の分まるごと置き換える（`ui: [tree.decorate]`、1.3.0）。
     /// 印のあるファイルを含むフォルダには、点が付く。
     decorate-files: func(marks: list<file-mark>);
+
+    /// ワークスペース内のファイルをバイト列で読む（`workspace: [fs.read]`、1.5.0）。64 MiB まで。
+    read-binary: func(path: string) -> result<list<u8>, string>;
+
+    /// エディタのタブにビュー（`location: tab`）を開く（`ui: [tab]`、1.5.0）。`render` には `<view>@<instance>` が渡る。
+    /// 同じ `view` と `instance` のタブがあれば、それを前に出す。
+    open-tab: func(view: string, instance: string, title: string) -> result<_, string>;
+
+    /// 開いているタブ（`<view>@<instance>`）の名前と、未保存の印を変える（`ui: [tab]`、1.5.0）。
+    /// 未保存のタブを閉じようとすると、Nucleus が保存するかを聞き、保存なら `$save` を送る。
+    set-tab: func(view: string, instance: string, title: string, dirty: bool);
+
+    /// ステータスバーの項目（1.5.0）。
+    record status-item {
+        /// 押されると `handle-ui-event("$status", key, click)` が呼ばれる。
+        key: string,
+        text: string,
+        tooltip: option<string>,
+        /// Lucide のアイコン名。
+        icon: option<string>,
+    }
+
+    /// ステータスバーの、この Extension の項目をまるごと置き換える（`ui: [statusbar]`、1.5.0）。空にすると消える。
+    /// タブのビューは、自分のタブが前に出た（`$tab` の toggle(true)）ときに出し、外れたら消す。
+    set-status: func(items: list<status-item>);
+
+    /// 文字をクリップボードに入れる（権限不要、1.5.0）。
+    copy-text: func(text: string);
+
+    /// `ms` ミリ秒後に、`handle-ui-event(view, "$timer", click)` を 1 回呼ぶ（権限不要、1.5.0）。アニメーションに使う。
+    /// `view` は `render` に渡される名前。同じ `view` で待っているものがあれば何もしない。`ms` は 16 から 60000。
+    set-timer: func(view: string, ms: u32);
 }
 
 /// 宣言的な UI（ui@1）。Extension は要素の木を返すだけで、描画は Nucleus が gpui-kit の部品で行う。
@@ -248,6 +284,56 @@ interface ui {
 
     /// `render` の中で呼ぶと、同じ `key` の canvas に文字を足して描く（1.1.0）。
     canvas-text: func(canvas-key: string, lines: list<text-line>);
+
+    /// canvas に描く画像（1.5.0）。四角形より先（下）に描く。画面の背景を塗るには、画像の `background` を使う。
+    record image-draw {
+        /// ワークスペースからの相対パス（png・jpg・gif・webp・bmp・ico）。
+        path: string,
+        /// 置く場所と大きさ（canvas の左上からの px）。
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        /// 拡大しても色をぼかさない（ドット絵）。
+        pixelated: bool,
+        /// 画像の下に敷くもの: `checker`（透明なところが分かる市松模様）、色（Token のキーか `#rrggbb`）、空なら何も敷かない。
+        background: string,
+        alpha: f32,
+        /// 変えると読み直す（ファイルが書き換わったとき）。
+        version: u64,
+        /// 画像の中の切り出す範囲（px）。幅が 0 なら全体。
+        src-x: f32,
+        src-y: f32,
+        src-width: f32,
+        src-height: f32,
+    }
+
+    /// `render` の中で呼ぶと、同じ `key` の canvas に画像を描く（1.5.0）。
+    canvas-image: func(canvas-key: string, images: list<image-draw>);
+
+    /// canvas が受け取りたい操作（1.5.0）。どれも `handle-ui-event(view, <canvas の key>, change(<JSON>))` で届く。
+    /// これを呼んだ canvas には、大きさ `{"resize":{"width":..,"height":..}}` も、最初と変わったときに届く。
+    /// - `wheel`: `{"wheel":{"x":..,"y":..,"dx":..,"dy":..,"ctrl":bool,"shift":bool,"alt":bool}}`
+    /// - `hover`: `{"move":{"x":..,"y":..}}` と、外へ出たときの `{"leave":{}}`
+    /// - `right-click`: `{"context":{"x":..,"y":..}}`
+    /// - `keys`: canvas を押したあとのキー `{"key":{"key":"left","ctrl":bool,"shift":bool,"alt":bool}}`
+    record canvas-input {
+        wheel: bool,
+        hover: bool,
+        right-click: bool,
+        keys: bool,
+        /// マウスの形: `default`・`pointer`・`grab`・`grabbing`・`crosshair`・`text`・`ew-resize`・`ns-resize`・
+        /// `nwse-resize`・`nesw-resize`・`not-allowed`（ほかは `pointer`）。
+        cursor: string,
+    }
+
+    /// `render` の中で呼ぶと、同じ `key` の canvas の操作を決める（1.5.0）。
+    canvas-options: func(canvas-key: string, options: canvas-input);
+
+    // 決まった key で届く知らせ（1.5.0）:
+    // - タブのビュー（`<view>@<instance>`）: `$tab` toggle(前に出た/外れた)、`$save` click（保存して）、
+    //   `$closed` click（閉じた）。
+    // - ステータスバー: view が `$status`、key が項目の key、click。
 
     variant ui-event {
         click,

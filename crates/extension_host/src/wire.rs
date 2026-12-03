@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     api::{ActiveDocument, ColoredLine, EditorViewInfo, FileState, NoticeLevel},
-    ui::{Node, TextLine, UiEvent, WorkspaceEvent},
+    ui::{CanvasImage, CanvasOptions, Node, StatusItem, TextLine, UiEvent, WorkspaceEvent},
 };
 
 /// 画面 → ホスト。
@@ -107,6 +107,10 @@ pub struct Package {
 pub struct Rendered {
     pub nodes: Vec<Node>,
     pub texts: HashMap<String, Vec<TextLine>>,
+    /// canvas に描く画像（1.5.0）。パスは絶対パス。
+    pub images: HashMap<String, Vec<CanvasImage>>,
+    /// canvas の操作（1.5.0）。
+    pub options: HashMap<String, CanvasOptions>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -152,6 +156,30 @@ pub enum Ask {
     },
     Invalidate {
         extension: String,
+    },
+    /// 1.5.0: タブのビューを開く。
+    OpenTab {
+        extension: String,
+        view: String,
+        instance: String,
+        title: String,
+    },
+    /// 1.5.0: タブの名前と未保存の印。
+    SetTab {
+        extension: String,
+        view: String,
+        instance: String,
+        title: String,
+        dirty: bool,
+    },
+    /// 1.5.0: クリップボードに入れる。
+    CopyText {
+        text: String,
+    },
+    /// 1.5.0: ステータスバーの項目。
+    SetStatus {
+        extension: String,
+        items: Vec<StatusItem>,
     },
 }
 

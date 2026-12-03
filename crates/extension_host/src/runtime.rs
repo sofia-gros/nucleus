@@ -123,6 +123,18 @@ enum Call {
 pub struct WasmExtension {
     pub id: String,
     calls: Sender<Call>,
+    timer: TimerSender,
+}
+
+/// `set-timer` が使う、自分への送り口（1.5.0）。
+type TimerSender = Arc<std::sync::Mutex<Option<Sender<Call>>>>;
+
+impl Drop for WasmExtension {
+    fn drop(&mut self) {
+        if let Ok(mut t) = self.timer.lock() {
+            *t = None;
+        }
+    }
 }
 
 impl WasmExtension {
@@ -208,9 +220,12 @@ pub fn spawn(
     let (ready_tx, ready_rx) = oneshot::channel();
     let id = manifest.id.clone();
     let thread_name = format!("ext:{id}");
+    // 自分への送り口は、WasmExtension を落としたら外す（残すとスレッドが終わらない）。
+    let timer: TimerSender = Arc::new(std::sync::Mutex::new(Some(calls_tx.clone())));
+    let own_calls = timer.clone();
     let spawned = std::thread::Builder::new().name(thread_name).spawn(move || {
         let started = Instant::now();
-        match Instance::new(manifest, &wasm, host) {
+        match Instance::new(manifest, &wasm, host, own_calls) {
             Ok(mut inst) => {
                 let r = inst.activate();
                 let ok = r.is_ok();
@@ -227,7 +242,14 @@ pub fn spawn(
     if let Err(e) = spawned {
         log::error!("Extension `{id}` のスレッドを作れなかった: {e}");
     }
-    (WasmExtension { id, calls: calls_tx }, ready_rx)
+    (
+        WasmExtension {
+            id,
+            calls: calls_tx,
+            timer,
+        },
+        ready_rx,
+    )
 }
 
 struct State {
@@ -235,6 +257,13 @@ struct State {
     host: HostContext,
     /// `render` の中で `canvas-text` で足された文字。
     canvas_texts: HashMap<String, Vec<ui::TextLine>>,
+    /// `render` の中で `canvas-image` で足された画像（1.5.0）。
+    canvas_images: HashMap<String, Vec<ui::CanvasImage>>,
+    /// `render` の中で `canvas-options` で決めた操作（1.5.0）。
+    canvas_options: HashMap<String, ui::CanvasOptions>,
+    /// 自分への呼び出し（`set-timer` が後で `$timer` を送る）と、待っているタイマーのビュー（1.5.0）。
+    calls: TimerSender,
+    timers: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     wasi: WasiCtx,
     table: ResourceTable,
     limits: StoreLimits,
@@ -255,7 +284,7 @@ struct Instance {
 }
 
 impl Instance {
-    fn new(manifest: Manifest, wasm: &[u8], host: HostContext) -> Result<Instance, String> {
+    fn new(manifest: Manifest, wasm: &[u8], host: HostContext, calls: TimerSender) -> Result<Instance, String> {
         let engine = engine()?;
         let component = WasmComponent::new(engine, wasm).map_err(|e| format!("WASM を読めない: {e}"))?;
         let mut linker: Linker<State> = Linker::new(engine);
@@ -267,6 +296,10 @@ impl Instance {
             manifest,
             host,
             canvas_texts: HashMap::new(),
+            canvas_images: HashMap::new(),
+            canvas_options: HashMap::new(),
+            calls,
+            timers: Arc::default(),
             wasi,
             table: ResourceTable::new(),
             limits: StoreLimitsBuilder::new()
@@ -303,16 +336,24 @@ impl Instance {
                     (trap, true)
                 }
                 Call::Render { view, reply } => {
-                    self.store.data_mut().canvas_texts.clear();
+                    let data = self.store.data_mut();
+                    data.canvas_texts.clear();
+                    data.canvas_images.clear();
+                    data.canvas_options.clear();
                     let r = self
                         .bindings
                         .call_render(&mut self.store, &view)
                         .map_err(trap_message)
                         .map(|nodes| nodes.into_iter().map(convert::node).collect::<Vec<_>>())
                         .and_then(|nodes| validate_tree(&nodes).map(|_| nodes))
-                        .map(|nodes| Rendered {
-                            nodes,
-                            texts: std::mem::take(&mut self.store.data_mut().canvas_texts),
+                        .map(|nodes| {
+                            let data = self.store.data_mut();
+                            Rendered {
+                                nodes,
+                                texts: std::mem::take(&mut data.canvas_texts),
+                                images: std::mem::take(&mut data.canvas_images),
+                                options: std::mem::take(&mut data.canvas_options),
+                            }
                         });
                     let trap = trapped(&r);
                     let _ = reply.send(r);
@@ -565,6 +606,21 @@ impl State {
         futures::executor::block_on(rx).map_err(|_| "UI が応えなかった".to_string())
     }
 
+    /// `location: tab` で宣言したビューか。
+    fn tab_view(&self, view: &str) -> Result<(), String> {
+        let ok = self
+            .manifest
+            .contributes
+            .views
+            .iter()
+            .any(|v| v.id == view && v.location == crate::manifest::ViewLocation::Tab);
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("`{view}` は `location: tab` のビューでない"))
+        }
+    }
+
     /// Extension が渡したパスを、ワークスペースの中の絶対パスにする。
     fn resolve(&self, path: &str) -> Result<PathBuf, String> {
         let root = self.host.root().ok_or("フォルダが開かれていない")?;
@@ -618,7 +674,51 @@ impl wit_ui::Host for State {
             .or_default()
             .extend(lines.into_iter().take(room));
     }
+
+    fn canvas_image(&mut self, canvas_key: String, images: Vec<wit_ui::ImageDraw>) {
+        let total: usize = self.canvas_images.values().map(Vec::len).sum();
+        let room = MAX_IMAGES.saturating_sub(total);
+        let images: Vec<ui::CanvasImage> = images
+            .into_iter()
+            .take(room)
+            .filter_map(|i| {
+                // 画面には絶対パスで渡す（ワークスペースの外は描かない）。
+                let path = self.resolve(&i.path).ok()?;
+                Some(ui::CanvasImage {
+                    path: path.to_string_lossy().into_owned(),
+                    x: i.x,
+                    y: i.y,
+                    width: i.width,
+                    height: i.height,
+                    pixelated: i.pixelated,
+                    background: i.background.chars().take(64).collect(),
+                    alpha: i.alpha,
+                    version: i.version,
+                    src: [i.src_x, i.src_y, i.src_width, i.src_height],
+                })
+            })
+            .collect();
+        self.canvas_images.entry(canvas_key).or_default().extend(images);
+    }
+
+    fn canvas_options(&mut self, canvas_key: String, options: wit_ui::CanvasInput) {
+        self.canvas_options.insert(
+            canvas_key,
+            ui::CanvasOptions {
+                wheel: options.wheel,
+                hover: options.hover,
+                right_click: options.right_click,
+                keys: options.keys,
+                cursor: options.cursor,
+            },
+        );
+    }
 }
+
+/// 1回の `render` で描ける画像の上限。
+const MAX_IMAGES: usize = 256;
+/// `read-binary` で読めるファイルの大きさ。
+const MAX_BINARY: u64 = 64 << 20;
 impl bindings::nucleus::extension::events::Host for State {}
 
 impl host::Host for State {
@@ -795,6 +895,96 @@ impl host::Host for State {
             extension: self.manifest.id.clone(),
             marks,
         });
+    }
+
+    fn read_binary(&mut self, path: String) -> Result<Vec<u8>, String> {
+        self.require("workspace", "fs.read")?;
+        let p = self.resolve(&path)?;
+        let len = std::fs::metadata(&p).map_err(|e| format!("`{path}`: {e}"))?.len();
+        if len > MAX_BINARY {
+            return Err(format!("`{path}` が大きすぎる（{} MiB まで）", MAX_BINARY >> 20));
+        }
+        std::fs::read(&p).map_err(|e| format!("`{path}`: {e}"))
+    }
+
+    fn open_tab(&mut self, view: String, instance: String, title: String) -> Result<(), String> {
+        self.require("ui", "tab")?;
+        self.tab_view(&view)?;
+        self.host
+            .ui
+            .unbounded_send(UiRequest::OpenTab {
+                extension: self.manifest.id.clone(),
+                view,
+                instance,
+                title,
+            })
+            .map_err(|_| "UI が終わっている".to_string())
+    }
+
+    fn set_tab(&mut self, view: String, instance: String, title: String, dirty: bool) {
+        if self.require("ui", "tab").is_err() || self.tab_view(&view).is_err() {
+            return;
+        }
+        let _ = self.host.ui.unbounded_send(UiRequest::SetTab {
+            extension: self.manifest.id.clone(),
+            view,
+            instance,
+            title,
+            dirty,
+        });
+    }
+
+    fn set_status(&mut self, items: Vec<host::StatusItem>) {
+        if self.require("ui", "statusbar").is_err() {
+            return;
+        }
+        let items = items
+            .into_iter()
+            .take(8)
+            .map(|i| ui::StatusItem {
+                key: i.key,
+                text: i.text.chars().take(80).collect(),
+                tooltip: i.tooltip,
+                icon: i.icon,
+            })
+            .collect();
+        let _ = self.host.ui.unbounded_send(UiRequest::SetStatus {
+            extension: self.manifest.id.clone(),
+            items,
+        });
+    }
+
+    fn copy_text(&mut self, text: String) {
+        let _ = self.host.ui.unbounded_send(UiRequest::CopyText { text });
+    }
+
+    fn set_timer(&mut self, view: String, ms: u32) {
+        let ms = ms.clamp(16, 60_000);
+        let Ok(mut pending) = self.timers.lock() else { return };
+        if !pending.insert(view.clone()) {
+            return;
+        }
+        drop(pending);
+        let (calls, timers) = (self.calls.clone(), self.timers.clone());
+        let spawned = std::thread::Builder::new().name("ext-timer".into()).spawn(move || {
+            std::thread::sleep(Duration::from_millis(ms as u64));
+            if let Ok(mut t) = timers.lock() {
+                t.remove(&view);
+            }
+            let sender = calls.lock().ok().and_then(|c| c.clone());
+            if let Some(sender) = sender {
+                let (reply, _) = oneshot::channel();
+                let _ = sender.send(Call::UiEvent {
+                    view,
+                    key: "$timer".into(),
+                    event: ui::UiEvent::Click,
+                    reply,
+                });
+            }
+        });
+        if spawned.is_err() {
+            log::warn!("タイマーのスレッドを作れなかった");
+        }
     }
 
     fn get_setting(&mut self, key: String) -> Option<String> {

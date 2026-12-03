@@ -251,6 +251,20 @@ impl ExtensionStore {
             .collect()
     }
 
+    /// このファイル名をビューで開く Extension（`custom_editors` の `priority: default` で、最初に合ったもの）。
+    pub fn custom_editor_for(&self, file_name: &str) -> Option<ExtensionView> {
+        self.enabled().find_map(|e| {
+            let c = e.manifest.contributes.custom_editors.iter().find(|c| {
+                c.priority == crate::manifest::CustomEditorPriority::Default && c.matches(file_name)
+            })?;
+            let view = e.manifest.contributes.views.iter().find(|v| v.id == c.view)?;
+            Some(ExtensionView {
+                extension: e.manifest.id.clone(),
+                view: view.clone(),
+            })
+        })
+    }
+
     /// 有効な Extension が提供するコマンド。
     pub fn commands(&self) -> Vec<ExtensionCommand> {
         self.enabled()
@@ -477,6 +491,32 @@ fn forward(
             base_label,
         },
         Ask::Invalidate { extension } => UiRequest::Invalidate { extension },
+        Ask::OpenTab {
+            extension,
+            view,
+            instance,
+            title,
+        } => UiRequest::OpenTab {
+            extension,
+            view,
+            instance,
+            title,
+        },
+        Ask::SetTab {
+            extension,
+            view,
+            instance,
+            title,
+            dirty,
+        } => UiRequest::SetTab {
+            extension,
+            view,
+            instance,
+            title,
+            dirty,
+        },
+        Ask::SetStatus { extension, items } => UiRequest::SetStatus { extension, items },
+        Ask::CopyText { text } => UiRequest::CopyText { text },
     };
     let _ = tx.unbounded_send(req);
 }

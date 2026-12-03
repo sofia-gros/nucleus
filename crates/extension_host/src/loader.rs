@@ -267,14 +267,14 @@ mod tests {
     fn builtin_extensions_load() {
         let (loaded, failed) = discover(None);
         assert!(failed.is_empty(), "{failed:?}");
-        // 組み込みは、なくてはならないもの（Git・Word Tools）だけ。ほかは一覧から入れる。
+        // 組み込みは、なくてはならないもの（Git・画像ビューア・Word Tools）だけ。ほかは一覧から入れる。
         let mut ids: Vec<_> = loaded
             .iter()
             .filter(|e| e.builtin)
             .map(|e| e.manifest.id.as_str())
             .collect();
         ids.sort();
-        assert_eq!(ids, ["nucleus.git", "nucleus.word-tools"]);
+        assert_eq!(ids, ["nucleus.git", "nucleus.image-viewer", "nucleus.word-tools"]);
     }
 
     #[test]

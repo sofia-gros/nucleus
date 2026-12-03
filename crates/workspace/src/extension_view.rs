@@ -35,10 +35,24 @@ use extension_host::{
     WasmHost,
     manifest::ViewContribution,
     ui::{
-        ButtonProps, ButtonVariant, CanvasProps, Direction, InputProps, Kind, Node, PointerEvent, PointerKind, Size,
-        TextLine, Tone, UiEvent,
+        ButtonProps, ButtonVariant, CanvasImage, CanvasOptions, CanvasProps, Direction, InputProps, Kind, Node,
+        PointerEvent, PointerKind, Size, TextLine, Tone, UiEvent,
     },
 };
+
+/// タブのビューからワークスペースへ。
+pub enum ExtensionPanelEvent {
+    /// 未保存のタブの × が押された（保存するかを聞いてもらう）。
+    CloseRequested,
+}
+
+/// エディタのタブのビュー（`location: tab`、1.5.0）。
+struct TabState {
+    title: String,
+    dirty: bool,
+    /// 前に出ている。
+    active: bool,
+}
 
 enum InputHandle {
     Single(Entity<InputState>),
@@ -59,6 +73,15 @@ pub struct ExtensionPanel {
     nodes: Option<Vec<Node>>,
     /// canvas に足す文字（canvas の key ごと、1.1.0 の `canvas-text`）。
     texts: HashMap<String, Vec<TextLine>>,
+    /// canvas に描く画像と、canvas の操作（canvas の key ごと、1.5.0）。
+    images: HashMap<String, Vec<CanvasImage>>,
+    options: HashMap<String, CanvasOptions>,
+    /// canvas の大きさ（知らせたもの。`resize` を送るため）。
+    sizes: Rc<std::cell::RefCell<HashMap<String, (f32, f32)>>>,
+    /// マウスの位置を最後に送ったとき（送りすぎないように）。
+    last_move: Option<std::time::Instant>,
+    /// タブのビューのとき。
+    tab: Option<TabState>,
     /// この Extension の設定（変わったら描き直す）。
     last_settings: Option<serde_json::Map<String, serde_json::Value>>,
     /// 前回描いた Extension（更新して起動し直したら描き直す）。
@@ -88,12 +111,24 @@ struct EditorSlot {
 
 impl ExtensionPanel {
     pub fn new(extension: String, view: ViewContribution, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::base(extension, view, cx);
+        this.refresh(cx);
+        this
+    }
+
+    /// 描き始める前の形（`render` に渡す名前を決めてから描く）。
+    fn base(extension: String, view: ViewContribution, cx: &mut Context<Self>) -> Self {
         let mut this = ExtensionPanel {
             extension,
             view,
             focus: cx.focus_handle(),
             nodes: None,
             texts: HashMap::new(),
+            images: HashMap::new(),
+            options: HashMap::new(),
+            sizes: Rc::default(),
+            last_move: None,
+            tab: None,
             last_settings: None,
             running: None,
             error: None,
@@ -121,6 +156,12 @@ impl ExtensionPanel {
                 (None, None) => true,
                 _ => false,
             };
+            if !same && now.is_some() {
+                // 起動した（し直した）: 前に出ているタブなら、そのことを知らせ直す（起動前の知らせは届いていない）。
+                if this.tab.as_ref().is_some_and(|t| t.active) {
+                    this.send_quiet("$tab".into(), UiEvent::Toggle(true), cx);
+                }
+            }
             if (!same || this.nodes.is_none()) && !this.rendering {
                 this.refresh(cx);
             }
@@ -138,7 +179,6 @@ impl ExtensionPanel {
                     this.refresh(cx);
                 }
             }));
-        this.refresh(cx);
         this
     }
 
@@ -152,7 +192,8 @@ impl ExtensionPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut this = Self::new(extension, view, window, cx);
+        let _ = window;
+        let mut this = Self::base(extension, view, cx);
         this.render_key = format!("{}@{editor_id}", this.view.id);
         this._subscriptions
             .push(cx.observe(&state, |this, _, cx| this.editor_changed(cx)));
@@ -164,6 +205,54 @@ impl ExtensionPanel {
         this.nodes = None;
         this.refresh(cx);
         this
+    }
+
+    /// エディタのタブのビュー（`location: tab`）。`render` には `<view>@<instance>` が渡る。
+    pub fn for_tab(
+        extension: String,
+        view: ViewContribution,
+        instance: &str,
+        title: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let _ = window;
+        let mut this = Self::base(extension, view, cx);
+        this.render_key = format!("{}@{instance}", this.view.id);
+        this.tab = Some(TabState {
+            title,
+            dirty: false,
+            active: false,
+        });
+        // どの閉じ方でも（×・メニュー・ウィンドウ）、閉じたことを知らせる。
+        this._subscriptions.push(cx.on_release(|this, cx| {
+            this.send_quiet("$closed".into(), UiEvent::Click, cx);
+        }));
+        this.nodes = None;
+        this.refresh(cx);
+        this
+    }
+
+    /// タブの名前と未保存の印を変える。
+    pub fn set_tab(&mut self, title: String, dirty: bool, cx: &mut Context<Self>) {
+        if let Some(t) = &mut self.tab {
+            t.title = title;
+            t.dirty = dirty;
+            cx.notify();
+        }
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.tab.as_ref().is_some_and(|t| t.dirty)
+    }
+
+    pub fn tab_title(&self) -> String {
+        self.tab.as_ref().map(|t| t.title.clone()).unwrap_or_default()
+    }
+
+    /// 保存してもらう（`$save`）。
+    pub fn request_save(&mut self, cx: &mut Context<Self>) {
+        self.send_quiet("$save".into(), UiEvent::Click, cx);
     }
 
     fn editor_changed(&mut self, cx: &mut Context<Self>) {
@@ -204,6 +293,8 @@ impl ExtensionPanel {
                     Ok(rendered) => {
                         this.nodes = Some(rendered.nodes);
                         this.texts = rendered.texts;
+                        this.images = rendered.images;
+                        this.options = rendered.options;
                         this.error = None;
                     }
                     Err(e) => {
@@ -232,6 +323,26 @@ impl ExtensionPanel {
             }
         })
         .detach();
+    }
+
+    /// 通知を出さずに送る（窓のないとき。失敗は記録だけ）。
+    fn send_quiet(&mut self, key: String, event: UiEvent, cx: &mut App) {
+        let Some(ext) = WasmHost::get(&self.extension, cx) else {
+            return;
+        };
+        let rx = ext.ui_event(&self.render_key, &key, event);
+        let name = self.extension.clone();
+        cx.spawn(async move |_| {
+            if let Ok(Err(e)) = rx.await {
+                log::warn!("Extension `{name}`: {e}");
+            }
+        })
+        .detach();
+    }
+
+    /// canvas の操作を JSON で送る（`change`）。
+    fn send_canvas(&mut self, key: &str, value: serde_json::Value, window: &mut Window, cx: &mut Context<Self>) {
+        self.send(key.to_string(), UiEvent::Change(value.to_string()), window, cx);
     }
 
     /// 入力欄を用意する（同じ key なら使い回し、Extension が値を変えたときだけ書き換える）。
@@ -469,8 +580,8 @@ impl ExtensionPanel {
         }
     }
 
-    /// 四角形を描く。マウスの操作は canvas の左上からの位置で Extension に送る。
-    fn canvas(&self, p: &CanvasProps, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// 四角形・文字・画像を描く。マウスの操作は canvas の左上からの位置で Extension に送る。
+    fn canvas(&mut self, p: &CanvasProps, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let rects: Vec<(Bounds<Pixels>, Hsla)> = p
             .rects
             .iter()
@@ -514,6 +625,22 @@ impl ExtensionPanel {
                     .collect()
             })
             .unwrap_or_default();
+        // 画像（1.5.0）: 読めていないものは読み始め、読めたら描き直す。
+        type Drawn = (CanvasImage, Option<std::sync::Arc<gpui_kit::RenderImage>>, Hsla);
+        let images: Vec<Drawn> = self
+            .images
+            .get(&p.key)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| {
+                let img = crate::ext_images::get(std::path::Path::new(&d.path), d.version, cx);
+                let bg = ext_color(&d.background, cx);
+                (d, img, bg)
+            })
+            .collect();
+        let checker = crate::ext_images::checker_colors(cx);
+        let options = self.options.get(&p.key).cloned();
         let area: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let paint_area = area.clone();
         let key = p.key.clone();
@@ -526,23 +653,72 @@ impl ExtensionPanel {
                 height: f32::from(b.size.height),
             })
         };
-        let (k1, k2, k3) = (key.clone(), key.clone(), key);
-        let (a1, a2, a3) = (area.clone(), area.clone(), area);
-        div()
+        let local = |pos: gpui_kit::Point<Pixels>, area: &Rc<Cell<Bounds<Pixels>>>| {
+            let b = area.get();
+            (f32::from(pos.x - b.origin.x), f32::from(pos.y - b.origin.y))
+        };
+        // 大きさが変わったら知らせる（操作を受け取る canvas だけ）。
+        let resize = options.as_ref().map(|_| {
+            let weak = cx.entity().downgrade();
+            let sizes = self.sizes.clone();
+            let key = key.clone();
+            move |bounds: Bounds<Pixels>, cx: &mut App| {
+                let now = (f32::from(bounds.size.width).round(), f32::from(bounds.size.height).round());
+                if sizes.borrow().get(&key) == Some(&now) {
+                    return;
+                }
+                sizes.borrow_mut().insert(key.clone(), now);
+                let (weak, key) = (weak.clone(), key.clone());
+                cx.defer(move |cx| {
+                    weak.update(cx, |this, cx| {
+                        let v = serde_json::json!({"resize": {"width": now.0, "height": now.1}});
+                        this.send_quiet(key, UiEvent::Change(v.to_string()), cx);
+                    })
+                    .ok();
+                });
+            }
+        });
+        let (k1, k2, k3) = (key.clone(), key.clone(), key.clone());
+        let (a1, a2, a3) = (area.clone(), area.clone(), area.clone());
+        let opts = options.clone().unwrap_or_default();
+        let cursor = match opts.cursor.as_str() {
+            "default" => gpui_kit::CursorStyle::Arrow,
+            "grab" => gpui_kit::CursorStyle::OpenHand,
+            "grabbing" => gpui_kit::CursorStyle::ClosedHand,
+            "crosshair" => gpui_kit::CursorStyle::Crosshair,
+            "text" => gpui_kit::CursorStyle::IBeam,
+            "ew-resize" => gpui_kit::CursorStyle::ResizeLeftRight,
+            "ns-resize" => gpui_kit::CursorStyle::ResizeUpDown,
+            "nwse-resize" => gpui_kit::CursorStyle::ResizeUpLeftDownRight,
+            "nesw-resize" => gpui_kit::CursorStyle::ResizeUpRightDownLeft,
+            "not-allowed" => gpui_kit::CursorStyle::OperationNotAllowed,
+            _ => gpui_kit::CursorStyle::PointingHand,
+        };
+        let focus = self.focus.clone();
+        let el = div()
             .id(node_id(ix))
             .h_full()
             .flex_shrink_0()
             .map(|d| if p.width > 0. { d.w(px(p.width)) } else { d.w_full() })
-            .cursor_pointer()
+            .cursor(cursor)
             .child(
                 canvas(
-                    move |bounds, _, _| paint_area.set(bounds),
-                    move |bounds, _, window, cx| {
-                        for (r, color) in &rects {
-                            let b = Bounds::new(bounds.origin + r.origin, r.size);
-                            window.paint_quad(fill(b, *color));
+                    move |bounds, _, cx| {
+                        paint_area.set(bounds);
+                        if let Some(resize) = &resize {
+                            resize(bounds, cx);
                         }
+                    },
+                    move |bounds, _, window, cx| {
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            // 画像を下に、四角形（格子や印）をその上に描く。
+                            for (d, img, bg) in &images {
+                                crate::ext_images::paint(bounds, d, img.as_ref(), checker, *bg, window);
+                            }
+                            for (r, color) in &rects {
+                                let b = Bounds::new(bounds.origin + r.origin, r.size);
+                                window.paint_quad(fill(b, *color));
+                            }
                             for (origin, size, text, runs) in &texts {
                                 if runs.is_empty() {
                                     continue;
@@ -559,12 +735,27 @@ impl ExtensionPanel {
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     this.dragging = true;
+                    if opts.keys {
+                        focus.focus(window, cx);
+                    }
                     this.send(k1.clone(), pointer(PointerKind::Down, e.position, &a1), window, cx)
                 }),
             )
             .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, window, cx| {
                 if this.dragging && e.pressed_button == Some(MouseButton::Left) {
                     this.send(k2.clone(), pointer(PointerKind::Drag, e.position, &a2), window, cx)
+                } else if opts.hover {
+                    // 1 秒に 60 回まで。
+                    let now = std::time::Instant::now();
+                    if this
+                        .last_move
+                        .is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(16))
+                    {
+                        return;
+                    }
+                    this.last_move = Some(now);
+                    let (x, y) = local(e.position, &a2);
+                    this.send_canvas(&k2, serde_json::json!({"move": {"x": x, "y": y}}), window, cx);
                 }
             }))
             .on_mouse_up(
@@ -573,8 +764,54 @@ impl ExtensionPanel {
                     this.dragging = false;
                     this.send(k3.clone(), pointer(PointerKind::Up, e.position, &a3), window, cx)
                 }),
+            );
+        let Some(o) = options else {
+            return el.into_any_element();
+        };
+        let (k4, k5, k6, k7) = (key.clone(), key.clone(), key.clone(), key);
+        let (a4, a5) = (area.clone(), area);
+        el.when(o.hover, |d| {
+            d.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                if !*hovered {
+                    this.last_move = None;
+                    this.send_canvas(&k4, serde_json::json!({"leave": {}}), window, cx);
+                }
+            }))
+        })
+        .when(o.wheel, |d| {
+            d.on_scroll(cx.listener(move |this, e: &gpui_kit::ScrollEvent, window, cx| {
+                cx.stop_propagation();
+                let delta = e.delta.pixel_delta(px(20.));
+                let (x, y) = local(e.position, &a4);
+                let m = &e.modifiers;
+                let v = serde_json::json!({"wheel": {
+                    "x": x, "y": y,
+                    "dx": f32::from(delta.x), "dy": f32::from(delta.y),
+                    "ctrl": m.secondary(cx), "shift": m.shift, "alt": m.alt,
+                }});
+                this.send_canvas(&k5, v, window, cx);
+            }))
+        })
+        .when(o.right_click, |d| {
+            d.on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    let (x, y) = local(e.position, &a5);
+                    this.send_canvas(&k6, serde_json::json!({"context": {"x": x, "y": y}}), window, cx);
+                }),
             )
-            .into_any_element()
+        })
+        .when(o.keys, |d| {
+            d.track_focus(&self.focus)
+                .on_key_down(cx.listener(move |this, e: &gpui_kit::KeyDownEvent, window, cx| {
+                    let m = &e.keystroke.modifiers;
+                    let v = serde_json::json!({"key": {
+                        "key": e.keystroke.key, "ctrl": m.secondary(cx), "shift": m.shift, "alt": m.alt,
+                    }});
+                    this.send_canvas(&k7, v, window, cx);
+                }))
+        })
+        .into_any_element()
     }
 
     fn button(&self, p: &ButtonProps, ix: usize, compact: bool, cx: &mut Context<Self>) -> Button {
@@ -630,7 +867,7 @@ fn tone(t: Tone, cx: &App) -> gpui_kit::Hsla {
 }
 
 /// Lucide のアイコン（kebab-case の名前）。Nucleus が持っていない名前なら何も描かれない。
-fn icon(name: &str) -> Icon {
+pub(crate) fn icon(name: &str) -> Icon {
     let ok = !name.is_empty()
         && name
             .chars()
@@ -649,6 +886,7 @@ fn skeleton() -> impl IntoElement {
 }
 
 impl EventEmitter<PanelEvent> for ExtensionPanel {}
+impl EventEmitter<ExtensionPanelEvent> for ExtensionPanel {}
 
 impl Focusable for ExtensionPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -662,19 +900,46 @@ impl BasePanel for ExtensionPanel {
     }
 
     fn closable(&self, _: &App) -> bool {
-        false
+        self.tab.is_some()
+    }
+
+    /// タブのビュー: 前に出た・外れたことを知らせる（ステータスバーの項目の出し入れに使う）。
+    fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(t) = &mut self.tab {
+            t.active = active;
+            if active {
+                self.focus.focus(window, cx);
+            }
+            self.send("$tab".into(), UiEvent::Toggle(active), window, cx);
+        }
+    }
+
+    /// 未保存のタブは閉じずに、保存するかを聞いてもらう（ワークスペースが閉じる）。
+    fn request_close(&mut self, _: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.is_dirty() {
+            cx.emit(ExtensionPanelEvent::CloseRequested);
+            return false;
+        }
+        true
     }
 }
 
 impl Panel for ExtensionPanel {
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = crate::extension_bridge::command_title(&self.extension, &self.view.title, cx);
+        let title = match &self.tab {
+            Some(t) if !t.title.is_empty() => t.title.clone(),
+            _ => crate::extension_bridge::command_title(&self.extension, &self.view.title, cx),
+        };
         h_flex()
             .gap_2()
             .when_some(self.view.icon.as_ref(), |s, name| {
                 s.child(icon(name).small().text_color(cx.token(Token::ListHighlightForeground)))
             })
             .child(title)
+            .when(self.is_dirty(), |d| {
+                // エディタと同じく、未保存は modified 色の丸で示す。
+                d.child(div().size(px(8.)).rounded_full().bg(cx.token(Token::HighlightModified)))
+            })
     }
 
     fn inner_padding(&self, _: &App) -> bool {
@@ -728,7 +993,11 @@ impl Render for ExtensionPanel {
         };
         v_flex()
             .size_full()
-            .bg(cx.token(Token::SidebarBackground))
+            .bg(cx.token(if self.tab.is_some() {
+                Token::Background
+            } else {
+                Token::SidebarBackground
+            }))
             .track_focus(&self.focus)
             .child(body)
             .into_any_element()

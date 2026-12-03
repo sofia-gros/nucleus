@@ -362,6 +362,13 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
      - 行番号の横とスクロールバー: 追加（緑）・変更（黄）・削除（赤の境目）。Nucleus が「元の内容」といまのバッファを比べて描くので、保存前の編集にもついてくる。元の内容の取り方は Extension が `contributes.quick_diff`（`editor: [decorate]` と `process` の権限）で宣言し、Nucleus がファイルを開いた・保存した・ウィンドウに戻った・Git の操作の後に実行する（Git は `git show :./<path>` でインデックスと比べる）。イベントを足さずに済むので、前の版の Extension はそのまま動く。
      - プロジェクトツリー: ファイル名の色と右端の文字（M / A / U / D / R / !）、変更を含むフォルダの点。Extension が `host.decorate-files`（`ui: [tree.decorate]`）で渡す。
      - Git Extension 1.1.0: 開いているフォルダがリポジトリの一番上でないとき（ファイルを1つ開いて親フォルダが開いた場合など）も、パスを開いているフォルダからに直して扱う。マージの衝突を「!」として出す。
+   - API 1.5.0（エディタのタブの画面と画像）:
+     - `location: tab` のビューは、エディタのタブに開く（`host.open-tab(view, instance, title)`。`render` には `<view>@<instance>` が渡る）。タブが前に出た・外れたら `$tab`（toggle）、閉じたら `$closed`、未保存（`set-tab` の `dirty`）のタブを閉じるときは Nucleus が確かめて、保存なら `$save` を送る。
+     - `contributes.custom_editors`（`view`・`patterns`・`priority`）: 合うファイルを開くと、テキストではなくそのビューのタブで開く（instance はワークスペースからの相対パス）。拡張機能を読み込む前に開いたファイル（セッションの復元）は、読み込んでから開き直す。
+     - `ui.canvas-image`: 画像はホスト（リモートならその相手）から読み、パスと版で覚えておく。gpui の画像は線形でぼかして拡大するので、`pixelated` は見えている画素を 1 つずつ四角で描く（横に同じ色が続けばまとめる。多すぎれば 1 枚の画像として描く）。画像は四角形より下に描く。
+     - `ui.canvas-options`: ホイール・マウスの位置（1 秒に 60 回まで）・右クリック・キーを `change(JSON)` で送る。この canvas には大きさ（`resize`）も送る。
+     - `host.set-timer(view, ms)`: 後で `$timer` を 1 回送る（同じビューで待っているものがあれば重ねない）。拡張機能を止めたら送らない。
+     - 画像ビューア（`extensions-src/image-viewer`）は Git と同じく組み込み。
    - API 1.1.0（`nucleus:extension@1.1.0`）: `host.get-setting` と `ui.canvas-text` を足した。**既にある型は変えず、関数と型を足すだけ**にしている（Component Model では、record / variant の形を変えると前の版でビルドした WASM が読み込めなくなる）。1.0.0 でビルドして公開した MiniMap がそのまま動くことをテストで確かめている（`crates/extension_host/tests/fixtures/`）。1.1.0 の関数を使う Extension は、1.0 の Nucleus では起動に失敗する（足りない関数として報告される）。
    - Extension の設定（`contributes.settings`、`type: enum | boolean | number`。`number` は `min` / `max` で範囲を決められ、範囲外や数でない入力はエラーを出して書き込まない）: 拡張機能の画面の ⚙ で変える。値はユーザー設定の `extension_settings`（`{ "<id>": { "<key>": 値 } }`）に書き、Extension は `get-setting` で読む（未設定なら既定値）。値が変わると、その Extension のビューを描き直す。
    - 更新の確認: 起動後に一度、ユーザーが入れた Extension（組み込みは除く）の新しい版が一覧にあるか確かめる（設定 `check_extension_updates` で止められる）。あれば通知（「拡張機能を開く」ボタン）とステータスバーの「更新 N 件」を出し、拡張機能の画面に「x に更新」を出す。更新は再起動なしで反映し、動いていた WASM は止めて新しい版を起動し、ビューを描き直す。

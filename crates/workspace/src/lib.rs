@@ -24,6 +24,8 @@ mod close;
 pub mod collab;
 mod commands;
 mod diff_views;
+mod ext_images;
+mod ext_tabs;
 mod extension_bridge;
 mod extension_view;
 mod extensions_page;
@@ -320,6 +322,14 @@ pub struct Workspace {
     diff_views: diff_views::DiffViews,
     /// ドックに置いた Extension のビュー。
     extension_panels: Vec<WeakEntity<extension_view::ExtensionPanel>>,
+    /// エディタのタブの拡張機能のビュー（`<extension>/<view>@<instance>` ごと、1.5.0）。
+    ext_tabs: HashMap<String, WeakEntity<extension_view::ExtensionPanel>>,
+    /// 拡張機能のステータスバーの項目（拡張機能ごと、1.5.0）。
+    ext_status: Vec<(String, Vec<extension_host::ui::StatusItem>)>,
+    /// 拡張機能の読み込み前に開こうとした、テキストでないファイル（読み込み後にビューで開き直す）。
+    pending_custom: Vec<PathBuf>,
+    /// 拡張機能のビューで開いているファイル（セッションに残すため）。
+    custom_files: Vec<(PathBuf, WeakEntity<extension_view::ExtensionPanel>)>,
     /// 右ドックの Core のパネル（Extension のビューを前に並べ直すときに使う）。
     outline_panel: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
     terminals: Vec<WeakEntity<terminal::TerminalView>>,
@@ -506,6 +516,10 @@ impl Workspace {
             extension_errors_shown: false,
             extension_keys: HashSet::new(),
             extension_panels: Vec::new(),
+            ext_tabs: HashMap::new(),
+            ext_status: Vec::new(),
+            pending_custom: Vec::new(),
+            custom_files: Vec::new(),
             diff_views: Vec::new(),
             file_marks: HashMap::new(),
             extensions_page: None,
@@ -607,6 +621,10 @@ impl Workspace {
             focus.focus(window, cx);
             return;
         }
+        // 画像などは、拡張機能のビュー（Custom Editor）で開く。
+        if self.open_custom_editor(&path, window, cx) {
+            return;
+        }
         if !self.loading.insert(path.clone()) {
             return;
         }
@@ -632,6 +650,7 @@ impl Workspace {
                     Err(e) => {
                         let file = display_name(&path);
                         let msg = match e {
+                            LoadError::Binary if this.defer_custom_editor(&path, window, cx) => return,
                             LoadError::Binary => cx.t_args("core.notify.binary", &[("file", file.into())]),
                             LoadError::TooLarge(_) => cx.t_args("core.notify.too-large", &[("file", file.into())]),
                             LoadError::Io(e) => cx.t_args(
@@ -800,6 +819,9 @@ impl Workspace {
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();
             for e in &open {
                 self.attach_editor_views(e, window, cx);
+            }
+            for path in std::mem::take(&mut self.pending_custom) {
+                self.open_file(path, window, cx);
             }
         }
         let Some(store) = extension_host::ExtensionStore::get(cx) else {
@@ -1186,6 +1208,7 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.open_extensions(window, cx))),
             );
         }
+        bar = self.ext_status_items(bar, cx);
         let (errors, warnings) = self.lsp.counts();
         bar.left(item(
             Some(IconName::CircleX),

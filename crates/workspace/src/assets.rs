@@ -10,6 +10,9 @@ icon_assets!(pub NucleusIcons, [
     TriangleAlert, ScrollText, GitPullRequest, Check, RefreshCw, Save, X, Palette, Languages, LogOut, Info, Puzzle, Replace, GitCompare, ArrowUp, ArrowDown, Share2, UserGroup, UserCheck, Copy, RadioTower,
     FileText, FileBraces, FileCog, FileImage, FileArchive, FileTerminal, FileSpreadsheet, FileMusic,
     FileVideoCamera, FileLock, FileBadge,
+    // 画像ビューア（標準の拡張機能）が使うもの。
+    Image, ZoomIn, ZoomOut, Maximize, Grid3x3, Grid2x2, LayoutGrid, Moon, Sun, Play, Pause, StepBack, StepForward,
+    Crosshair, Pipette,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

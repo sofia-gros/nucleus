@@ -67,6 +67,30 @@ pub enum UiRequest {
     Invalidate {
         extension: String,
     },
+    /// タブのビュー（`location: tab`）を開く（1.5.0）。
+    OpenTab {
+        extension: String,
+        view: String,
+        instance: String,
+        title: String,
+    },
+    /// タブの名前と未保存の印（1.5.0）。
+    SetTab {
+        extension: String,
+        view: String,
+        instance: String,
+        title: String,
+        dirty: bool,
+    },
+    /// クリップボードに入れる（1.5.0）。
+    CopyText {
+        text: String,
+    },
+    /// ステータスバーの、この Extension の項目（1.5.0）。
+    SetStatus {
+        extension: String,
+        items: Vec<crate::ui::StatusItem>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

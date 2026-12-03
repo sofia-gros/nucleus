@@ -87,6 +87,51 @@ pub struct Contributes {
     /// Nucleus がファイルを開いた・保存した・ウィンドウに戻ったときにこのコマンドを実行し、標準出力を元の内容にする。
     #[serde(default)]
     pub quick_diff: Option<QuickDiffContribution>,
+    /// ファイルを、テキストのエディタではなくタブのビューで開く（1.5.0、`ui: [tab]`）。
+    #[serde(default)]
+    pub custom_editors: Vec<CustomEditorContribution>,
+}
+
+/// ファイルをビューで開く（VS Code の Custom Editor）。`render` には `<view>@<ワークスペースからの相対パス>` が渡る。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomEditorContribution {
+    /// `location: tab` のビューの id。
+    pub view: String,
+    /// ファイル名のパターン（`*.png`、`*.screen.json`、`icon.png`）。大文字と小文字は区別しない。
+    pub patterns: Vec<String>,
+    /// `default` ならいつもこれで開く。`option` なら「別の方法で開く」からだけ。
+    #[serde(default)]
+    pub priority: CustomEditorPriority,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CustomEditorPriority {
+    #[default]
+    Default,
+    Option,
+}
+
+impl CustomEditorContribution {
+    /// ファイル名がパターンに合うか（`*` は何文字でも）。
+    pub fn matches(&self, file_name: &str) -> bool {
+        let name = file_name.to_ascii_lowercase();
+        self.patterns.iter().any(|p| glob(&p.to_ascii_lowercase(), &name))
+    }
+}
+
+fn glob(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == name,
+        Some((head, rest)) => {
+            let Some(tail) = name.strip_prefix(head) else { return false };
+            if rest.is_empty() {
+                return true;
+            }
+            (0..=tail.len()).filter(|i| tail.is_char_boundary(*i)).any(|i| glob(rest, &tail[i..]))
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -155,6 +200,8 @@ pub enum ViewLocation {
     Bottom,
     /// それぞれのエディタの右側（MiniMap など）。
     Editor,
+    /// エディタのタブ（1.5.0）。`host.open-tab` か `custom_editors` で開く。
+    Tab,
 }
 
 impl ViewLocation {
@@ -164,6 +211,7 @@ impl ViewLocation {
             ViewLocation::Right => "panel.right",
             ViewLocation::Bottom => "panel.bottom",
             ViewLocation::Editor => "editor.side",
+            ViewLocation::Tab => "tab",
         }
     }
 }
@@ -391,6 +439,19 @@ impl Manifest {
             }
             if self.main.is_none() {
                 errors.push(format!("ビュー `{}` を描くには main（WASM）が必要", v.id));
+            }
+        }
+        for c in &self.contributes.custom_editors {
+            let ok = self
+                .contributes
+                .views
+                .iter()
+                .any(|v| v.id == c.view && v.location == ViewLocation::Tab);
+            if !ok {
+                errors.push(format!("custom_editors の `{}` は、`location: tab` のビューでない", c.view));
+            }
+            if c.patterns.is_empty() {
+                errors.push(format!("custom_editors の `{}` に patterns がない", c.view));
             }
         }
         if self.uses_ui() && self.api.ui.is_none() {

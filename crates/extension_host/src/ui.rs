@@ -182,6 +182,43 @@ pub enum UiEvent {
     Pointer(PointerEvent),
 }
 
+/// canvas に描く画像（1.5.0 の `canvas-image`）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CanvasImage {
+    /// ワークスペースからの相対パス（画面に送るときは絶対パス）。
+    pub path: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub pixelated: bool,
+    /// 下に敷くもの: `checker`・色・空。
+    pub background: String,
+    pub alpha: f32,
+    pub version: u64,
+    /// 切り出す範囲（幅が 0 なら全体）。
+    pub src: [f32; 4],
+}
+
+/// canvas が受け取りたい操作（1.5.0 の `canvas-options`）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CanvasOptions {
+    pub wheel: bool,
+    pub hover: bool,
+    pub right_click: bool,
+    pub keys: bool,
+    pub cursor: String,
+}
+
+/// ステータスバーの項目（1.5.0 の `set-status`）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StatusItem {
+    pub key: String,
+    pub text: String,
+    pub tooltip: Option<String>,
+    pub icon: Option<String>,
+}
+
 /// ワークスペースで起きたこと（WIT の `events.workspace-event`）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkspaceEvent {
