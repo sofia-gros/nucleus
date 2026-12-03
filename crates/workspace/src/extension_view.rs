@@ -35,8 +35,8 @@ use extension_host::{
     WasmHost,
     manifest::ViewContribution,
     ui::{
-        ButtonProps, ButtonVariant, CanvasImage, CanvasOptions, CanvasProps, Direction, InputProps, Kind, Node,
-        PointerEvent, PointerKind, Size, TextLine, Tone, UiEvent,
+        ButtonProps, ButtonVariant, CanvasImage, CanvasOptions, CanvasProps, Direction, FieldKind, FormField, InputProps,
+        Kind, Node, PointerEvent, PointerKind, Size, TextLine, Tone, UiEvent,
     },
 };
 
@@ -76,6 +76,8 @@ pub struct ExtensionPanel {
     /// canvas に描く画像と、canvas の操作（canvas の key ごと、1.5.0）。
     images: HashMap<String, Vec<CanvasImage>>,
     options: HashMap<String, CanvasOptions>,
+    /// フォームの部品（input の key ごと、1.6.0）。
+    fields: HashMap<String, FormField>,
     /// canvas の大きさ（知らせたもの。`resize` を送るため）。
     sizes: Rc<std::cell::RefCell<HashMap<String, (f32, f32)>>>,
     /// マウスの位置を最後に送ったとき（送りすぎないように）。
@@ -126,6 +128,7 @@ impl ExtensionPanel {
             texts: HashMap::new(),
             images: HashMap::new(),
             options: HashMap::new(),
+            fields: HashMap::new(),
             sizes: Rc::default(),
             last_move: None,
             tab: None,
@@ -295,6 +298,7 @@ impl ExtensionPanel {
                         this.texts = rendered.texts;
                         this.images = rendered.images;
                         this.options = rendered.options;
+                        this.fields = rendered.fields;
                         this.error = None;
                     }
                     Err(e) => {
@@ -408,6 +412,139 @@ impl ExtensionPanel {
         }
     }
 
+    /// フォームの部品（1.6.0）。値が変わったら `change(値)` を送る。
+    fn field(&mut self, key: &str, f: &FormField, cx: &mut Context<Self>) -> AnyElement {
+        use gpui_kit::component::{
+            checkbox::Checkbox,
+            menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+            radio::Radio,
+        };
+        let this = cx.entity().downgrade();
+        let send = move |key: String, value: String| {
+            let this = this.clone();
+            move |window: &mut Window, cx: &mut App| {
+                this.update(cx, |p, cx| p.send(key.clone(), UiEvent::Change(value.clone()), window, cx))
+                    .ok();
+            }
+        };
+        let id = |suffix: &str| SharedString::from(format!("field-{key}-{suffix}"));
+        match f.kind {
+            FieldKind::Checkbox => {
+                let label = f.choices.first().map(|c| c.label.clone()).unwrap_or_default();
+                let checked = f.value == "true";
+                let k = key.to_string();
+                let send = send.clone();
+                Checkbox::new(id("check"))
+                    .label(label)
+                    .checked(checked)
+                    .disabled(f.disabled)
+                    .on_click(move |v: &bool, window, cx| send(k.clone(), v.to_string())(window, cx))
+                    .into_any_element()
+            }
+            FieldKind::Radio => v_flex()
+                .gap_1()
+                .children(f.choices.iter().enumerate().map(|(i, c)| {
+                    let go = send(key.to_string(), c.key.clone());
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            Radio::new(id(&format!("radio-{i}")))
+                                .label(c.label.clone())
+                                .checked(c.key == f.value)
+                                .disabled(f.disabled)
+                                .on_click(move |_, window, cx| go(window, cx)),
+                        )
+                        .when_some(c.detail.clone(), |d, detail| {
+                            d.child(div().text_xs().text_color(cx.token(Token::MutedForeground)).child(detail))
+                        })
+                }))
+                .into_any_element(),
+            FieldKind::Cards => h_flex()
+                .gap_2()
+                .flex_wrap()
+                .children(f.choices.iter().enumerate().map(|(i, c)| {
+                    let selected = c.key == f.value;
+                    let go = send(key.to_string(), c.key.clone());
+                    let disabled = f.disabled;
+                    v_flex()
+                        .id(id(&format!("card-{i}")))
+                        .w(px(180.))
+                        .min_h(px(84.))
+                        .p_3()
+                        .gap_1()
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(cx.token(if selected {
+                            Token::PrimaryBackground
+                        } else {
+                            Token::Border
+                        }))
+                        .when(selected, |d| d.bg(cx.token(Token::AccentBackground)))
+                        .when(!disabled, |d| {
+                            d.cursor_pointer()
+                                .hover(|d| d.border_color(cx.token(Token::PrimaryBackground)))
+                                .on_click(move |_, window, cx| go(window, cx))
+                        })
+                        .when(disabled, |d| d.opacity(0.5))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .when_some(c.icon.clone(), |d, name| {
+                                    d.child(icon(&name).text_color(cx.token(if selected {
+                                        Token::PrimaryBackground
+                                    } else {
+                                        Token::ListHighlightForeground
+                                    })))
+                                })
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_semibold()
+                                        .text_color(cx.token(Token::Foreground))
+                                        .child(c.label.clone()),
+                                ),
+                        )
+                        .when_some(c.detail.clone(), |d, detail| {
+                            d.child(div().text_xs().text_color(cx.token(Token::MutedForeground)).child(detail))
+                        })
+                }))
+                .into_any_element(),
+            FieldKind::Select => {
+                let label = f
+                    .choices
+                    .iter()
+                    .find(|c| c.key == f.value)
+                    .map(|c| c.label.clone())
+                    .unwrap_or_else(|| f.value.clone());
+                let items: Vec<(String, String, bool)> = f
+                    .choices
+                    .iter()
+                    .map(|c| (c.key.clone(), c.label.clone(), c.key == f.value))
+                    .collect();
+                let k = key.to_string();
+                Button::new(id("select"))
+                    .small()
+                    .outline()
+                    .label(label)
+                    .icon(gpui_kit::assets::IconName::ChevronDown)
+                    .disabled(f.disabled)
+                    .dropdown_menu(move |mut m: PopupMenu, _, _| {
+                        m = m.max_h(px(360.)).scrollable(true);
+                        for (value, label, checked) in &items {
+                            let go = send(k.clone(), value.clone());
+                            m = m.item(
+                                PopupMenuItem::new(label.clone())
+                                    .checked(*checked)
+                                    .on_click(move |_, window, cx| go(window, cx)),
+                            );
+                        }
+                        m
+                    })
+                    .into_any_element()
+            }
+        }
+    }
+
     fn render_node(&mut self, ix: usize, nodes: &[Node], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(node) = nodes.get(ix) else {
             return div().into_any_element();
@@ -458,7 +595,10 @@ impl ExtensionPanel {
                 .into_any_element(),
             Kind::Icon(p) => icon(&p.name).small().text_color(tone(p.tone, cx)).into_any_element(),
             Kind::Button(p) => self.button(p, ix, false, cx).into_any_element(),
-            Kind::Input(p) => self.input(p, window, cx),
+            Kind::Input(p) => match self.fields.get(&p.key).cloned() {
+                Some(f) => self.field(&p.key, &f, cx),
+                None => self.input(p, window, cx),
+            },
             Kind::ListItem(p) => {
                 let key = p.key.clone();
                 let group: SharedString = format!("ext-row-{ix}").into();

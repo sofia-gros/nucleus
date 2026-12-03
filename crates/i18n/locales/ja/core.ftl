@@ -53,7 +53,6 @@ core-status-warnings = { $count }
 core-status-extensions-loading = 拡張機能を読み込み中（{ $count }件）…
 
 ## まだ実装していないパネル
-core-panel-coming-soon = 「{ $panel }」はまだ使えません。
 
 ## プロジェクトツリーとファイル
 core-project-loading = 読み込み中…
@@ -134,6 +133,13 @@ core-palette-current = 使用中
 ## 言語サーバー
 core-notify-lsp-failed = 言語サーバー { $server } を起動できませんでした: { $error }
 core-problems-none = 問題は見つかっていません。
+core-output-none = 拡張機能が動かしたコマンドの出力が、ここに出ます。
+core-output-running = 実行中…
+core-output-done = 終わりました
+core-output-failed = 終了コード { $code } で終わりました
+core-output-follow = 最後を追いかける
+core-output-clear = 出力を消す
+core-run-start = 実行
 
 # プロジェクト検索
 core-command-project-search = プロジェクト内を検索

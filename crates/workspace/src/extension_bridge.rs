@@ -35,6 +35,34 @@ pub struct RunExtensionCommand {
     pub command: String,
 }
 
+/// 拡張機能に UI のイベントを送る（タイトルバーの実行の選択など、1.6.0）。`value` があれば change、なければ click。
+#[derive(Clone, PartialEq, Eq, Deserialize, gpui_kit::Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ExtensionUiEvent {
+    pub extension: String,
+    pub view: String,
+    pub key: String,
+    pub value: Option<String>,
+}
+
+impl ExtensionUiEvent {
+    pub(crate) fn send(&self, cx: &mut App) {
+        let Some(e) = WasmHost::get(&self.extension, cx) else { return };
+        let event = match &self.value {
+            Some(v) => extension_host::ui::UiEvent::Change(v.clone()),
+            None => extension_host::ui::UiEvent::Click,
+        };
+        let rx = e.ui_event(&self.view, &self.key, event);
+        let id = self.extension.clone();
+        cx.spawn(async move |_| {
+            if let Ok(Err(err)) = rx.await {
+                log::warn!("Extension `{id}`: {err}");
+            }
+        })
+        .detach();
+    }
+}
+
 /// 利用者の Extension の設定を、動いている Extension から読めるようにする。値が変わったら true。
 pub fn sync_extension_settings(cx: &mut App) -> bool {
     let settings = settings::ActiveSettings::get(cx).extension_settings.clone();
@@ -253,6 +281,78 @@ impl Workspace {
                 self.ext_status.retain(|(e, _)| *e != extension);
                 if !items.is_empty() {
                     self.ext_status.push((extension, items));
+                }
+                cx.notify();
+            }
+            UiRequest::PickFolder { title, reply, .. } => {
+                let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(title.into()),
+                });
+                cx.spawn(async move |_, _| {
+                    let path = match rx.await {
+                        Ok(Ok(Some(mut paths))) => paths.pop().map(|p| p.to_string_lossy().into_owned()),
+                        _ => None,
+                    };
+                    let _ = reply.send(path);
+                })
+                .detach();
+            }
+            UiRequest::QuickPick {
+                placeholder,
+                items,
+                reply,
+                ..
+            } => self.open_pick(
+                crate::palette::Pick {
+                    items,
+                    placeholder,
+                    reply: Some(reply),
+                },
+                window,
+                cx,
+            ),
+            UiRequest::OpenFolder { path } => self.open_path(path, window, cx),
+            UiRequest::RunInTerminal {
+                title,
+                command,
+                args,
+                cwd,
+                ..
+            } => self.run_in_terminal(cwd, title, &command, &args, window, cx),
+            UiRequest::TaskOutput {
+                extension,
+                id,
+                title,
+                text,
+                start,
+            } => {
+                let key = format!("{extension}/{id}");
+                self.output.update(cx, |o, cx| o.append(&key, &title, &text, start, cx));
+                if start {
+                    self.show_output(window, cx);
+                }
+            }
+            UiRequest::TaskDone { extension, id, code } => {
+                let key = format!("{extension}/{id}");
+                self.output.update(cx, |o, cx| o.finish(&key, code, cx));
+            }
+            UiRequest::SetDiagnostics { extension, path, items } => {
+                self.set_ext_diagnostics(extension, path, items, cx)
+            }
+            UiRequest::InsertText { text, reply } => {
+                let _ = reply.send(self.insert_at_cursor(text, window, cx));
+            }
+            UiRequest::SetRunConfigs {
+                extension,
+                items,
+                selected,
+            } => {
+                self.run_configs.retain(|(e, _, _)| *e != extension);
+                if !items.is_empty() {
+                    self.run_configs.push((extension, items, selected));
                 }
                 cx.notify();
             }

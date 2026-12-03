@@ -47,6 +47,8 @@ pub struct TerminalView {
     terminal: Option<Entity<Terminal>>,
     error: Option<String>,
     cwd: Option<PathBuf>,
+    /// 起動したら打ち込むコマンドの行と、タブの名前（拡張機能の `run-in-terminal`）。
+    startup: Option<(String, String)>,
     focus: FocusHandle,
     scroll_remainder: f32,
     _subs: Vec<Subscription>,
@@ -58,10 +60,18 @@ impl TerminalView {
             terminal: None,
             error: None,
             cwd,
+            startup: None,
             focus: cx.focus_handle(),
             scroll_remainder: 0.,
             _subs: Vec::new(),
         }
+    }
+
+    /// シェルが起動したらコマンドを実行するターミナル。`title` はタブの名前。
+    pub fn with_command(cwd: Option<PathBuf>, title: String, command: &str, args: &[String], cx: &mut Context<Self>) -> Self {
+        let mut view = TerminalView::new(cwd, cx);
+        view.startup = Some((title, command_line(command, args)));
+        view
     }
 
     pub fn set_cwd(&mut self, cwd: Option<PathBuf>) {
@@ -77,6 +87,10 @@ impl TerminalView {
         }
         let cwd = self.cwd.clone();
         let terminal = cx.new(|cx| Terminal::open(cwd, cx));
+        if let Some((_, line)) = &self.startup {
+            let bytes = format!("{line}\r").into_bytes();
+            terminal.update(cx, |t, _| t.queue_input(bytes));
+        }
         self._subs.push(cx.observe(&terminal, |this, t, cx| {
             // 起動できなかったら、その理由を出す。
             if let Some(e) = t.read(cx).error() {
@@ -149,6 +163,29 @@ impl TerminalView {
     }
 }
 
+/// シェルに打ち込む 1 行（引数は必要なときだけ引用符で囲む）。
+fn command_line(command: &str, args: &[String]) -> String {
+    let plain = |a: &str| {
+        !a.is_empty()
+            && a
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_./:=@+,".contains(c) || (!c.is_ascii() && !c.is_whitespace()))
+    };
+    let quote = |a: &String| -> String {
+        if plain(a) {
+            a.clone()
+        } else if cfg!(windows) {
+            format!("\"{}\"", a.replace('"', "\\\""))
+        } else {
+            format!("'{}'", a.replace('\'', "'\\''"))
+        }
+    };
+    std::iter::once(command.to_string())
+        .chain(args.iter().map(quote))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl EventEmitter<PanelEvent> for TerminalView {}
 
 impl Focusable for TerminalView {
@@ -169,6 +206,7 @@ impl Panel for TerminalView {
             .terminal
             .as_ref()
             .and_then(|t| t.read(cx).title().map(|s| SharedString::from(s.to_string())))
+            .or_else(|| self.startup.as_ref().map(|(t, _)| SharedString::from(t.clone())))
             .unwrap_or_else(|| cx.t("core.panel.terminal"));
         h_flex()
             .gap_2()

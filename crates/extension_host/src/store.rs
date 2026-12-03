@@ -99,6 +99,28 @@ impl RemoteExtension {
     }
 }
 
+impl RemoteExtension {
+    /// 補完・ホバーを尋ねる（1.6.0）。`view` は `$complete` か `$hover`。
+    pub fn query(&self, view: &str, key: &str, json: String) -> Reply_<crate::ui::QueryResult> {
+        let r = call(
+            &self.client,
+            Call::Query {
+                extension: self.id.clone(),
+                view: view.to_string(),
+                key: key.to_string(),
+                json,
+            },
+        );
+        Box::pin(async move {
+            Ok(match r.await {
+                Ok(Reply::Query(q)) => Ok(q),
+                Ok(other) => Err(format!("思っていたのと違う返事: {other:?}")),
+                Err(e) => Err(e),
+            })
+        })
+    }
+}
+
 fn call(client: &remote::Client, c: Call) -> impl Future<Output = Result<Reply, String>> + use<> {
     let f = client.extension(wire::encode(&c));
     async move {
@@ -517,6 +539,73 @@ fn forward(
         },
         Ask::SetStatus { extension, items } => UiRequest::SetStatus { extension, items },
         Ask::CopyText { text } => UiRequest::CopyText { text },
+        Ask::PickFolder { extension, title } => UiRequest::PickFolder {
+            extension,
+            title,
+            reply: answer(ask, client, Answer::Picked, None, waiting),
+        },
+        Ask::QuickPick {
+            extension,
+            placeholder,
+            items,
+        } => UiRequest::QuickPick {
+            extension,
+            placeholder,
+            items,
+            reply: answer(ask, client, Answer::Picked, None, waiting),
+        },
+        Ask::OpenFolder { path } => UiRequest::OpenFolder { path: path.into() },
+        Ask::RunInTerminal {
+            extension,
+            title,
+            command,
+            args,
+            cwd,
+        } => UiRequest::RunInTerminal {
+            extension,
+            title,
+            command,
+            args,
+            cwd: cwd.into(),
+        },
+        Ask::TaskOutput {
+            extension,
+            id,
+            title,
+            text,
+            start,
+        } => UiRequest::TaskOutput {
+            extension,
+            id,
+            title,
+            text,
+            start,
+        },
+        Ask::TaskDone { extension, id, code } => UiRequest::TaskDone { extension, id, code },
+        Ask::SetDiagnostics { extension, path, items } => UiRequest::SetDiagnostics {
+            extension,
+            path: path.into(),
+            items,
+        },
+        Ask::InsertText { text } => UiRequest::InsertText {
+            text,
+            reply: answer(
+                ask,
+                client,
+                Answer::ReplaceActiveText,
+                Err("UI が応えなかった".into()),
+                waiting,
+            ),
+        },
+        Ask::SetRunConfigs {
+            extension,
+            items,
+            selected,
+        } => UiRequest::SetRunConfigs {
+            extension,
+            items,
+            selected,
+        },
     };
     let _ = tx.unbounded_send(req);
 }

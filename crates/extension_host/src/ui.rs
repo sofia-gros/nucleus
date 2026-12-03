@@ -219,6 +219,91 @@ pub struct StatusItem {
     pub icon: Option<String>,
 }
 
+/// 選ぶものの 1 つ（1.6.0）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub key: String,
+    pub label: String,
+    pub detail: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FieldKind {
+    Select,
+    Checkbox,
+    Cards,
+    Radio,
+}
+
+/// フォームの部品（1.6.0 の `form-field`）。同じ key の `input` の代わりに描く。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FormField {
+    pub kind: FieldKind,
+    pub value: String,
+    pub choices: Vec<Choice>,
+    pub disabled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Severity {
+    Error,
+    Warning,
+    Info,
+    Hint,
+}
+
+/// 問題の 1 つ（1.6.0 の `set-diagnostics`）。行と列は 0 から、列は文字の数。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Diagnostic {
+    pub line: u32,
+    pub column: u32,
+    pub end_line: u32,
+    pub end_column: u32,
+    pub severity: Severity,
+    pub message: String,
+    pub source: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CompletionKind {
+    Text,
+    Keyword,
+    Function,
+    Method,
+    Field,
+    Property,
+    Value,
+    Constant,
+    Enum,
+    Module,
+    File,
+    Folder,
+    Snippet,
+    Event,
+    Color,
+    Type,
+}
+
+/// 補完の候補（1.6.0）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompletionItem {
+    pub label: String,
+    pub kind: CompletionKind,
+    pub detail: Option<String>,
+    pub documentation: Option<String>,
+    pub insert_text: Option<String>,
+    pub snippet: bool,
+    pub sort_text: Option<String>,
+}
+
+/// `$complete`・`$hover` の答え（1.6.0）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct QueryResult {
+    pub completions: Vec<CompletionItem>,
+    pub hover: Option<String>,
+}
+
 /// ワークスペースで起きたこと（WIT の `events.workspace-event`）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkspaceEvent {

@@ -367,9 +367,8 @@ impl Workspace {
             });
         });
         // すでに届いている診断を表示する。
-        if let Some(d) = self.lsp.diagnostics.get(&path).cloned() {
-            editor.update(cx, |e, cx| e.set_diagnostics(&d, cx));
-        }
+        // すでに届いている診断を表示し、拡張機能の補完・ホバーを言語サーバーのものに重ねる。
+        self.ext_lang_attach(editor, cx);
         let _ = window;
     }
 
@@ -445,11 +444,19 @@ impl Workspace {
     /// 次（`forward`）か前の問題へ動く。いまのファイルの中を順に、端まで来たらほかのファイルへ。
     pub(crate) fn jump_to_problem(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         // すべての問題を、ファイル・位置の順に並べる。
-        let all: Vec<(PathBuf, Position)> = self
+        let mut paths: Vec<PathBuf> = self
             .lsp
             .diagnostics
-            .iter()
-            .flat_map(|(p, ds)| {
+            .keys()
+            .chain(self.ext_lang.diagnostics.keys())
+            .cloned()
+            .collect();
+        paths.sort();
+        paths.dedup();
+        let all: Vec<(PathBuf, Position)> = paths
+            .into_iter()
+            .flat_map(|p| {
+                let ds = self.all_diagnostics(&p);
                 let mut v: Vec<_> = ds.iter().map(|d| (p.clone(), d.range.start)).collect();
                 v.sort_by_key(|(_, pos)| (pos.line, pos.character));
                 v
@@ -512,14 +519,12 @@ impl Workspace {
                     return;
                 };
                 let Some(path) = lsp::uri_to_path(&p.uri) else { return };
-                if let Some(editor) = self.editors.get(&path).and_then(WeakEntity::upgrade) {
-                    editor.update(cx, |e, cx| e.set_diagnostics(&p.diagnostics, cx));
-                }
                 if p.diagnostics.is_empty() {
                     self.lsp.diagnostics.remove(&path);
                 } else {
-                    self.lsp.diagnostics.insert(path, p.diagnostics);
+                    self.lsp.diagnostics.insert(path.clone(), p.diagnostics);
                 }
+                self.push_diagnostics(&path, cx);
                 self.refresh_problems(cx);
             }
             "window/showMessage" => {

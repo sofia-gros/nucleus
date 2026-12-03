@@ -212,4 +212,83 @@ impl Workspace {
         }
         bar
     }
+
+    /// タイトルバーの実行の選択（`set-run-configs`、1.6.0）: 選ぶボタンと ▶。
+    pub(crate) fn ext_run_buttons(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        use gpui_kit::{
+            InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
+            component::{
+                Sizable as _,
+                button::{Button, ButtonVariants as _},
+                h_flex,
+                menu::{DropdownMenu as _, PopupMenu},
+            },
+        };
+        let (ext, items, selected) = self.run_configs.last()?.clone();
+        let label = items
+            .iter()
+            .find(|c| c.key == selected)
+            .or(items.first())
+            .map(|c| c.label.clone())
+            .unwrap_or_default();
+        let focus = self.focus.clone();
+        let menu_items: Vec<(String, String, bool)> = items
+            .iter()
+            .map(|c| (c.key.clone(), c.label.clone(), c.key == selected))
+            .collect();
+        let ext_menu = ext.clone();
+        let ext_run = ext.clone();
+        let current = selected.clone();
+        Some(
+            h_flex()
+                .id("ext-run")
+                .occlude()
+                .gap_0p5()
+                .child(
+                    Button::new("ext-run-select")
+                        .ghost()
+                        .small()
+                        .label(label)
+                        .icon(gpui_kit::assets::IconName::ChevronDown)
+                        .dropdown_menu(move |m: PopupMenu, _, _| {
+                            let mut m = m.action_context(focus.clone());
+                            for (key, label, checked) in &menu_items {
+                                m = m.menu_with_check(
+                                    label.clone(),
+                                    *checked,
+                                    Box::new(crate::extension_bridge::ExtensionUiEvent {
+                                        extension: ext_menu.clone(),
+                                        view: "$run".into(),
+                                        key: key.clone(),
+                                        value: Some(key.clone()),
+                                    }),
+                                );
+                            }
+                            m
+                        }),
+                )
+                .child(
+                    Button::new("ext-run-play")
+                        .ghost()
+                        .small()
+                        .icon(
+                            crate::extension_view::icon("play")
+                                .text_color(cx.token(theme::Token::HighlightCreated)),
+                        )
+                        .tooltip(cx.t("core.run.start"))
+                        .on_click(move |_, window, cx| {
+                            window.dispatch_action(
+                                Box::new(crate::extension_bridge::ExtensionUiEvent {
+                                    extension: ext_run.clone(),
+                                    view: "$run".into(),
+                                    key: current.clone(),
+                                    value: None,
+                                }),
+                                cx,
+                            )
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
 }

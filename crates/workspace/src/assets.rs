@@ -13,6 +13,10 @@ icon_assets!(pub NucleusIcons, [
     // 画像ビューア（標準の拡張機能）が使うもの。
     Image, ZoomIn, ZoomOut, Maximize, Grid3x3, Grid2x2, LayoutGrid, Moon, Sun, Play, Pause, StepBack, StepForward,
     Crosshair, Pipette,
+    // 出力パネル・タイトルバーの実行・拡張機能のフォーム（1.6.0）。
+    ArrowDownToLine, Eraser, Hammer, Rocket, Blocks, Box, Sparkles, Code, WandSparkles, Layers, Plus, Trash,
+    Square, MousePointer2, Type, ToggleLeft, SlidersHorizontal, LayoutTemplate, PanelTop, Bug, Circle, CircleDot,
+    SquareCheck, FolderPlus, Hash, Braces, Undo2, Redo2, Eye, Smartphone, Monitor,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

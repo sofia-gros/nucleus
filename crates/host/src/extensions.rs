@@ -172,6 +172,80 @@ impl Extensions {
             },
             UiRequest::SetStatus { extension, items } => Ask::SetStatus { extension, items },
             UiRequest::CopyText { text } => Ask::CopyText { text },
+            UiRequest::PickFolder { extension, title, reply } => {
+                wait(on(reply, |a| match a {
+                    Answer::Picked(p) => Some(p),
+                    _ => None,
+                }));
+                Ask::PickFolder { extension, title }
+            }
+            UiRequest::QuickPick {
+                extension,
+                placeholder,
+                items,
+                reply,
+            } => {
+                wait(on(reply, |a| match a {
+                    Answer::Picked(p) => Some(p),
+                    _ => None,
+                }));
+                Ask::QuickPick {
+                    extension,
+                    placeholder,
+                    items,
+                }
+            }
+            UiRequest::OpenFolder { path } => Ask::OpenFolder {
+                path: path.to_string_lossy().into_owned(),
+            },
+            UiRequest::RunInTerminal {
+                extension,
+                title,
+                command,
+                args,
+                cwd,
+            } => Ask::RunInTerminal {
+                extension,
+                title,
+                command,
+                args,
+                cwd: cwd.to_string_lossy().into_owned(),
+            },
+            UiRequest::TaskOutput {
+                extension,
+                id,
+                title,
+                text,
+                start,
+            } => Ask::TaskOutput {
+                extension,
+                id,
+                title,
+                text,
+                start,
+            },
+            UiRequest::TaskDone { extension, id, code } => Ask::TaskDone { extension, id, code },
+            UiRequest::SetDiagnostics { extension, path, items } => Ask::SetDiagnostics {
+                extension,
+                path: path.to_string_lossy().into_owned(),
+                items,
+            },
+            UiRequest::InsertText { text, reply } => {
+                wait(on(reply, |a| match a {
+                    Answer::ReplaceActiveText(r) => Some(r),
+                    _ => None,
+                }));
+                Ask::InsertText { text }
+            }
+            UiRequest::SetRunConfigs {
+                extension,
+                items,
+                selected,
+            } => Ask::SetRunConfigs {
+                extension,
+                items,
+                selected,
+            },
         };
         let owner = self.owner.lock().unwrap().clone();
         match owner {
@@ -263,6 +337,18 @@ impl Extensions {
                 };
                 let rx = ext.ui_event(&view, &key, event);
                 wait(rx, move |r| reply(r.map(|()| Reply::Done)));
+            }
+            Call::Query {
+                extension,
+                view,
+                key,
+                json,
+            } => {
+                let Some(ext) = self.get(&extension) else {
+                    return reply(Err(not_running(&extension)));
+                };
+                let rx = ext.query(&view, &key, json);
+                wait(rx, move |r| reply(r.map(Reply::Query)));
             }
             slow => {
                 let this = self.clone();

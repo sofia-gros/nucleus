@@ -90,6 +90,47 @@ pub struct Contributes {
     /// ファイルを、テキストのエディタではなくタブのビューで開く（1.5.0、`ui: [tab]`）。
     #[serde(default)]
     pub custom_editors: Vec<CustomEditorContribution>,
+    /// 補完とホバー（1.6.0、`editor: [read]`）。合うファイルで `$complete`・`$hover` が届く。
+    #[serde(default)]
+    pub completions: Vec<CompletionContribution>,
+    /// ようこその画面の「始める」に並べる項目（1.6.0）。押すとコマンドを実行する。
+    #[serde(default)]
+    pub welcome: Vec<WelcomeContribution>,
+}
+
+/// 補完とホバーを出すファイル（1.6.0）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompletionContribution {
+    /// ファイル名のパターン（`*.rs`、`sunrise-mod.toml`）。大文字と小文字は区別しない。
+    pub patterns: Vec<String>,
+    /// 打つと補完を出す文字（英数字と `_` はいつも出す）。
+    #[serde(default)]
+    pub triggers: Vec<String>,
+    /// `$hover` も送る。
+    #[serde(default)]
+    pub hover: bool,
+}
+
+impl CompletionContribution {
+    pub fn matches(&self, file_name: &str) -> bool {
+        let name = file_name.to_ascii_lowercase();
+        self.patterns.iter().any(|p| glob(&p.to_ascii_lowercase(), &name))
+    }
+}
+
+/// ようこその画面の項目（1.6.0）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WelcomeContribution {
+    pub title: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Lucide のアイコン名。
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// `contributes.commands` のコマンド。
+    pub command: String,
 }
 
 /// ファイルをビューで開く（VS Code の Custom Editor）。`render` には `<view>@<ワークスペースからの相対パス>` が渡る。
@@ -287,6 +328,8 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("ui", "statusbar", false),
     ("ui", "titlebar", false),
     ("ui", "menu", false),
+    ("ui", "dialog", false),
+    ("editor", "diagnostics", false),
 ];
 
 /// 1つの権限（表示用）。
@@ -452,6 +495,19 @@ impl Manifest {
             }
             if c.patterns.is_empty() {
                 errors.push(format!("custom_editors の `{}` に patterns がない", c.view));
+            }
+        }
+        if !self.contributes.completions.is_empty() {
+            if !self.has("editor", "read") {
+                errors.push("contributes.completions には `editor: [read]` の権限が必要".into());
+            }
+            if self.main.is_none() {
+                errors.push("contributes.completions には main（WASM）が必要".into());
+            }
+        }
+        for w in &self.contributes.welcome {
+            if !self.contributes.commands.iter().any(|c| c.id == w.command) {
+                errors.push(format!("welcome の `{}` は contributes.commands にない", w.command));
             }
         }
         if self.uses_ui() && self.api.ui.is_none() {

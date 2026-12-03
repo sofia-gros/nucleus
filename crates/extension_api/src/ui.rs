@@ -11,6 +11,77 @@ pub use crate::bindings::nucleus::extension::ui::{
     ListItemProps, Node, PointerEvent, PointerKind, SectionProps, Size, StackProps, TextLine, TextProps, TextSpan, Tone,
     UiEvent, canvas_image, canvas_options, canvas_text,
 };
+pub use crate::bindings::nucleus::extension::ui::{
+    CompletionItem, CompletionKind, FieldKind, FieldSpec, complete, form_field, hover,
+};
+pub use crate::bindings::nucleus::extension::host::Choice;
+
+/// 選ぶもの（1.6.0）。
+pub fn choice(key: impl Into<String>, label: impl Into<String>) -> Choice {
+    Choice {
+        key: key.into(),
+        label: label.into(),
+        detail: None,
+        icon: None,
+    }
+}
+
+/// フォームの部品（1.6.0）。`render` の中で `form_field(key, &field)` を呼び、同じ key の `input(key)` を木に置く。
+pub fn field(kind: FieldKind, value: impl Into<String>, choices: Vec<Choice>) -> FieldSpec {
+    FieldSpec {
+        kind,
+        value: value.into(),
+        choices,
+        disabled: false,
+    }
+}
+
+/// 補完の候補（1.6.0）。
+pub fn completion(label: impl Into<String>, kind: CompletionKind) -> CompletionItem {
+    CompletionItem {
+        label: label.into(),
+        kind,
+        detail: None,
+        documentation: None,
+        insert_text: None,
+        snippet: false,
+        sort_text: None,
+    }
+}
+
+/// `$complete`・`$hover` で届く場所（1.6.0）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextQuery {
+    pub line: u32,
+    /// 行の中の文字の位置。
+    pub column: u32,
+    pub text: String,
+    pub trigger: Option<String>,
+}
+
+impl TextQuery {
+    pub fn parse(json: &str) -> Option<TextQuery> {
+        let v: serde_json::Value = serde_json::from_str(json).ok()?;
+        Some(TextQuery {
+            line: v.get("line")?.as_u64()? as u32,
+            column: v.get("column")?.as_u64()? as u32,
+            text: v.get("text")?.as_str()?.to_string(),
+            trigger: v.get("trigger").and_then(|t| t.as_str()).map(str::to_string),
+        })
+    }
+
+    /// カーソルのある行。
+    pub fn line_text(&self) -> &str {
+        self.text.split('\n').nth(self.line as usize).unwrap_or("")
+    }
+
+    /// 行のカーソルより前。
+    pub fn before_cursor(&self) -> &str {
+        let line = self.line_text();
+        let end = line.char_indices().nth(self.column as usize).map_or(line.len(), |(i, _)| i);
+        &line[..end]
+    }
+}
 
 /// canvas に描く画像（1.5.0）。`canvas_image(key, &[image_draw(...)])` で描く。
 pub fn image_draw(path: impl Into<String>, x: f32, y: f32, width: f32, height: f32) -> ImageDraw {

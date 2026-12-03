@@ -58,7 +58,6 @@ core-status-extensions-loading =
     }
 
 ## Placeholders for panels that are not implemented yet
-core-panel-coming-soon = { $panel } is not available yet.
 
 ## Project tree and files
 core-project-loading = Loading…
@@ -139,6 +138,13 @@ core-palette-current = current
 ## Language servers
 core-notify-lsp-failed = Could not start the language server { $server }: { $error }
 core-problems-none = No problems have been detected.
+core-output-none = Output from tasks started by extensions appears here.
+core-output-running = Running…
+core-output-done = Finished
+core-output-failed = Exited with code { $code }
+core-output-follow = Follow output
+core-output-clear = Clear output
+core-run-start = Run
 
 # Project search
 core-command-project-search = Search in Project

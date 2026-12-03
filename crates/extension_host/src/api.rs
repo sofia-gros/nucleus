@@ -91,6 +91,62 @@ pub enum UiRequest {
         extension: String,
         items: Vec<crate::ui::StatusItem>,
     },
+    /// フォルダを選ぶ画面（1.6.0）。選ばれた絶対パスか、やめたら None。
+    PickFolder {
+        extension: String,
+        title: String,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    /// 候補から選ぶ画面（1.6.0）。選ばれた key か、やめたら None。
+    QuickPick {
+        extension: String,
+        placeholder: String,
+        items: Vec<crate::ui::Choice>,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    /// フォルダを開く（1.6.0、確かめ済みの絶対パス）。
+    OpenFolder {
+        path: PathBuf,
+    },
+    /// 新しいターミナルで実行する（1.6.0）。
+    RunInTerminal {
+        extension: String,
+        title: String,
+        command: String,
+        args: Vec<String>,
+        cwd: PathBuf,
+    },
+    /// 裏で動かしているコマンドの出力（1.6.0）。`start` なら新しく始まった。
+    TaskOutput {
+        extension: String,
+        id: String,
+        title: String,
+        text: String,
+        start: bool,
+    },
+    /// 裏で動かしていたコマンドが終わった（1.6.0）。
+    TaskDone {
+        extension: String,
+        id: String,
+        code: i32,
+    },
+    /// ファイルの問題（1.6.0、この Extension の分、絶対パス）。
+    SetDiagnostics {
+        extension: String,
+        path: PathBuf,
+        items: Vec<crate::ui::Diagnostic>,
+    },
+    /// 前のエディタのカーソルに入れる（1.6.0）。
+    InsertText {
+        text: String,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// タイトルバーの実行の選択（1.6.0）。
+    SetRunConfigs {
+        extension: String,
+        items: Vec<crate::ui::Choice>,
+        selected: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

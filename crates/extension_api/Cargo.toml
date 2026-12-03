@@ -8,6 +8,7 @@ description = "SDK for writing Nucleus extensions in Rust (WASM, core@1)."
 
 [dependencies]
 wit-bindgen = "0.63"
+serde_json = "1"
 
 [lints]
 workspace = true

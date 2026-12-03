@@ -117,6 +117,13 @@ enum Call {
         reply: oneshot::Sender<Result<(), String>>,
     },
     Workspace(WorkspaceEvent),
+    /// 1.6.0: `$complete`・`$hover`。中で `complete`・`hover` を呼んでもらい、それを返す。
+    Query {
+        view: String,
+        key: String,
+        json: String,
+        reply: oneshot::Sender<Result<ui::QueryResult, String>>,
+    },
 }
 
 /// 起動した WASM Extension。落としたらスレッドも終わる。
@@ -124,6 +131,7 @@ pub struct WasmExtension {
     pub id: String,
     calls: Sender<Call>,
     timer: TimerSender,
+    tasks: Tasks,
 }
 
 /// `set-timer` が使う、自分への送り口（1.5.0）。
@@ -134,8 +142,44 @@ impl Drop for WasmExtension {
         if let Ok(mut t) = self.timer.lock() {
             *t = None;
         }
+        // 裏で動かしているコマンドも止める。
+        if let Ok(mut tasks) = self.tasks.lock() {
+            for (_, t) in tasks.drain() {
+                t.kill();
+            }
+        }
     }
 }
+
+/// `spawn-task` で動かしているコマンド（1.6.0）。
+#[derive(Clone)]
+struct TaskHandle {
+    child: Arc<std::sync::Mutex<std::process::Child>>,
+    pid: u32,
+}
+
+impl TaskHandle {
+    /// 子の子（cargo が起動したゲームなど）までまとめて止める。
+    fn kill(&self) {
+        #[cfg(unix)]
+        {
+            let _ = background::command("kill")
+                .args(["-TERM", &format!("-{}", self.pid)])
+                .status();
+        }
+        #[cfg(windows)]
+        {
+            let _ = background::command("taskkill")
+                .args(["/T", "/F", "/PID", &self.pid.to_string()])
+                .status();
+        }
+        if let Ok(mut c) = self.child.lock() {
+            let _ = c.kill();
+        }
+    }
+}
+
+type Tasks = Arc<std::sync::Mutex<HashMap<String, TaskHandle>>>;
 
 impl WasmExtension {
     /// コマンドを実行する。結果は WASM 側の戻り値か、打ち切りなどのエラー。
@@ -169,6 +213,20 @@ impl WasmExtension {
             view: view.to_string(),
             key: key.to_string(),
             event,
+            reply,
+        }) {
+            let _ = reply.send(Err("Extension は止まっている".into()));
+        }
+        rx
+    }
+
+    /// 補完・ホバーを尋ねる（1.6.0）。
+    pub fn query(&self, view: &str, key: &str, json: String) -> oneshot::Receiver<Result<ui::QueryResult, String>> {
+        let (reply, rx) = oneshot::channel();
+        if let Err(mpsc::SendError(Call::Query { reply, .. })) = self.calls.send(Call::Query {
+            view: view.to_string(),
+            key: key.to_string(),
+            json,
             reply,
         }) {
             let _ = reply.send(Err("Extension は止まっている".into()));
@@ -223,9 +281,11 @@ pub fn spawn(
     // 自分への送り口は、WasmExtension を落としたら外す（残すとスレッドが終わらない）。
     let timer: TimerSender = Arc::new(std::sync::Mutex::new(Some(calls_tx.clone())));
     let own_calls = timer.clone();
+    let tasks: Tasks = Arc::default();
+    let own_tasks = tasks.clone();
     let spawned = std::thread::Builder::new().name(thread_name).spawn(move || {
         let started = Instant::now();
-        match Instance::new(manifest, &wasm, host, own_calls) {
+        match Instance::new(manifest, &wasm, host, own_calls, own_tasks) {
             Ok(mut inst) => {
                 let r = inst.activate();
                 let ok = r.is_ok();
@@ -247,6 +307,7 @@ pub fn spawn(
             id,
             calls: calls_tx,
             timer,
+            tasks,
         },
         ready_rx,
     )
@@ -264,6 +325,14 @@ struct State {
     /// 自分への呼び出し（`set-timer` が後で `$timer` を送る）と、待っているタイマーのビュー（1.5.0）。
     calls: TimerSender,
     timers: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    /// `render` の中で `form-field` で決めた部品（1.6.0）。
+    form_fields: HashMap<String, ui::FormField>,
+    /// `$complete`・`$hover` の中で返されたもの（1.6.0）。
+    query: ui::QueryResult,
+    /// `pick-folder` で選ばれたフォルダ（ワークスペースの外でも使える、1.6.0）。
+    granted: Arc<std::sync::Mutex<Vec<PathBuf>>>,
+    /// `spawn-task` で動かしているもの（1.6.0）。
+    tasks: Tasks,
     wasi: WasiCtx,
     table: ResourceTable,
     limits: StoreLimits,
@@ -284,7 +353,13 @@ struct Instance {
 }
 
 impl Instance {
-    fn new(manifest: Manifest, wasm: &[u8], host: HostContext, calls: TimerSender) -> Result<Instance, String> {
+    fn new(
+        manifest: Manifest,
+        wasm: &[u8],
+        host: HostContext,
+        calls: TimerSender,
+        tasks: Tasks,
+    ) -> Result<Instance, String> {
         let engine = engine()?;
         let component = WasmComponent::new(engine, wasm).map_err(|e| format!("WASM を読めない: {e}"))?;
         let mut linker: Linker<State> = Linker::new(engine);
@@ -300,6 +375,10 @@ impl Instance {
             canvas_options: HashMap::new(),
             calls,
             timers: Arc::default(),
+            form_fields: HashMap::new(),
+            query: ui::QueryResult::default(),
+            granted: Arc::default(),
+            tasks,
             wasi,
             table: ResourceTable::new(),
             limits: StoreLimitsBuilder::new()
@@ -340,6 +419,7 @@ impl Instance {
                     data.canvas_texts.clear();
                     data.canvas_images.clear();
                     data.canvas_options.clear();
+                    data.form_fields.clear();
                     let r = self
                         .bindings
                         .call_render(&mut self.store, &view)
@@ -353,6 +433,7 @@ impl Instance {
                                 texts: std::mem::take(&mut data.canvas_texts),
                                 images: std::mem::take(&mut data.canvas_images),
                                 options: std::mem::take(&mut data.canvas_options),
+                                fields: std::mem::take(&mut data.form_fields),
                             }
                         });
                     let trap = trapped(&r);
@@ -370,6 +451,15 @@ impl Instance {
                     let trap = trapped(&r);
                     let _ = reply.send(r);
                     (trap, true)
+                }
+                Call::Query { view, key, json, reply } => {
+                    self.store.data_mut().query = ui::QueryResult::default();
+                    let event = wit_ui::UiEvent::Submit(json);
+                    let r = flat(self.bindings.call_handle_ui_event(&mut self.store, &view, &key, &event))
+                        .map(|()| std::mem::take(&mut self.store.data_mut().query));
+                    let trap = trapped(&r);
+                    let _ = reply.send(r);
+                    (trap, false)
                 }
                 Call::Workspace(event) => {
                     let event = convert::workspace_event(event);
@@ -565,6 +655,46 @@ mod convert {
         }
     }
 
+    pub fn choice(c: super::host::Choice) -> ui::Choice {
+        ui::Choice {
+            key: c.key,
+            label: c.label,
+            detail: c.detail,
+            icon: c.icon,
+        }
+    }
+
+    pub fn completion(c: wit_ui::CompletionItem) -> ui::CompletionItem {
+        use wit_ui::CompletionKind as W;
+        use ui::CompletionKind as K;
+        ui::CompletionItem {
+            label: c.label,
+            kind: match c.kind {
+                W::Text => K::Text,
+                W::Keyword => K::Keyword,
+                W::Function => K::Function,
+                W::Method => K::Method,
+                W::Field => K::Field,
+                W::Property => K::Property,
+                W::Value => K::Value,
+                W::Constant => K::Constant,
+                W::Enum => K::Enum,
+                W::Module => K::Module,
+                W::File => K::File,
+                W::Folder => K::Folder,
+                W::Snippet => K::Snippet,
+                W::Event => K::Event,
+                W::Color => K::Color,
+                W::Type => K::Type,
+            },
+            detail: c.detail,
+            documentation: c.documentation,
+            insert_text: c.insert_text,
+            snippet: c.snippet,
+            sort_text: c.sort_text,
+        }
+    }
+
     pub fn workspace_event(e: ui::WorkspaceEvent) -> wit_events::WorkspaceEvent {
         match e {
             ui::WorkspaceEvent::RootChanged(r) => wit_events::WorkspaceEvent::RootChanged(r),
@@ -699,6 +829,37 @@ impl wit_ui::Host for State {
             })
             .collect();
         self.canvas_images.entry(canvas_key).or_default().extend(images);
+    }
+
+    fn form_field(&mut self, key: String, field: wit_ui::FieldSpec) {
+        if self.form_fields.len() >= 512 {
+            return;
+        }
+        self.form_fields.insert(
+            key,
+            ui::FormField {
+                kind: match field.kind {
+                    wit_ui::FieldKind::Select => ui::FieldKind::Select,
+                    wit_ui::FieldKind::Checkbox => ui::FieldKind::Checkbox,
+                    wit_ui::FieldKind::Cards => ui::FieldKind::Cards,
+                    wit_ui::FieldKind::Radio => ui::FieldKind::Radio,
+                },
+                value: field.value,
+                choices: field.choices.into_iter().take(500).map(convert::choice).collect(),
+                disabled: field.disabled,
+            },
+        );
+    }
+
+    fn complete(&mut self, items: Vec<wit_ui::CompletionItem>) {
+        let room = 2000usize.saturating_sub(self.query.completions.len());
+        self.query
+            .completions
+            .extend(items.into_iter().take(room).map(convert::completion));
+    }
+
+    fn hover(&mut self, markdown: String) {
+        self.query.hover = Some(markdown.chars().take(64 * 1024).collect());
     }
 
     fn canvas_options(&mut self, canvas_key: String, options: wit_ui::CanvasInput) {
@@ -971,20 +1132,297 @@ impl host::Host for State {
             if let Ok(mut t) = timers.lock() {
                 t.remove(&view);
             }
-            let sender = calls.lock().ok().and_then(|c| c.clone());
-            if let Some(sender) = sender {
-                let (reply, _) = oneshot::channel();
-                let _ = sender.send(Call::UiEvent {
-                    view,
-                    key: "$timer".into(),
-                    event: ui::UiEvent::Click,
-                    reply,
-                });
-            }
+            send_self(&calls, view, "$timer".into(), ui::UiEvent::Click);
         });
         if spawned.is_err() {
             log::warn!("タイマーのスレッドを作れなかった");
         }
+    }
+
+    fn list_dir(&mut self, path: String) -> Result<Vec<host::DirEntry>, String> {
+        self.require("workspace", "fs.read")?;
+        let p = self.resolve(&path)?;
+        let mut out: Vec<host::DirEntry> = std::fs::read_dir(&p)
+            .map_err(|e| format!("`{path}`: {e}"))?
+            .filter_map(Result::ok)
+            .take(10_000)
+            .map(|e| host::DirEntry {
+                name: e.file_name().to_string_lossy().into_owned(),
+                is_dir: e.file_type().map(|t| t.is_dir()).unwrap_or(false),
+            })
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    fn pick_folder(&mut self, view: String, key: String, title: String) {
+        if self.require("ui", "dialog").is_err() {
+            return;
+        }
+        let (tx, rx) = oneshot::channel();
+        if self
+            .host
+            .ui
+            .unbounded_send(UiRequest::PickFolder {
+                extension: self.manifest.id.clone(),
+                title,
+                reply: tx,
+            })
+            .is_err()
+        {
+            return;
+        }
+        // 答えは別のスレッドで待ち、選ばれたら自分に `submit` を送る（その間も Extension は動く）。
+        let (calls, granted) = (self.calls.clone(), self.granted.clone());
+        let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
+            let Ok(Some(path)) = futures::executor::block_on(rx) else { return };
+            let p = PathBuf::from(&path);
+            if !p.is_absolute() {
+                return;
+            }
+            if let Ok(mut g) = granted.lock() {
+                let real = p.canonicalize().unwrap_or_else(|_| p.clone());
+                if !g.contains(&real) {
+                    g.push(real);
+                }
+            }
+            send_self(&calls, view, key, ui::UiEvent::Submit(path));
+        });
+    }
+
+    fn quick_pick(&mut self, key: String, placeholder: String, items: Vec<host::Choice>) {
+        if self.require("ui", "dialog").is_err() {
+            return;
+        }
+        let (tx, rx) = oneshot::channel();
+        let items = items.into_iter().take(5000).map(convert::choice).collect();
+        if self
+            .host
+            .ui
+            .unbounded_send(UiRequest::QuickPick {
+                extension: self.manifest.id.clone(),
+                placeholder,
+                items,
+                reply: tx,
+            })
+            .is_err()
+        {
+            return;
+        }
+        let calls = self.calls.clone();
+        let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
+            if let Ok(Some(choice)) = futures::executor::block_on(rx) {
+                send_self(&calls, "$quickpick".into(), key, ui::UiEvent::Submit(choice));
+            }
+        });
+    }
+
+    fn open_folder(&mut self, path: String) -> Result<(), String> {
+        self.require("ui", "dialog")?;
+        let p = self.resolve_dir(&path)?;
+        if !p.is_dir() {
+            return Err(format!("`{path}` はフォルダでない"));
+        }
+        self.host
+            .ui
+            .unbounded_send(UiRequest::OpenFolder { path: p })
+            .map_err(|_| "UI が終わっている".to_string())
+    }
+
+    fn run_in_terminal(
+        &mut self,
+        title: String,
+        command: String,
+        args: Vec<String>,
+        cwd: Option<String>,
+    ) -> Result<(), String> {
+        self.check_command(&command)?;
+        let cwd = self.task_cwd(cwd)?;
+        self.host
+            .ui
+            .unbounded_send(UiRequest::RunInTerminal {
+                extension: self.manifest.id.clone(),
+                title,
+                command,
+                args,
+                cwd,
+            })
+            .map_err(|_| "UI が終わっている".to_string())
+    }
+
+    fn spawn_task(
+        &mut self,
+        id: String,
+        title: String,
+        command: String,
+        args: Vec<String>,
+        cwd: Option<String>,
+    ) -> Result<(), String> {
+        self.check_command(&command)?;
+        let cwd = self.task_cwd(cwd)?;
+        let mut tasks = self.tasks.lock().map_err(|_| "壊れている".to_string())?;
+        if tasks.contains_key(&id) {
+            return Err(format!("`{id}` はもう動いている"));
+        }
+        use std::process::Stdio;
+        let mut cmd = background::command(&command);
+        cmd.args(&args)
+            .current_dir(&cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // 色のための制御文字は出力パネルでは読めない。
+            .env("CARGO_TERM_COLOR", "never")
+            .env("NO_COLOR", "1");
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
+        let mut child = cmd.spawn().map_err(|e| format!("`{command}`: {e}"))?;
+        let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+        let handle = TaskHandle {
+            pid: child.id(),
+            child: Arc::new(std::sync::Mutex::new(child)),
+        };
+        tasks.insert(id.clone(), handle.clone());
+        drop(tasks);
+        let ext = self.manifest.id.clone();
+        let ui_tx = self.host.ui.clone();
+        let _ = ui_tx.unbounded_send(UiRequest::TaskOutput {
+            extension: ext.clone(),
+            id: id.clone(),
+            title: title.clone(),
+            text: format!("> {command} {}\n", args.join(" ")),
+            start: true,
+        });
+        let tail = Arc::new(std::sync::Mutex::new(String::new()));
+        let reader = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+            let (ui_tx, ext, id, title, tail) = (ui_tx.clone(), ext.clone(), id.clone(), title.clone(), tail.clone());
+            std::thread::spawn(move || {
+                use std::io::BufRead as _;
+                let Some(pipe) = pipe else { return };
+                let mut r = std::io::BufReader::new(pipe);
+                let mut buf = Vec::new();
+                loop {
+                    buf.clear();
+                    match r.read_until(b'\n', &mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                    let text = String::from_utf8_lossy(&buf).into_owned();
+                    if let Ok(mut t) = tail.lock() {
+                        t.push_str(&text);
+                        if t.len() > TASK_TAIL {
+                            let mut cut = t.len() - TASK_TAIL;
+                            while !t.is_char_boundary(cut) {
+                                cut += 1;
+                            }
+                            t.drain(..cut);
+                        }
+                    }
+                    let _ = ui_tx.unbounded_send(UiRequest::TaskOutput {
+                        extension: ext.clone(),
+                        id: id.clone(),
+                        title: title.clone(),
+                        text,
+                        start: false,
+                    });
+                }
+            })
+        };
+        let out = reader(stdout.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+        let err = reader(stderr.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+        let (calls, tasks) = (self.calls.clone(), self.tasks.clone());
+        let _ = std::thread::Builder::new().name("ext-task".into()).spawn(move || {
+            let _ = out.join();
+            let _ = err.join();
+            let code = handle
+                .child
+                .lock()
+                .ok()
+                .and_then(|mut c| c.wait().ok())
+                .and_then(|s| s.code())
+                .unwrap_or(-1);
+            if let Ok(mut t) = tasks.lock() {
+                t.remove(&id);
+            }
+            let _ = ui_tx.unbounded_send(UiRequest::TaskDone {
+                extension: ext,
+                id: id.clone(),
+                code,
+            });
+            let output = tail.lock().map(|t| t.clone()).unwrap_or_default();
+            let json = serde_json::json!({ "code": code, "output": output }).to_string();
+            send_self(&calls, "$task".into(), id, ui::UiEvent::Submit(json));
+        });
+        Ok(())
+    }
+
+    fn stop_task(&mut self, id: String) {
+        let handle = self.tasks.lock().ok().and_then(|t| t.get(&id).cloned());
+        if let Some(h) = handle {
+            h.kill();
+        }
+    }
+
+    fn set_diagnostics(&mut self, path: String, items: Vec<host::Diagnostic>) {
+        if self.require("editor", "diagnostics").is_err() {
+            return;
+        }
+        let Ok(p) = self.resolve(&path) else { return };
+        let items = items
+            .into_iter()
+            .take(2000)
+            .map(|d| ui::Diagnostic {
+                line: d.line,
+                column: d.column,
+                end_line: d.end_line.max(d.line),
+                end_column: d.end_column,
+                severity: match d.severity {
+                    host::DiagnosticSeverity::Error => ui::Severity::Error,
+                    host::DiagnosticSeverity::Warning => ui::Severity::Warning,
+                    host::DiagnosticSeverity::Info => ui::Severity::Info,
+                    host::DiagnosticSeverity::Hint => ui::Severity::Hint,
+                },
+                message: d.message.chars().take(4000).collect(),
+                source: d.source,
+            })
+            .collect();
+        let _ = self.host.ui.unbounded_send(UiRequest::SetDiagnostics {
+            extension: self.manifest.id.clone(),
+            path: p,
+            items,
+        });
+    }
+
+    fn insert_text(&mut self, text: String) -> Result<(), String> {
+        self.require("editor", "edit")?;
+        let (tx, rx) = oneshot::channel();
+        self.host
+            .ui
+            .unbounded_send(UiRequest::InsertText { text, reply: tx })
+            .map_err(|_| "UI が終わっている".to_string())?;
+        // 答えは待たない（待つと、そのあいだ UI から Extension を呼べない）。失敗はログに出す。
+        let id = self.manifest.id.clone();
+        let _ = std::thread::Builder::new().name("ext-insert".into()).spawn(move || {
+            if let Ok(Err(e)) = futures::executor::block_on(rx) {
+                log::info!("Extension `{id}` の insert-text: {e}");
+            }
+        });
+        Ok(())
+    }
+
+    fn set_run_configs(&mut self, items: Vec<host::Choice>, selected: String) {
+        if self.require("ui", "titlebar").is_err() {
+            return;
+        }
+        let _ = self.host.ui.unbounded_send(UiRequest::SetRunConfigs {
+            extension: self.manifest.id.clone(),
+            items: items.into_iter().take(100).map(convert::choice).collect(),
+            selected,
+        });
     }
 
     fn get_setting(&mut self, key: String) -> Option<String> {
@@ -998,7 +1436,60 @@ impl host::Host for State {
     }
 }
 
+/// `spawn-task` が `$task` に渡す出力の長さ。
+const TASK_TAIL: usize = 64 * 1024;
+
+/// 自分（Extension のスレッド）に UI のイベントを送る。
+fn send_self(calls: &TimerSender, view: String, key: String, event: ui::UiEvent) {
+    let sender = calls.lock().ok().and_then(|c| c.clone());
+    if let Some(sender) = sender {
+        let (reply, _) = oneshot::channel();
+        let _ = sender.send(Call::UiEvent {
+            view,
+            key,
+            event,
+            reply,
+        });
+    }
+}
+
 impl State {
+    fn check_command(&self, command: &str) -> Result<(), String> {
+        if command.contains('/') || command.contains('\\') {
+            return Err("コマンドは名前で指定する（パス不可）".into());
+        }
+        self.require("process", command)
+    }
+
+    /// フォルダのパス: ワークスペースの中か、`pick-folder` で選ばれたフォルダの中。
+    fn resolve_dir(&self, path: &str) -> Result<PathBuf, String> {
+        if let Ok(p) = self.resolve(path) {
+            return Ok(p);
+        }
+        let p = Path::new(path);
+        if p.is_absolute() {
+            let granted = self.granted.lock().map(|g| g.clone()).unwrap_or_default();
+            for g in granted {
+                if let Ok(inside) = confine(&g, path) {
+                    return Ok(inside);
+                }
+            }
+        }
+        Err(format!("`{path}` はワークスペースの外（`pick-folder` で選ばれたフォルダでもない）"))
+    }
+
+    /// コマンドを動かすフォルダ（省くとワークスペース）。
+    fn task_cwd(&self, cwd: Option<String>) -> Result<PathBuf, String> {
+        let p = match cwd {
+            Some(c) => self.resolve_dir(&c)?,
+            None => self.host.root().ok_or("フォルダが開かれていない")?,
+        };
+        if !p.is_dir() {
+            return Err(format!("`{}` はフォルダでない", p.display()));
+        }
+        Ok(p)
+    }
+
     fn process(&mut self, command: String, args: Vec<String>, input: Option<String>) -> Result<ProcessOutput, String> {
         if command.contains('/') || command.contains('\\') {
             return Err("コマンドは名前で指定する（パス不可）".into());

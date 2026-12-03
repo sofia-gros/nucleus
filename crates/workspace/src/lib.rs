@@ -25,6 +25,7 @@ pub mod collab;
 mod commands;
 mod diff_views;
 mod ext_images;
+mod ext_lang;
 mod ext_tabs;
 mod extension_bridge;
 mod extension_view;
@@ -36,6 +37,7 @@ mod lsp_actions;
 mod markdown_preview;
 mod menus;
 mod outline;
+mod output;
 mod palette;
 mod panels;
 mod problems;
@@ -351,6 +353,12 @@ pub struct Workspace {
     wide_left_size: Option<gpui_kit::Pixels>,
     lsp: language_support::LanguageSupport,
     problems: Entity<problems::ProblemsPanel>,
+    /// 出力パネル（拡張機能の `spawn-task`、1.6.0）。
+    output: Entity<output::OutputPanel>,
+    /// 拡張機能の補完・ホバー・問題（1.6.0）。
+    ext_lang: ext_lang::ExtLang,
+    /// タイトルバーの実行の選択（拡張機能ごと: 項目と選んでいるもの、1.6.0）。
+    run_configs: Vec<(String, Vec<extension_host::ui::Choice>, String)>,
     /// アウトライン（右のパネル）と、記号を読み直す予定。
     outline: Entity<outline::OutlinePanel>,
     outline_task: Option<Task<()>>,
@@ -373,6 +381,8 @@ impl Workspace {
         let problems_panel = cx.new(problems::ProblemsPanel::new);
         let problems_handle = panel_handle(problems_panel.clone());
         let outline_panel = cx.new(outline::OutlinePanel::new);
+        let output_panel = cx.new(output::OutputPanel::new);
+        let output_handle = panel_handle(output_panel.clone());
         let outline_view = panel_handle(outline_panel.clone());
         let dock_area = cx.new(|cx| {
             let skin = DockSkin::new(cx);
@@ -384,7 +394,7 @@ impl Workspace {
             first_terminal = Some(terminal_view.downgrade());
             let terminal = panel_handle(terminal_view);
             let problems = problems_handle;
-            let output = panel(PanelKind::Output, cx);
+            let output = output_handle;
             let outline = outline_view;
             outline_handle = Some(outline.clone());
 
@@ -541,6 +551,9 @@ impl Workspace {
             wide_left_size: None,
             lsp: Default::default(),
             problems: problems_panel,
+            output: output_panel,
+            ext_lang: ext_lang::ExtLang::default(),
+            run_configs: Vec::new(),
             outline: outline_panel,
             outline_task: None,
             search: search_panel,
@@ -761,7 +774,8 @@ impl Workspace {
         if cx.host_info().me.as_ref().is_some_and(|p| p.role == remote::Role::View) {
             panel.update(cx, |e, cx| e.set_readonly(true, cx));
         }
-        self.lsp_attach(panel, window, cx);
+        self.lsp_attach(panel.clone(), window, cx);
+        self.ext_lang_attach(panel, cx);
         self.save_session(cx);
         cx.notify();
     }
@@ -791,11 +805,22 @@ impl Workspace {
     /// Problems パネルを最新の診断で描き直す。
     pub(crate) fn refresh_problems(&mut self, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root();
-        let items: Vec<_> = self
+        let mut paths: Vec<PathBuf> = self
             .lsp
             .diagnostics
-            .iter()
-            .map(|(p, d)| (p.clone(), d.clone()))
+            .keys()
+            .chain(self.ext_lang.diagnostics.keys())
+            .cloned()
+            .collect();
+        paths.sort();
+        paths.dedup();
+        let items: Vec<_> = paths
+            .into_iter()
+            .map(|p| {
+                let d = self.all_diagnostics(&p);
+                (p, d)
+            })
+            .filter(|(_, d)| !d.is_empty())
             .collect();
         self.problems.update(cx, |p, cx| p.set(root, items, cx));
     }
@@ -840,7 +865,8 @@ impl Workspace {
             // Extension の読み込みより先に開いていたファイルも、言語サーバーにつなぐ。
             let open: Vec<_> = self.editors.values().filter_map(WeakEntity::upgrade).collect();
             for e in open {
-                self.lsp_attach(e, window, cx);
+                self.lsp_attach(e.clone(), window, cx);
+                self.ext_lang_attach(e, cx);
             }
             let Some(store) = extension_host::ExtensionStore::get(cx) else {
                 return;
@@ -895,6 +921,38 @@ impl Workspace {
         });
         let focus = view.read(cx).focus_handle(cx);
         focus.focus(window, cx);
+    }
+
+    /// 拡張機能の `run-in-terminal`: 新しいターミナルを開き、シェルが起動したらコマンドを打ち込む。
+    pub(crate) fn run_in_terminal(
+        &mut self,
+        cwd: PathBuf,
+        title: String,
+        command: &str,
+        args: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = cx.new(|cx| terminal::TerminalView::with_command(Some(cwd), title, command, args, cx));
+        self.terminals.retain(|t| t.upgrade().is_some());
+        self.terminals.push(view.downgrade());
+        self.dock_area.update(cx, |area, cx| {
+            area.add_panel_view(panel_handle(view.clone()), DockPlacement::Bottom, None, window, cx);
+            if !area.is_dock_open(DockPlacement::Bottom) {
+                area.toggle_dock(DockPlacement::Bottom, window, cx);
+            }
+        });
+    }
+
+    /// 下ドックを開いて出力パネルを前に出す（フォーカスは動かさない）。
+    pub(crate) fn show_output(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = PanelId::from(self.output.entity_id());
+        self.dock_area.update(cx, |area, cx| {
+            if !area.is_dock_open(DockPlacement::Bottom) {
+                area.toggle_dock(DockPlacement::Bottom, window, cx);
+            }
+            area.select_panel(id, window, cx);
+        });
     }
 
     /// 下ドックを開いてターミナルにフォーカスする。開いていてターミナルにフォーカスがあれば閉じる。
@@ -1087,6 +1145,7 @@ impl Workspace {
                     .gap_1()
                     .pr_2()
                     // 新しい版があれば、いつも出しておく（押せば更新、乗せると版と説明）。
+                    .children(self.ext_run_buttons(cx))
                     .children(app_update::title_button(cx).map(|(label, tip)| {
                         Button::new("app-update-title")
                             .small()
@@ -1343,6 +1402,17 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenKeybindings, window, cx| this.open_keybindings(window, cx)))
+            .on_action(cx.listener(|this, a: &extension_bridge::ExtensionUiEvent, _, cx| {
+                // 選び直したら、返事を待たずに表示を変えておく。
+                if a.view == "$run"
+                    && let Some(v) = &a.value
+                    && let Some(r) = this.run_configs.iter_mut().find(|r| r.0 == a.extension)
+                {
+                    r.2 = v.clone();
+                    cx.notify();
+                }
+                a.send(cx);
+            }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.0), window, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.0), window, cx)))
             .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))

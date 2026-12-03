@@ -22,6 +22,8 @@ pub struct Terminal {
     pub(crate) rows: Vec<Vec<TermCell>>,
     pub(crate) cursor: Option<TermCursor>,
     mode: u32,
+    /// 開き終わる前に送られた入力（開いたら送る）。
+    pending: Vec<u8>,
     title: Option<String>,
     exited: bool,
     error: Option<String>,
@@ -73,6 +75,12 @@ impl Terminal {
             };
             let alive = this.update(cx, |t, _| {
                 t.id = Some(id);
+                if !t.pending.is_empty() {
+                    client.send(Request::TerminalInput {
+                        id,
+                        bytes: std::mem::take(&mut t.pending),
+                    });
+                }
                 // 開いている間に大きさが変わっていたら伝える。
                 if t.size != size {
                     client.send(Request::TerminalResize { id, size: t.size });
@@ -104,6 +112,7 @@ impl Terminal {
             rows: Vec::new(),
             cursor: None,
             mode: 0,
+            pending: Vec::new(),
             title: None,
             exited: false,
             error: None,
@@ -163,6 +172,14 @@ impl Terminal {
     pub fn input(&self, bytes: Vec<u8>) {
         if let Some(id) = self.id {
             self.client.send(Request::TerminalInput { id, bytes });
+        }
+    }
+
+    /// 入力を送る。まだ開いていなければ、開いてから送る。
+    pub fn queue_input(&mut self, bytes: Vec<u8>) {
+        match self.id {
+            Some(id) => self.client.send(Request::TerminalInput { id, bytes }),
+            None => self.pending.extend(bytes),
         }
     }
 

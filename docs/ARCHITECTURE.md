@@ -369,6 +369,19 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
      - `ui.canvas-options`: ホイール・マウスの位置（1 秒に 60 回まで）・右クリック・キーを `change(JSON)` で送る。この canvas には大きさ（`resize`）も送る。
      - `host.set-timer(view, ms)`: 後で `$timer` を 1 回送る（同じビューで待っているものがあれば重ねない）。拡張機能を止めたら送らない。
      - 画像ビューア（`extensions-src/image-viewer`）は Git と同じく組み込み。
+   - API 1.6.0（Mod の開発の道具のための土台）:
+     - フォームの部品 `ui.form-field(key, field-spec)`: `render` の中で呼ぶと、同じ key の `input` を、選ぶ一覧（select）・チェック（checkbox）・札（cards、アイコンと説明つき）・ラジオ（radio）に置き換えて描く。値が変わると `change(値)`。既にある `kind` の形を変えずに済む。
+     - `host.pick-folder(view, key, title)`（`ui: [dialog]`）: OS のフォルダを選ぶ画面。選ばれたら `submit(絶対パス)`。答えは別のスレッドで待つので、その間も拡張機能は描ける。選ばれたフォルダの中は、ワークスペースの外でも `cwd`・`open-folder` に使える（新しいプロジェクトを作るため）。
+     - `host.quick-pick(key, placeholder, items)`（`ui: [dialog]`）: コマンドパレットの形で候補から選ぶ。選ばれたら `("$quickpick", key, submit(項目の key))`。
+     - `host.run-in-terminal(title, command, args, cwd)`（`process: [<コマンド>]`）: 新しいターミナルを開き、シェルが起動したらコマンドの行を打ち込む（対話が要るもの・ゲームの起動向け）。
+     - `host.spawn-task(id, title, command, args, cwd)` / `stop-task(id)`（`process: [<コマンド>]`）: 裏で実行し、行ごとに出力パネル（下のドック）へ流す。チャンネルは `<拡張機能>/<id>`。終わると `("$task", id, submit({"code", "output"}))`（出力は最後の 64 KiB）。止めるときはプロセスのグループごと止める。拡張機能を止めたら動いているものも止める。
+     - `host.set-diagnostics(path, list<diagnostic>)`（`editor: [diagnostics]`）: 問題パネルとエディタに、言語サーバーの診断と合わせて出す。列は文字の数。
+     - 補完とホバー: `contributes.completions`（`patterns`・`triggers`・`hover`、`editor: [read]`）に合うファイルでは、`("$complete", 相対パス, submit({"line","column","text","trigger"}))` を送り、拡張機能は中で `ui.complete(items)` を呼ぶ（ホバーは `$hover` と `ui.hover(markdown)`）。言語サーバーがあれば、その候補・ホバーと合わせて出す（エディタ部品の provider を包む）。候補はカーソルの前の語（英数字・`_`）を置き換える。今のエディタはスニペットの位置を移れないので、`${1:名前}` は名前だけを入れる。ワイヤには `Call::Query` / `Reply::Query` を足した（ランタイムでは `handle-ui-event` を呼び、その間に集めたものを返す）。
+     - `host.insert-text(text)`（`editor: [edit]`）: 前のエディタのカーソルに入れる。
+     - `host.set-run-configs(items, selected)`（`ui: [titlebar]`）: タイトルバーの右に「選ぶボタンと ▶」を出す。▶ は `("$run", 選んでいる key, click)`、選び直すと `("$run", key, change(key))`。
+     - `host.open-folder(path)`（`ui: [dialog]`）: 作ったプロジェクトを開く。
+     - `contributes.welcome`（`title`・`description`・`icon`・`command`）: ようこその画面の「始める」に並べる。`%key%` で拡張機能の文言を使える。
+     - 出力パネル（`crates/workspace/src/output.rs`）: 前は「まだ使えない」だけだった。チャンネルごとの札、実行中・終了コードの表示、最後を追いかける・消すボタン、色の制御文字を除く、`error`・`warning` で始まる行の色。
    - API 1.1.0（`nucleus:extension@1.1.0`）: `host.get-setting` と `ui.canvas-text` を足した。**既にある型は変えず、関数と型を足すだけ**にしている（Component Model では、record / variant の形を変えると前の版でビルドした WASM が読み込めなくなる）。1.0.0 でビルドして公開した MiniMap がそのまま動くことをテストで確かめている（`crates/extension_host/tests/fixtures/`）。1.1.0 の関数を使う Extension は、1.0 の Nucleus では起動に失敗する（足りない関数として報告される）。
    - Extension の設定（`contributes.settings`、`type: enum | boolean | number`。`number` は `min` / `max` で範囲を決められ、範囲外や数でない入力はエラーを出して書き込まない）: 拡張機能の画面の ⚙ で変える。値はユーザー設定の `extension_settings`（`{ "<id>": { "<key>": 値 } }`）に書き、Extension は `get-setting` で読む（未設定なら既定値）。値が変わると、その Extension のビューを描き直す。
    - 更新の確認: 起動後に一度、ユーザーが入れた Extension（組み込みは除く）の新しい版が一覧にあるか確かめる（設定 `check_extension_updates` で止められる）。あれば通知（「拡張機能を開く」ボタン）とステータスバーの「更新 N 件」を出し、拡張機能の画面に「x に更新」を出す。更新は再起動なしで反映し、動いていた WASM は止めて新しい版を起動し、ビューを描き直す。

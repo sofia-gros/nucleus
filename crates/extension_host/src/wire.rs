@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     api::{ActiveDocument, ColoredLine, EditorViewInfo, FileState, NoticeLevel},
-    ui::{CanvasImage, CanvasOptions, Node, StatusItem, TextLine, UiEvent, WorkspaceEvent},
+    ui::{
+        CanvasImage, CanvasOptions, Choice, Diagnostic, FormField, Node, QueryResult, StatusItem, TextLine, UiEvent,
+        WorkspaceEvent,
+    },
 };
 
 /// 画面 → ホスト。
@@ -65,6 +68,13 @@ pub enum Call {
     Uninstall {
         id: String,
     },
+    /// 1.6.0: 補完・ホバーを尋ねる（`view` は `$complete` か `$hover`）。返事は [`Reply::Query`]。
+    Query {
+        extension: String,
+        view: String,
+        key: String,
+        json: String,
+    },
 }
 
 /// ホスト → 画面（[`Call`] への返事）。
@@ -81,6 +91,8 @@ pub enum Reply {
     Rendered(Rendered),
     Json(String),
     Path(String),
+    /// 1.6.0: 補完・ホバーの答え。
+    Query(QueryResult),
 }
 
 /// ホスト → 画面（頼まれていない知らせ）。
@@ -111,6 +123,8 @@ pub struct Rendered {
     pub images: HashMap<String, Vec<CanvasImage>>,
     /// canvas の操作（1.5.0）。
     pub options: HashMap<String, CanvasOptions>,
+    /// フォームの部品（1.6.0）。
+    pub fields: HashMap<String, FormField>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -181,6 +195,59 @@ pub enum Ask {
         extension: String,
         items: Vec<StatusItem>,
     },
+    /// 1.6.0: フォルダを選ぶ。答えは [`Answer::Picked`]。
+    PickFolder {
+        extension: String,
+        title: String,
+    },
+    /// 1.6.0: 候補から選ぶ。答えは [`Answer::Picked`]。
+    QuickPick {
+        extension: String,
+        placeholder: String,
+        items: Vec<Choice>,
+    },
+    /// 1.6.0
+    OpenFolder {
+        path: String,
+    },
+    /// 1.6.0
+    RunInTerminal {
+        extension: String,
+        title: String,
+        command: String,
+        args: Vec<String>,
+        cwd: String,
+    },
+    /// 1.6.0
+    TaskOutput {
+        extension: String,
+        id: String,
+        title: String,
+        text: String,
+        start: bool,
+    },
+    /// 1.6.0
+    TaskDone {
+        extension: String,
+        id: String,
+        code: i32,
+    },
+    /// 1.6.0
+    SetDiagnostics {
+        extension: String,
+        path: String,
+        items: Vec<Diagnostic>,
+    },
+    /// 1.6.0: 答えは [`Answer::ReplaceActiveText`]。
+    InsertText {
+        text: String,
+    },
+    /// 1.6.0
+    SetRunConfigs {
+        extension: String,
+        items: Vec<Choice>,
+        selected: String,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -190,6 +257,8 @@ pub enum Answer {
     EditorView(Option<EditorViewInfo>),
     EditorText(Option<String>),
     EditorLines(Option<Vec<ColoredLine>>),
+    /// 1.6.0: 選ばれたもの（やめたら None）。
+    Picked(Option<String>),
 }
 
 pub fn encode<T: Serialize>(v: &T) -> Vec<u8> {

@@ -8,7 +8,12 @@
 //        `contributes.custom_editors`。host.read-binary、host.set-status（ステータスバー）。
 //        ui.canvas-image（canvas に画像）と ui.canvas-options（ホイール・マウスの位置・カーソル）。
 //        新しい知らせは handle-ui-event の決まった key で届く（`$` で始まる。ui の説明を見る）。
-package nucleus:extension@1.5.0;
+// 1.6.0: フォームの部品（ui.form-field）、フォルダを選ぶ・候補から選ぶ（host.pick-folder・quick-pick）、
+//        ターミナルで実行・出力パネルに流して実行（host.run-in-terminal・spawn-task）、問題（host.set-diagnostics）、
+//        補完とホバー（`contributes.completions`、ui.complete・hover）、カーソルに挿入（host.insert-text）、
+//        タイトルバーの実行（host.set-run-configs）、ようこその画面（`contributes.welcome`）、host.open-folder、
+//        host.list-dir。
+package nucleus:extension@1.6.0;
 
 /// Host（Nucleus）が Extension に提供する関数。呼ぶには extension.yaml で権限を宣言する。
 interface host {
@@ -143,11 +148,77 @@ interface host {
     /// `ms` ミリ秒後に、`handle-ui-event(view, "$timer", click)` を 1 回呼ぶ（権限不要、1.5.0）。アニメーションに使う。
     /// `view` は `render` に渡される名前。同じ `view` で待っているものがあれば何もしない。`ms` は 16 から 60000。
     set-timer: func(view: string, ms: u32);
+
+    /// フォルダの中身の 1 つ（1.6.0）。
+    record dir-entry {
+        name: string,
+        is-dir: bool,
+    }
+
+    /// ワークスペースの中のフォルダの中身（`workspace: [fs.read]`、1.6.0）。名前の順、10000 件まで。
+    list-dir: func(path: string) -> result<list<dir-entry>, string>;
+
+    /// 選ぶものの 1 つ（1.6.0）。
+    record choice {
+        key: string,
+        label: string,
+        detail: option<string>,
+        /// Lucide のアイコン名。
+        icon: option<string>,
+    }
+
+    /// フォルダを選ぶ画面を出す（`ui: [dialog]`、1.6.0）。選ばれたら `handle-ui-event(view, key, submit(絶対パス))`、
+    /// やめたら何も来ない。選ばれたフォルダの中は、ワークスペースの外でも `cwd` や `open-folder` に使える。
+    pick-folder: func(view: string, key: string, title: string);
+
+    /// 候補から 1 つ選ぶ画面を出す（`ui: [dialog]`、1.6.0）。選ばれたら `handle-ui-event("$quickpick", key, submit(choice の key))`。
+    quick-pick: func(key: string, placeholder: string, items: list<choice>);
+
+    /// フォルダを開く（`ui: [dialog]`、1.6.0）。ワークスペースの中か、`pick-folder` で選ばれたフォルダの中だけ。
+    open-folder: func(path: string) -> result<_, string>;
+
+    /// 新しいターミナルでコマンドを実行する（`process: [<コマンド>]`、1.6.0）。`cwd` は省くとワークスペース。
+    run-in-terminal: func(title: string, command: string, args: list<string>, cwd: option<string>) -> result<_, string>;
+
+    /// コマンドを裏で実行し、出力を出力パネルに流す（`process: [<コマンド>]`、1.6.0）。
+    /// 終わると `handle-ui-event("$task", id, submit(json))`。json は `{"code": 終了コード, "output": 最後の 64 KiB}`。
+    /// 同じ `id` が動いていればエラー。
+    spawn-task: func(id: string, title: string, command: string, args: list<string>, cwd: option<string>) -> result<_, string>;
+
+    /// `spawn-task` で始めたものを止める（1.6.0）。
+    stop-task: func(id: string);
+
+    enum diagnostic-severity { error, warning, info, hint }
+
+    /// 問題の 1 つ（1.6.0）。行と列は 0 から、列は文字の数。
+    record diagnostic {
+        line: u32,
+        column: u32,
+        end-line: u32,
+        end-column: u32,
+        severity: diagnostic-severity,
+        message: string,
+        /// 出どころ（例: `sunrise`）。
+        source: option<string>,
+    }
+
+    /// ファイルの問題を、この Extension の分だけまるごと置き換える（`editor: [diagnostics]`、1.6.0）。
+    /// 問題パネルとエディタに出る。空にすると消える。
+    set-diagnostics: func(path: string, items: list<diagnostic>);
+
+    /// 前に出ているエディタのカーソルの位置に文字を入れる（`editor: [edit]`、1.6.0）。
+    insert-text: func(text: string) -> result<_, string>;
+
+    /// タイトルバーの実行の選択（`ui: [titlebar]`、1.6.0）。空にすると消える。
+    /// ▶ を押すと `handle-ui-event("$run", 選んでいる key, click)`、選び直すと `("$run", key, change(key))`。
+    set-run-configs: func(items: list<choice>, selected: string);
 }
 
 /// 宣言的な UI（ui@1）。Extension は要素の木を返すだけで、描画は Nucleus が gpui-kit の部品で行う。
 /// 色は役割（tone）か Token 名だけで指定する。寸法は段階値だけ。
 interface ui {
+    use host.{choice};
+
     /// 色の役割。テーマの Token に対応する。
     enum tone { default, muted, accent, success, warning, danger, info }
 
@@ -330,10 +401,62 @@ interface ui {
     /// `render` の中で呼ぶと、同じ `key` の canvas の操作を決める（1.5.0）。
     canvas-options: func(canvas-key: string, options: canvas-input);
 
+    enum field-kind {
+        /// 開いて選ぶ一覧。
+        select,
+        /// 入・切。値は `true` か `false`。
+        checkbox,
+        /// アイコンと説明つきの大きな札を横に並べて 1 つ選ぶ。
+        cards,
+        /// 丸い印で 1 つ選ぶ（縦に並べる）。
+        radio,
+    }
+
+    /// フォームの部品（1.6.0）。
+    record field-spec {
+        kind: field-kind,
+        /// 今の値（選ぶものなら choice の key）。
+        value: string,
+        choices: list<choice>,
+        disabled: bool,
+    }
+
+    /// `render` の中で呼ぶと、同じ `key` の `input` を、この部品に置き換えて描く（1.6.0）。値が変わると `change(値)`。
+    form-field: func(key: string, field: field-spec);
+
+
+    enum completion-kind { text, keyword, function, method, field, property, value, constant, %enum, module, file, folder, snippet, event, color, %type }
+
+    /// 補完の候補（1.6.0）。
+    record completion-item {
+        label: string,
+        kind: completion-kind,
+        detail: option<string>,
+        /// 説明（Markdown）。
+        documentation: option<string>,
+        /// 入れる文字（省くと label）。カーソルの前の語（英数字・`_`・`.`・`:`・`/`・`-`）を置き換える。
+        insert-text: option<string>,
+        /// `insert-text` が `$1`・`${1:名前}`・`$0` を使うスニペットか。
+        snippet: bool,
+        /// 並べる順の鍵（省くと label）。
+        sort-text: option<string>,
+    }
+
+    /// `$complete` の中で呼ぶと、候補を返す（1.6.0）。
+    complete: func(items: list<completion-item>);
+
+    /// `$hover` の中で呼ぶと、ホバーの中身（Markdown）を返す（1.6.0）。
+    hover: func(markdown: string);
+
     // 決まった key で届く知らせ（1.5.0）:
     // - タブのビュー（`<view>@<instance>`）: `$tab` toggle(前に出た/外れた)、`$save` click（保存して）、
     //   `$closed` click（閉じた）。
     // - ステータスバー: view が `$status`、key が項目の key、click。
+    // 1.6.0:
+    // - 補完（`contributes.completions` に合うファイル）: view が `$complete`、key がワークスペースからの相対パス、
+    //   submit(json)。json は `{"line", "column", "text", "trigger"}`（`trigger` は打った文字か null）。中で `complete` を呼ぶ。
+    // - ホバー: view が `$hover`、同じ形の submit(json)。中で `hover` を呼ぶ。
+    // - `$quickpick`・`$task`・`$run` は host の説明を見る。
 
     variant ui-event {
         click,

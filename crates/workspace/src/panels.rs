@@ -1,4 +1,4 @@
-//! ドックに置く Core のパネル（ようこそ、まだ実装していないパネル）。
+//! ドックに置く Core のパネル（ようこそ）。
 
 use gpui_kit::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, ParentElement, Render,
@@ -19,28 +19,24 @@ use theme::{Token, TokenColors as _};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelKind {
     Welcome,
-    Output,
 }
 
 impl PanelKind {
     fn id(self) -> &'static str {
         match self {
             PanelKind::Welcome => "nucleus.welcome",
-            PanelKind::Output => "nucleus.output",
         }
     }
 
     fn title_key(self) -> &'static str {
         match self {
             PanelKind::Welcome => "core.welcome.tab",
-            PanelKind::Output => "core.panel.output",
         }
     }
 
     fn icon(self) -> IconName {
         match self {
             PanelKind::Welcome => IconName::Atom,
-            PanelKind::Output => IconName::ScrollText,
         }
     }
 }
@@ -99,35 +95,9 @@ impl Panel for CorePanel {
 impl Render for CorePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match self.kind {
-            PanelKind::Welcome => welcome(cx).into_any_element(),
-            other => coming_soon(other, cx).into_any_element(),
+            PanelKind::Welcome => welcome(cx),
         }
     }
-}
-
-fn coming_soon(kind: PanelKind, cx: &App) -> impl IntoElement {
-    let panel = cx.t(kind.title_key());
-    let bg = match kind {
-        PanelKind::Output => Token::Background,
-        _ => Token::SidebarBackground,
-    };
-    v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .bg(cx.token(bg))
-        .child(
-            Icon::new(kind.icon())
-                .size(px(24.))
-                .text_color(cx.token(Token::MutedForeground)),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(cx.token(Token::MutedForeground))
-                .child(cx.t_args("core.panel.coming-soon", &[("panel", panel.to_string().into())])),
-        )
 }
 
 /// キーボードショートカットの表示（Kbd 風）。
@@ -201,7 +171,58 @@ fn action_row(
         })
 }
 
-fn welcome(cx: &App) -> impl IntoElement {
+/// 拡張機能が足した「始める」の項目（`contributes.welcome`、1.6.0）。
+fn extension_rows(cx: &App) -> Vec<gpui_kit::AnyElement> {
+    let Some(store) = extension_host::ExtensionStore::get(cx) else {
+        return Vec::new();
+    };
+    let mut rows = Vec::new();
+    for e in store.enabled() {
+        for (i, w) in e.manifest.contributes.welcome.iter().enumerate() {
+            let ext = e.manifest.id.clone();
+            let title = crate::extension_bridge::command_title(&ext, &w.title, cx);
+            let description = w
+                .description
+                .as_deref()
+                .map(|d| crate::extension_bridge::command_title(&ext, d, cx));
+            let command = w.command.clone();
+            let icon = w.icon.clone().unwrap_or_else(|| "puzzle".into());
+            rows.push(
+                h_flex()
+                    .id(SharedString::from(format!("w-ext-{ext}-{i}")))
+                    .min_h(px(32.))
+                    .py_1()
+                    .px_2()
+                    .gap(px(10.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
+                    .child(crate::extension_view::icon(&icon).text_color(cx.token(Token::ListHighlightForeground)))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .child(div().text_sm().text_color(cx.token(Token::Foreground)).child(title))
+                            .when_some(description, |d, desc| {
+                                d.child(div().text_xs().text_color(cx.token(Token::MutedForeground)).child(desc))
+                            }),
+                    )
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(
+                            Box::new(crate::extension_bridge::RunExtensionCommand {
+                                extension: ext.clone(),
+                                command: command.clone(),
+                            }),
+                            cx,
+                        )
+                    })
+                    .into_any_element(),
+            );
+        }
+    }
+    rows
+}
+
+fn welcome(cx: &App) -> gpui_kit::AnyElement {
     let start = card("core.welcome.start", cx)
         .child(action_row(
             "w-open",
@@ -234,7 +255,8 @@ fn welcome(cx: &App) -> impl IntoElement {
             Some("Ctrl+Shift+P"),
             false,
             cx,
-        ));
+        ))
+        .children(extension_rows(cx));
     let rows = crate::menus::recent_rows(cx);
     let recent = card("core.welcome.recent", cx).map(|c| {
         if rows.is_empty() {
@@ -325,4 +347,5 @@ fn welcome(cx: &App) -> impl IntoElement {
                 .child(tip("Ctrl+`", "core.welcome.tip-terminal"))
                 .child(tip("Ctrl+,", "core.welcome.tip-settings")),
         )
+        .into_any_element()
 }

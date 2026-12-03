@@ -5193,6 +5193,7 @@ dependencies = [
 name = "nucleus-extension-api"
 version = "1.0.0"
 dependencies = [
+ "serde_json",
  "wit-bindgen 0.63.0",
 ]
 

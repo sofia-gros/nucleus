@@ -91,6 +91,15 @@ pub enum PaletteKind {
     Files,
     Themes,
     Languages,
+    /// 拡張機能の `quick-pick`（1.6.0）。
+    Pick,
+}
+
+/// 拡張機能が出した候補（1.6.0）。
+pub struct Pick {
+    pub items: Vec<extension_host::ui::Choice>,
+    pub placeholder: String,
+    pub reply: Option<futures::channel::oneshot::Sender<Option<String>>>,
 }
 
 pub struct Palette {
@@ -102,6 +111,7 @@ pub struct Palette {
     query: String,
     /// Commands: commands::all() の添字 / Files: file_index の添字
     matches: Vec<usize>,
+    pick: Option<Pick>,
     _match_task: Option<Task<()>>,
 }
 
@@ -126,6 +136,7 @@ impl Workspace {
             prev_focus,
             query: String::new(),
             matches: Vec::new(),
+            pick: None,
             _match_task: None,
         });
         if kind == PaletteKind::Files {
@@ -133,6 +144,18 @@ impl Workspace {
         }
         self.update_palette_query(String::new(), cx);
         cx.notify();
+    }
+
+    /// 拡張機能の候補を出す（1.6.0）。選ばれたら key を、やめたら None を返す。
+    pub(crate) fn open_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.close_palette(window, cx);
+        }
+        self.toggle_palette(PaletteKind::Pick, window, cx);
+        if let Some(p) = self.palette.as_mut() {
+            p.pick = Some(pick);
+        }
+        self.update_palette_query(String::new(), cx);
     }
 
     pub(crate) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -197,6 +220,27 @@ impl Workspace {
                 };
                 cx.notify();
             }
+            PaletteKind::Pick => {
+                let labels: Vec<String> = palette
+                    .pick
+                    .as_ref()
+                    .map(|p| {
+                        p.items
+                            .iter()
+                            .map(|c| match &c.detail {
+                                Some(d) => format!("{} {d}", c.label),
+                                None => c.label.clone(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                palette.matches = if query.trim().is_empty() {
+                    (0..labels.len()).collect()
+                } else {
+                    finder::fuzzy_top(&labels, &query, MAX_RESULTS * 4)
+                };
+                cx.notify();
+            }
             PaletteKind::Files => {
                 let Some(index) = self.file_index.clone() else { return };
                 let task = cx.background_spawn(async move { finder::fuzzy_top(&index, &query, MAX_RESULTS) });
@@ -221,6 +265,15 @@ impl Workspace {
         };
         let kind = p.kind;
         let Some(&ix) = p.matches.get(row) else { return };
+        if kind == PaletteKind::Pick {
+            if let Some(mut pick) = self.palette.as_mut().and_then(|p| p.pick.take())
+                && let Some(reply) = pick.reply.take()
+            {
+                let _ = reply.send(pick.items.get(ix).map(|c| c.key.clone()));
+            }
+            self.close_palette(window, cx);
+            return;
+        }
         self.close_palette(window, cx);
         if matches!(kind, PaletteKind::Themes | PaletteKind::Languages) {
             if let Some((value, _, _)) = choices(kind, cx).into_iter().nth(ix) {
@@ -296,6 +349,47 @@ impl Workspace {
                     })
                     .collect()
             }
+            PaletteKind::Pick => {
+                let all = p.pick.as_ref().map(|p| p.items.clone()).unwrap_or_default();
+                p.matches
+                    .iter()
+                    .filter_map(|&i| all.get(i).cloned())
+                    .map(|c| {
+                        let icon = c.icon.clone();
+                        let (label, detail) = (c.label.clone(), c.detail.clone());
+                        CommandItem::new().label(SharedString::from(c.label)).child(move |_, cx| {
+                            h_flex()
+                                .w_full()
+                                .gap_2()
+                                .when_some(icon.clone(), |d, i| {
+                                    d.child(
+                                        crate::extension_view::icon(&i)
+                                            .small()
+                                            .text_color(cx.token(Token::ListHighlightForeground)),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(cx.token(Token::PopoverForeground))
+                                        .child(label.clone()),
+                                )
+                                .when_some(detail.clone(), |d, detail| {
+                                    d.child(
+                                        div()
+                                            .flex_1()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis()
+                                            .text_xs()
+                                            .text_color(cx.token(Token::MutedForeground))
+                                            .child(detail),
+                                    )
+                                })
+                        })
+                    })
+                    .collect()
+            }
             PaletteKind::Files => {
                 let index = self.file_index.clone().unwrap_or_default();
                 p.matches
@@ -343,6 +437,7 @@ impl Workspace {
             PaletteKind::Files => cx.t("core.palette.files-placeholder"),
             PaletteKind::Themes => cx.t("core.palette.themes-placeholder"),
             PaletteKind::Languages => cx.t("core.palette.languages-placeholder"),
+            PaletteKind::Pick => SharedString::from(p.pick.as_ref().map(|p| p.placeholder.clone()).unwrap_or_default()),
         };
         let empty_key = match (p.kind, self.project.read(cx).root().is_some(), self.indexing) {
             (PaletteKind::Files, false, _) => "core.palette.no-project",

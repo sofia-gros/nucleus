@@ -16,6 +16,14 @@
     （`ui.canvas-options`: ホイール・マウスの位置・右クリック・キー・マウスの形・大きさの知らせ）
   - バイナリのファイルを読む（`host.read-binary`）、ステータスバーの項目（`host.set-status`）、
     クリップボード（`host.copy-text`）、タイマー（`host.set-timer`）
+- 拡張機能 API 1.6.0:
+  - フォームの部品（選ぶ一覧・チェック・札・ラジオ、`ui.form-field`）
+  - フォルダを選ぶ（`host.pick-folder`）・候補から選ぶ（`host.quick-pick`）・フォルダを開く（`host.open-folder`）
+  - ターミナルでコマンドを実行（`host.run-in-terminal`）、裏で実行して出力パネルに流す（`host.spawn-task`・`stop-task`）
+  - 問題パネルとエディタに問題を出す（`host.set-diagnostics`）、カーソルに文字を入れる（`host.insert-text`）
+  - 補完とホバー（`contributes.completions`、`ui.complete`・`ui.hover`。言語サーバーのものと合わせて出す）
+  - タイトルバーの実行の選択と ▶（`host.set-run-configs`）、ようこその画面の項目（`contributes.welcome`）
+- 出力パネル: 拡張機能が動かしたコマンドの出力を、流れてくるそばから出す（出どころごとの札、終了コード、最後を追いかける、消す）
 - エディタのタブの右クリックメニュー（閉じる・ほかを閉じる・右側を閉じる・保存済みを閉じる・すべて閉じる・
   パスのコピー・ファイルの木で見せる・OS のファイルの画面で見せる）
 
