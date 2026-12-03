@@ -51,12 +51,35 @@ pub struct ServerNotification {
 
 type Pending = Arc<Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>>;
 
+/// 送るメッセージを作る仕事（JSON にするのは送るためのスレッドで行う）。
+type Job = Box<dyn FnOnce() -> Option<Vec<u8>> + Send>;
+
+/// 送るためのスレッドを作る。メッセージは渡した順に JSON にして送る。
+/// 大きなファイルの中身（didChange）を JSON にするのは重いので、画面のスレッドでは行わない。
+fn writer(send: Arc<dyn Fn(Vec<u8>) + Send + Sync>, name: &str) -> std::sync::mpsc::Sender<Job> {
+    let (tx, rx) = std::sync::mpsc::channel::<Job>();
+    let spawned = std::thread::Builder::new()
+        .name(format!("lsp-writer-{name}"))
+        .spawn(move || {
+            for job in rx {
+                if let Some(body) = job() {
+                    send(body);
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        log::error!("言語サーバー `{name}` へ送るスレッドを作れない: {e}");
+    }
+    tx
+}
+
 pub struct LanguageServer {
     pub config: ServerConfig,
     pub capabilities: ServerCapabilities,
     /// 位置の数え方。`utf-32` ならコードポイント（gpui-kit のエディタと同じ）。
     pub position_encoding: PositionEncodingKind,
-    send: Arc<dyn Fn(Vec<u8>) + Send + Sync>,
+    /// 送るためのスレッドへの入り口（[`writer`]）。
+    jobs: Mutex<std::sync::mpsc::Sender<Job>>,
     stop: Box<dyn Fn() + Send + Sync>,
     pending: Pending,
     next_id: AtomicI64,
@@ -121,11 +144,12 @@ impl LanguageServer {
             }));
         }
 
+        let jobs = Mutex::new(writer(send, &config.name));
         let mut server = LanguageServer {
             config,
             capabilities: ServerCapabilities::default(),
             position_encoding: PositionEncodingKind::UTF16,
-            send,
+            jobs,
             stop,
             pending,
             next_id: AtomicI64::new(1),
@@ -164,8 +188,10 @@ impl LanguageServer {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.pending.lock().expect("pending").insert(id, tx);
-        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": R::METHOD, "params": params });
-        (self.send)(serde_json::to_vec(&msg)?);
+        self.queue(Box::new(move || {
+            let msg = json!({ "jsonrpc": "2.0", "id": id, "method": R::METHOD, "params": params });
+            serde_json::to_vec(&msg).ok()
+        }));
         let value = rx
             .await
             .map_err(|_| anyhow!("応答がない"))?
@@ -179,10 +205,15 @@ impl LanguageServer {
     }
 
     pub fn notify<N: Notification>(&self, params: N::Params) {
-        let msg = json!({ "jsonrpc": "2.0", "method": N::METHOD, "params": params });
-        if let Ok(body) = serde_json::to_vec(&msg) {
-            (self.send)(body);
-        }
+        self.queue(Box::new(move || {
+            let msg = json!({ "jsonrpc": "2.0", "method": N::METHOD, "params": params });
+            serde_json::to_vec(&msg).ok()
+        }));
+    }
+
+    /// 送るためのスレッドへ渡す（送った順に届く）。
+    fn queue(&self, job: Job) {
+        let _ = self.jobs.lock().expect("jobs").send(job);
     }
 
     /// shutdown → exit。終わらなければ止める。

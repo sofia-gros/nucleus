@@ -17,7 +17,7 @@ use gpui_kit::{
         notification::Notification,
         v_flex,
     },
-    div, px,
+    div, px, uniform_list,
 };
 use i18n::Translate as _;
 use lsp_types::{DocumentSymbolResponse, Position, SymbolKind};
@@ -119,6 +119,49 @@ fn kind_mark(kind: SymbolKind) -> &'static str {
     }
 }
 
+impl OutlinePanel {
+    fn render_row(&self, i: usize, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let s = &self.symbols[i];
+        let pos = s.position;
+        let muted = cx.token(Token::MutedForeground);
+        h_flex()
+            .id(("outline-row", i))
+            .h(px(24.))
+            .pl(px(10. + s.depth as f32 * 14.))
+            .pr_2()
+            .gap_2()
+            .text_sm()
+            .cursor_pointer()
+            .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
+            .child(
+                div()
+                    .w(px(12.))
+                    .flex_none()
+                    .text_xs()
+                    .text_color(cx.token(Token::ListHighlightForeground))
+                    .child(kind_mark(s.kind)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(cx.token(Token::Foreground))
+                    .child(s.name.clone()),
+            )
+            .children(s.detail.clone().map(|d| {
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(d)
+            }))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OutlineEvent::Go(pos))))
+            .into_any_element()
+    }
+}
+
 impl Render for OutlinePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.token(Token::MutedForeground);
@@ -135,52 +178,23 @@ impl Render for OutlinePanel {
             Status::Unavailable => note("core.outline.unavailable", cx),
             Status::Loading if self.symbols.is_empty() => note("core.outline.loading", cx),
             _ if self.symbols.is_empty() => note("core.outline.empty", cx),
-            _ => v_flex()
-                .py_1()
-                .children(self.symbols.iter().enumerate().map(|(i, s)| {
-                    let pos = s.position;
-                    h_flex()
-                        .id(("outline-row", i))
-                        .h(px(24.))
-                        .pl(px(10. + s.depth as f32 * 14.))
-                        .pr_2()
-                        .gap_2()
-                        .text_sm()
-                        .cursor_pointer()
-                        .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
-                        .child(
-                            div()
-                                .w(px(12.))
-                                .flex_none()
-                                .text_xs()
-                                .text_color(cx.token(Token::ListHighlightForeground))
-                                .child(kind_mark(s.kind)),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(cx.token(Token::Foreground))
-                                .child(s.name.clone()),
-                        )
-                        .children(s.detail.clone().map(|d| {
-                            div()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(d)
-                        }))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OutlineEvent::Go(pos))))
-                }))
-                .into_any_element(),
+            // 記号は大きなファイル（JSON など）で数千になる。見えている行だけ描く。
+            _ => uniform_list(
+                "outline-rows",
+                self.symbols.len(),
+                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                    range.map(|i| this.render_row(i, cx)).collect::<Vec<_>>()
+                }),
+            )
+            .py_1()
+            .flex_1()
+            .min_h_0()
+            .into_any_element(),
         };
-        div()
+        v_flex()
             .id("outline")
             .track_focus(&self.focus)
             .size_full()
-            .overflow_y_scroll()
             .bg(cx.token(Token::SidebarBackground))
             .children(
                 self.file

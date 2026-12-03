@@ -354,16 +354,24 @@ impl CompletionProvider for ExtCompletion {
             .inner
             .as_ref()
             .map(|p| p.completions(text, offset, trigger.clone(), window, cx));
-        let json = query_json(text, offset, trigger.trigger_character.as_deref());
+        // 拡張機能の補完が無ければ、全文の JSON は作らない（大きなファイルで 1 文字ごとに重くなる）。
+        let hosts: Vec<_> = self
+            .sources
+            .iter()
+            .filter_map(|s| extension_host::WasmHost::get(&s.extension, cx))
+            .collect();
+        let json = if hosts.is_empty() {
+            String::new()
+        } else {
+            query_json(text, offset, trigger.trigger_character.as_deref())
+        };
         let (line, col) = position(text, offset);
         let range = Range {
             start: Position::new(line, word_start(text, offset)),
             end: Position::new(line, col),
         };
-        let asks: Vec<_> = self
-            .sources
-            .iter()
-            .filter_map(|s| extension_host::WasmHost::get(&s.extension, cx))
+        let asks: Vec<_> = hosts
+            .into_iter()
             .map(|e| e.query("$complete", &self.rel, json.clone()))
             .collect();
         let word: String = {
