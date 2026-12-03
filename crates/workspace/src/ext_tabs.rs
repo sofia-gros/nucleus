@@ -144,7 +144,10 @@ impl Workspace {
 
     /// 未保存の拡張機能のタブを閉じる: 保存する・保存しない・やめるを聞く。
     fn close_extension_tab(&mut self, panel: Entity<ExtensionPanel>, window: &mut Window, cx: &mut Context<Self>) {
-        let message = cx.t_args("core.prompt.unsaved-one", &[("file", panel.read(cx).tab_title().into())]);
+        let message = cx.t_args(
+            "core.prompt.unsaved-one",
+            &[("file", panel.read(cx).tab_title().into())],
+        );
         let detail = cx.t("core.prompt.unsaved-detail");
         let answers = [
             cx.t("core.prompt.save"),
@@ -185,7 +188,9 @@ impl Workspace {
                     .id(gpui_kit::ElementId::Name(format!("ext-status-{extension}-{i}").into()))
                     .cursor_pointer()
                     .when_some(item.tooltip.clone(), |d, t| {
-                        d.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t.clone()).build(window, cx))
+                        d.tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(t.clone()).build(window, cx)
+                        })
                     })
                     .child(
                         h_flex()
@@ -271,10 +276,7 @@ impl Workspace {
                     Button::new("ext-run-play")
                         .ghost()
                         .small()
-                        .icon(
-                            crate::extension_view::icon("play")
-                                .text_color(cx.token(theme::Token::HighlightCreated)),
-                        )
+                        .icon(crate::extension_view::icon("play").text_color(cx.token(theme::Token::HighlightCreated)))
                         .tooltip(cx.t("core.run.start"))
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(

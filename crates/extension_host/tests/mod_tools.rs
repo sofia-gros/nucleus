@@ -38,7 +38,12 @@ fn fake_ui(rx: futures::channel::mpsc::UnboundedReceiver<UiRequest>) -> Arc<Mute
                     ui.lock().unwrap().inserted.push(text);
                     let _ = reply.send(Ok(()));
                 }
-                UiRequest::QuickPick { placeholder, items, reply, .. } => {
+                UiRequest::QuickPick {
+                    placeholder,
+                    items,
+                    reply,
+                    ..
+                } => {
                     ui.lock()
                         .unwrap()
                         .picks
@@ -140,7 +145,11 @@ fn run_configs_completion_and_hooks() {
         "assets/greeter/models/block/glow.json",
         "{\n  \"textures\": {\n    \"all\": \"gre",
     );
-    assert!(r.completions.iter().any(|c| c.label == "greeter:block/glow"), "{:?}", r.completions);
+    assert!(
+        r.completions.iter().any(|c| c.label == "greeter:block/glow"),
+        "{:?}",
+        r.completions
+    );
     // Rust: `impl Hooks` の中の `fn ` で hook（SDK のソースから、引数の型もそのまま）。
     let r = query(
         &ext,
@@ -148,7 +157,11 @@ fn run_configs_completion_and_hooks() {
         "src/lib.rs",
         "#[mod_api::sunrise_mod]\nimpl Hooks for Greeter {\n    fn pla",
     );
-    let hook = r.completions.iter().find(|c| c.label == "player_logged_in").expect("hook");
+    let hook = r
+        .completions
+        .iter()
+        .find(|c| c.label == "player_logged_in")
+        .expect("hook");
     assert_eq!(
         hook.detail.as_deref(),
         Some("fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>)")
@@ -191,14 +204,27 @@ fn gui_editor_places_saves_and_generates() {
     let view = "screen@gui/machine.screen.json";
     let ev = |key: &str, e: UiEvent| block_on(ext.ui_event(view, key, e)).unwrap().unwrap();
     ev("$tab", UiEvent::Toggle(true));
-    ev("canvas", UiEvent::Change(r#"{"resize":{"width":800,"height":600}}"#.into()));
+    ev(
+        "canvas",
+        UiEvent::Change(r#"{"resize":{"width":800,"height":600}}"#.into()),
+    );
     let r = block_on(ext.render(view)).unwrap().unwrap();
     runtime::validate_tree(&r.nodes).unwrap();
     assert_eq!(r.panes.get("palette"), Some(&220.0));
     assert_eq!(r.panes.get("props"), Some(&250.0));
-    assert!(r.nodes.iter().any(|n| matches!(&n.kind, Kind::Canvas(c) if c.key == "canvas")));
+    assert!(
+        r.nodes
+            .iter()
+            .any(|n| matches!(&n.kind, Kind::Canvas(c) if c.key == "canvas"))
+    );
     // スロットの絵（四角形）と題の文字。
-    let Kind::Canvas(c) = &r.nodes.iter().find(|n| matches!(&n.kind, Kind::Canvas(_))).unwrap().kind else {
+    let Kind::Canvas(c) = &r
+        .nodes
+        .iter()
+        .find(|n| matches!(&n.kind, Kind::Canvas(_)))
+        .unwrap()
+        .kind
+    else {
         unreachable!()
     };
     assert!(c.rects.len() > 100);
@@ -222,25 +248,50 @@ fn gui_editor_places_saves_and_generates() {
     ev("p:text", UiEvent::Change("gui.greeter.start".into()));
     // ドラッグで動かす（3 倍なので 90px が 30 画素。真ん中が炎の右端 70 にそろう位置）。
     ev("canvas", down(136.0 + 3.0 * 15.0, 51.0 + 3.0 * 65.0, PointerKind::Down));
-    ev("canvas", down(136.0 + 3.0 * 15.0 + 90.0, 51.0 + 3.0 * 65.0, PointerKind::Drag));
-    ev("canvas", down(136.0 + 3.0 * 15.0 + 90.0, 51.0 + 3.0 * 65.0, PointerKind::Up));
+    ev(
+        "canvas",
+        down(136.0 + 3.0 * 15.0 + 90.0, 51.0 + 3.0 * 65.0, PointerKind::Drag),
+    );
+    ev(
+        "canvas",
+        down(136.0 + 3.0 * 15.0 + 90.0, 51.0 + 3.0 * 65.0, PointerKind::Up),
+    );
     ev("$save", UiEvent::Click);
     let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    let start = saved["widgets"].as_array().unwrap().iter().find(|w| w["id"] == "start").unwrap();
-    assert_eq!((start["type"].as_str(), start["x"].as_i64(), start["y"].as_i64()), (Some("button"), Some(40), Some(60)));
+    let start = saved["widgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == "start")
+        .unwrap();
+    assert_eq!(
+        (start["type"].as_str(), start["x"].as_i64(), start["y"].as_i64()),
+        (Some("button"), Some(40), Some(60))
+    );
     assert_eq!(start["text"], "gui.greeter.start");
 
     // 元に戻す（Ctrl+Z）で動かす前に。
-    ev("canvas", UiEvent::Change(r#"{"key":{"key":"z","ctrl":true,"shift":false,"alt":false}}"#.into()));
+    ev(
+        "canvas",
+        UiEvent::Change(r#"{"key":{"key":"z","ctrl":true,"shift":false,"alt":false}}"#.into()),
+    );
     ev("$save", UiEvent::Click);
     let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    let start = saved["widgets"].as_array().unwrap().iter().find(|w| w["id"] == "start").unwrap();
+    let start = saved["widgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == "start")
+        .unwrap();
     assert_eq!(start["x"].as_i64(), Some(10));
 
     // コードを作る（Sunrise のコードの Mod なので widgets の Rust）。
     ev("generate", UiEvent::Click);
     let code = std::fs::read_to_string(d.path().join("src/screens/machine.rs")).unwrap();
-    assert!(code.contains("Text::translate(\"gui.greeter.start\", vec![])"), "{code}");
+    assert!(
+        code.contains("Text::translate(\"gui.greeter.start\", vec![])"),
+        "{code}"
+    );
     assert!(code.contains("move |_state, host| on_click(\"start\", host)"));
 
     // プレビュー: スロットにダミーのアイテムを置く。
@@ -249,5 +300,8 @@ fn gui_editor_places_saves_and_generates() {
     // input スロット（55, 16）の中。
     ev("canvas", down(136.0 + 3.0 * 60.0, 51.0 + 3.0 * 20.0, PointerKind::Down));
     let r = block_on(ext.render(view)).unwrap().unwrap();
-    assert!(r.texts["canvas"].iter().any(|t| t.spans[0].text == "D"), "the diamond is drawn");
+    assert!(
+        r.texts["canvas"].iter().any(|t| t.spans[0].text == "D"),
+        "the diamond is drawn"
+    );
 }

@@ -47,7 +47,9 @@ pub struct ExtensionUiEvent {
 
 impl ExtensionUiEvent {
     pub(crate) fn send(&self, cx: &mut App) {
-        let Some(e) = WasmHost::get(&self.extension, cx) else { return };
+        let Some(e) = WasmHost::get(&self.extension, cx) else {
+            return;
+        };
         let event = match &self.value {
             Some(v) => extension_host::ui::UiEvent::Change(v.clone()),
             None => extension_host::ui::UiEvent::Click,

@@ -357,36 +357,38 @@ impl Workspace {
                     .map(|c| {
                         let icon = c.icon.clone();
                         let (label, detail) = (c.label.clone(), c.detail.clone());
-                        CommandItem::new().label(SharedString::from(c.label)).child(move |_, cx| {
-                            h_flex()
-                                .w_full()
-                                .gap_2()
-                                .when_some(icon.clone(), |d, i| {
-                                    d.child(
-                                        crate::extension_view::icon(&i)
-                                            .small()
-                                            .text_color(cx.token(Token::ListHighlightForeground)),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .text_color(cx.token(Token::PopoverForeground))
-                                        .child(label.clone()),
-                                )
-                                .when_some(detail.clone(), |d, detail| {
-                                    d.child(
+                        CommandItem::new()
+                            .label(SharedString::from(c.label))
+                            .child(move |_, cx| {
+                                h_flex()
+                                    .w_full()
+                                    .gap_2()
+                                    .when_some(icon.clone(), |d, i| {
+                                        d.child(
+                                            crate::extension_view::icon(&i)
+                                                .small()
+                                                .text_color(cx.token(Token::ListHighlightForeground)),
+                                        )
+                                    })
+                                    .child(
                                         div()
-                                            .flex_1()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_ellipsis()
-                                            .text_xs()
-                                            .text_color(cx.token(Token::MutedForeground))
-                                            .child(detail),
+                                            .text_sm()
+                                            .text_color(cx.token(Token::PopoverForeground))
+                                            .child(label.clone()),
                                     )
-                                })
-                        })
+                                    .when_some(detail.clone(), |d, detail| {
+                                        d.child(
+                                            div()
+                                                .flex_1()
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_ellipsis()
+                                                .text_xs()
+                                                .text_color(cx.token(Token::MutedForeground))
+                                                .child(detail),
+                                        )
+                                    })
+                            })
                     })
                     .collect()
             }

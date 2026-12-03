@@ -276,9 +276,12 @@ impl ExtensionStore {
     /// このファイル名をビューで開く Extension（`custom_editors` の `priority: default` で、最初に合ったもの）。
     pub fn custom_editor_for(&self, file_name: &str) -> Option<ExtensionView> {
         self.enabled().find_map(|e| {
-            let c = e.manifest.contributes.custom_editors.iter().find(|c| {
-                c.priority == crate::manifest::CustomEditorPriority::Default && c.matches(file_name)
-            })?;
+            let c = e
+                .manifest
+                .contributes
+                .custom_editors
+                .iter()
+                .find(|c| c.priority == crate::manifest::CustomEditorPriority::Default && c.matches(file_name))?;
             let view = e.manifest.contributes.views.iter().find(|v| v.id == c.view)?;
             Some(ExtensionView {
                 extension: e.manifest.id.clone(),

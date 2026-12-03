@@ -35,8 +35,8 @@ use extension_host::{
     WasmHost,
     manifest::ViewContribution,
     ui::{
-        ButtonProps, ButtonVariant, CanvasImage, CanvasOptions, CanvasProps, Direction, FieldKind, FormField, InputProps,
-        Kind, Node, PointerEvent, PointerKind, Size, TextLine, Tone, UiEvent,
+        ButtonProps, ButtonVariant, CanvasImage, CanvasOptions, CanvasProps, Direction, FieldKind, FormField,
+        InputProps, Kind, Node, PointerEvent, PointerKind, Size, TextLine, Tone, UiEvent,
     },
 };
 
@@ -427,8 +427,10 @@ impl ExtensionPanel {
         let send = move |key: String, value: String| {
             let this = this.clone();
             move |window: &mut Window, cx: &mut App| {
-                this.update(cx, |p, cx| p.send(key.clone(), UiEvent::Change(value.clone()), window, cx))
-                    .ok();
+                this.update(cx, |p, cx| {
+                    p.send(key.clone(), UiEvent::Change(value.clone()), window, cx)
+                })
+                .ok();
             }
         };
         let id = |suffix: &str| SharedString::from(format!("field-{key}-{suffix}"));
@@ -459,7 +461,12 @@ impl ExtensionPanel {
                                 .on_click(move |_, window, cx| go(window, cx)),
                         )
                         .when_some(c.detail.clone(), |d, detail| {
-                            d.child(div().text_xs().text_color(cx.token(Token::MutedForeground)).child(detail))
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.token(Token::MutedForeground))
+                                    .child(detail),
+                            )
                         })
                 }))
                 .into_any_element(),
@@ -511,7 +518,12 @@ impl ExtensionPanel {
                                 ),
                         )
                         .when_some(c.detail.clone(), |d, detail| {
-                            d.child(div().text_xs().text_color(cx.token(Token::MutedForeground)).child(detail))
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.token(Token::MutedForeground))
+                                    .child(detail),
+                            )
                         })
                 }))
                 .into_any_element(),
@@ -833,7 +845,10 @@ impl ExtensionPanel {
             let sizes = self.sizes.clone();
             let key = key.clone();
             move |bounds: Bounds<Pixels>, cx: &mut App| {
-                let now = (f32::from(bounds.size.width).round(), f32::from(bounds.size.height).round());
+                let now = (
+                    f32::from(bounds.size.width).round(),
+                    f32::from(bounds.size.height).round(),
+                );
                 if sizes.borrow().get(&key) == Some(&now) {
                     return;
                 }

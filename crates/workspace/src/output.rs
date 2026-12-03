@@ -208,9 +208,13 @@ impl Panel for OutputPanel {
         h_flex()
             .gap_2()
             .child(
-                Icon::new(if running { IconName::LoaderCircle } else { IconName::ScrollText })
-                    .small()
-                    .text_color(cx.token(Token::ListHighlightForeground)),
+                Icon::new(if running {
+                    IconName::LoaderCircle
+                } else {
+                    IconName::ScrollText
+                })
+                .small()
+                .text_color(cx.token(Token::ListHighlightForeground)),
             )
             .child(cx.t("core.panel.output"))
     }
@@ -250,38 +254,46 @@ impl Render for OutputPanel {
             (false, Some(code)) if code != 0 => Token::HighlightError,
             _ => Token::MutedForeground,
         };
-        let tabs = h_flex().gap_1().flex_1().min_w_0().overflow_hidden().children(
-            self.channels.iter().enumerate().map(|(i, ch)| {
-                let active = i == selected;
-                h_flex()
-                    .id(("output-channel", i))
-                    .h(px(22.))
-                    .px_2()
-                    .gap_1()
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .text_xs()
-                    .when(active, |d| d.bg(cx.token(Token::AccentBackground)))
-                    .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
-                    .text_color(cx.token(if active { Token::Foreground } else { Token::MutedForeground }))
-                    .when(ch.running, |d| {
-                        d.child(
-                            Icon::new(IconName::LoaderCircle)
-                                .size(px(12.))
-                                .text_color(cx.token(Token::HighlightInfo)),
-                        )
-                    })
-                    .when(!ch.running && ch.code.is_some_and(|c| c != 0), |d| {
-                        d.child(
-                            Icon::new(IconName::CircleX)
-                                .size(px(12.))
-                                .text_color(cx.token(Token::HighlightError)),
-                        )
-                    })
-                    .child(SharedString::from(ch.title.clone()))
-                    .on_click(cx.listener(move |this, _, _, cx| this.select(i, cx)))
-            }),
-        );
+        let tabs =
+            h_flex()
+                .gap_1()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .children(self.channels.iter().enumerate().map(|(i, ch)| {
+                    let active = i == selected;
+                    h_flex()
+                        .id(("output-channel", i))
+                        .h(px(22.))
+                        .px_2()
+                        .gap_1()
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .text_xs()
+                        .when(active, |d| d.bg(cx.token(Token::AccentBackground)))
+                        .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
+                        .text_color(cx.token(if active {
+                            Token::Foreground
+                        } else {
+                            Token::MutedForeground
+                        }))
+                        .when(ch.running, |d| {
+                            d.child(
+                                Icon::new(IconName::LoaderCircle)
+                                    .size(px(12.))
+                                    .text_color(cx.token(Token::HighlightInfo)),
+                            )
+                        })
+                        .when(!ch.running && ch.code.is_some_and(|c| c != 0), |d| {
+                            d.child(
+                                Icon::new(IconName::CircleX)
+                                    .size(px(12.))
+                                    .text_color(cx.token(Token::HighlightError)),
+                            )
+                        })
+                        .child(SharedString::from(ch.title.clone()))
+                        .on_click(cx.listener(move |this, _, _, cx| this.select(i, cx)))
+                }));
         v_flex()
             .id("output")
             .track_focus(&self.focus)

@@ -172,7 +172,11 @@ impl Extensions {
             },
             UiRequest::SetStatus { extension, items } => Ask::SetStatus { extension, items },
             UiRequest::CopyText { text } => Ask::CopyText { text },
-            UiRequest::PickFolder { extension, title, reply } => {
+            UiRequest::PickFolder {
+                extension,
+                title,
+                reply,
+            } => {
                 wait(on(reply, |a| match a {
                     Answer::Picked(p) => Some(p),
                     _ => None,

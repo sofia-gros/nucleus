@@ -166,11 +166,15 @@ fn glob(pattern: &str, name: &str) -> bool {
     match pattern.split_once('*') {
         None => pattern == name,
         Some((head, rest)) => {
-            let Some(tail) = name.strip_prefix(head) else { return false };
+            let Some(tail) = name.strip_prefix(head) else {
+                return false;
+            };
             if rest.is_empty() {
                 return true;
             }
-            (0..=tail.len()).filter(|i| tail.is_char_boundary(*i)).any(|i| glob(rest, &tail[i..]))
+            (0..=tail.len())
+                .filter(|i| tail.is_char_boundary(*i))
+                .any(|i| glob(rest, &tail[i..]))
         }
     }
 }
@@ -491,7 +495,10 @@ impl Manifest {
                 .iter()
                 .any(|v| v.id == c.view && v.location == ViewLocation::Tab);
             if !ok {
-                errors.push(format!("custom_editors の `{}` は、`location: tab` のビューでない", c.view));
+                errors.push(format!(
+                    "custom_editors の `{}` は、`location: tab` のビューでない",
+                    c.view
+                ));
             }
             if c.patterns.is_empty() {
                 errors.push(format!("custom_editors の `{}` に patterns がない", c.view));

@@ -68,7 +68,13 @@ impl TerminalView {
     }
 
     /// シェルが起動したらコマンドを実行するターミナル。`title` はタブの名前。
-    pub fn with_command(cwd: Option<PathBuf>, title: String, command: &str, args: &[String], cx: &mut Context<Self>) -> Self {
+    pub fn with_command(
+        cwd: Option<PathBuf>,
+        title: String,
+        command: &str,
+        args: &[String],
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut view = TerminalView::new(cwd, cx);
         view.startup = Some((title, command_line(command, args)));
         view
@@ -167,8 +173,7 @@ impl TerminalView {
 fn command_line(command: &str, args: &[String]) -> String {
     let plain = |a: &str| {
         !a.is_empty()
-            && a
-                .chars()
+            && a.chars()
                 .all(|c| c.is_ascii_alphanumeric() || "-_./:=@+,".contains(c) || (!c.is_ascii() && !c.is_whitespace()))
     };
     let quote = |a: &String| -> String {

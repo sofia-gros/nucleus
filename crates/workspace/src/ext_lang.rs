@@ -84,12 +84,11 @@ impl Workspace {
         if sources.is_empty() {
             return;
         }
-        let Some(rel) = self
-            .project
-            .read(cx)
-            .root()
-            .and_then(|r| path.strip_prefix(&r).ok().map(|p| p.to_string_lossy().replace('\\', "/")))
-        else {
+        let Some(rel) = self.project.read(cx).root().and_then(|r| {
+            path.strip_prefix(&r)
+                .ok()
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+        }) else {
             return;
         };
         let id = editor.entity_id();
@@ -140,7 +139,10 @@ impl Workspace {
         let list = self.ext_lang.diagnostics.entry(path.clone()).or_default();
         list.retain(|(e, _)| *e != extension);
         if !items.is_empty() {
-            list.push((extension.clone(), items.into_iter().map(|d| to_lsp(d, &extension)).collect()));
+            list.push((
+                extension.clone(),
+                items.into_iter().map(|d| to_lsp(d, &extension)).collect(),
+            ));
         }
         if list.is_empty() {
             self.ext_lang.diagnostics.remove(&path);
@@ -169,7 +171,12 @@ impl Workspace {
     }
 
     /// 前のエディタのカーソルに文字を入れる。
-    pub(crate) fn insert_at_cursor(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) -> Result<(), String> {
+    pub(crate) fn insert_at_cursor(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
         let editor = self.active_editor(cx).ok_or("ファイルが開かれていない")?;
         let state = editor.read(cx).state().clone();
         state.update(cx, |s, cx| {
@@ -194,7 +201,10 @@ fn to_lsp(d: ext_ui::Diagnostic, extension: &str) -> lsp_types::Diagnostic {
             ext_ui::Severity::Info => S::INFORMATION,
             ext_ui::Severity::Hint => S::HINT,
         }),
-        source: Some(d.source.unwrap_or_else(|| extension.rsplit('.').next().unwrap_or(extension).to_string())),
+        source: Some(
+            d.source
+                .unwrap_or_else(|| extension.rsplit('.').next().unwrap_or(extension).to_string()),
+        ),
         message: d.message,
         ..Default::default()
     }
@@ -374,16 +384,21 @@ impl CompletionProvider for ExtCompletion {
     }
 
     fn is_completion_trigger(&self, offset: usize, new_text: &str, cx: &mut App) -> bool {
-        if self.inner.as_ref().is_some_and(|p| p.is_completion_trigger(offset, new_text, cx)) {
+        if self
+            .inner
+            .as_ref()
+            .is_some_and(|p| p.is_completion_trigger(offset, new_text, cx))
+        {
             return true;
         }
         let Some(c) = new_text.chars().last() else { return false };
         c.is_alphanumeric()
             || c == '_'
-            || self
-                .sources
-                .iter()
-                .any(|s| s.triggers.iter().any(|t| !t.is_empty() && new_text.ends_with(t.as_str())))
+            || self.sources.iter().any(|s| {
+                s.triggers
+                    .iter()
+                    .any(|t| !t.is_empty() && new_text.ends_with(t.as_str()))
+            })
     }
 }
 
@@ -456,7 +471,10 @@ mod tests {
 
     #[test]
     fn snippets_keep_placeholder_names() {
-        assert_eq!(strip_snippet("fn ${1:name}(&self) {\n    $0\n}"), "fn name(&self) {\n    \n}");
+        assert_eq!(
+            strip_snippet("fn ${1:name}(&self) {\n    $0\n}"),
+            "fn name(&self) {\n    \n}"
+        );
         assert_eq!(strip_snippet("a$1b\\$c"), "ab$c");
     }
 

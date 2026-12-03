@@ -669,8 +669,8 @@ mod convert {
     }
 
     pub fn completion(c: wit_ui::CompletionItem) -> ui::CompletionItem {
-        use wit_ui::CompletionKind as W;
         use ui::CompletionKind as K;
+        use wit_ui::CompletionKind as W;
         ui::CompletionItem {
             label: c.label,
             kind: match c.kind {
@@ -1191,7 +1191,9 @@ impl host::Host for State {
         // 答えは別のスレッドで待ち、選ばれたら自分に `submit` を送る（その間も Extension は動く）。
         let (calls, granted) = (self.calls.clone(), self.granted.clone());
         let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
-            let Ok(Some(path)) = futures::executor::block_on(rx) else { return };
+            let Ok(Some(path)) = futures::executor::block_on(rx) else {
+                return;
+            };
             let p = PathBuf::from(&path);
             if !p.is_absolute() {
                 return;
@@ -1491,7 +1493,9 @@ impl State {
                 }
             }
         }
-        Err(format!("`{path}` はワークスペースの外（`pick-folder` で選ばれたフォルダでもない）"))
+        Err(format!(
+            "`{path}` はワークスペースの外（`pick-folder` で選ばれたフォルダでもない）"
+        ))
     }
 
     /// コマンドを動かすフォルダ（省くとワークスペース）。

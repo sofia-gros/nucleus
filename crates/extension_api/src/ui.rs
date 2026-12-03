@@ -5,16 +5,16 @@
 //! v_stack().gap(Size::Sm).padding(Size::Sm).child(text("Hello")).child(button("ok").label("OK"))
 //! ```
 
+pub use crate::bindings::nucleus::extension::host::Choice;
 use crate::bindings::nucleus::extension::ui::IconProps;
 pub use crate::bindings::nucleus::extension::ui::{
     ButtonProps, ButtonVariant, CanvasInput, CanvasProps, Direction, DrawRect, ImageDraw, InputProps, Kind,
-    ListItemProps, Node, PointerEvent, PointerKind, SectionProps, Size, StackProps, TextLine, TextProps, TextSpan, Tone,
-    UiEvent, canvas_image, canvas_options, canvas_text,
+    ListItemProps, Node, PointerEvent, PointerKind, SectionProps, Size, StackProps, TextLine, TextProps, TextSpan,
+    Tone, UiEvent, canvas_image, canvas_options, canvas_text,
 };
 pub use crate::bindings::nucleus::extension::ui::{
     CompletionItem, CompletionKind, FieldKind, FieldSpec, complete, form_field, hover, pane,
 };
-pub use crate::bindings::nucleus::extension::host::Choice;
 
 /// 選ぶもの（1.6.0）。
 pub fn choice(key: impl Into<String>, label: impl Into<String>) -> Choice {
@@ -78,7 +78,10 @@ impl TextQuery {
     /// 行のカーソルより前。
     pub fn before_cursor(&self) -> &str {
         let line = self.line_text();
-        let end = line.char_indices().nth(self.column as usize).map_or(line.len(), |(i, _)| i);
+        let end = line
+            .char_indices()
+            .nth(self.column as usize)
+            .map_or(line.len(), |(i, _)| i);
         &line[..end]
     }
 }
@@ -151,7 +154,12 @@ impl CanvasEvent {
     /// `change` の文字を読む。canvas の操作でなければ `None`。
     pub fn parse(s: &str) -> Option<CanvasEvent> {
         let (kind, fields) = mini_json(s)?;
-        let num = |k: &str| fields.iter().find(|(n, _)| n == k).and_then(|(_, v)| v.parse::<f32>().ok());
+        let num = |k: &str| {
+            fields
+                .iter()
+                .find(|(n, _)| n == k)
+                .and_then(|(_, v)| v.parse::<f32>().ok())
+        };
         let flag = |k: &str| fields.iter().any(|(n, v)| n == k && v == "true");
         let text = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
         Some(match kind.as_str() {
@@ -273,7 +281,10 @@ mod canvas_event_tests {
         assert_eq!(CanvasEvent::parse(r#"{"leave":{}}"#), Some(CanvasEvent::Leave));
         assert_eq!(
             CanvasEvent::parse(r#"{"resize":{"width":640,"height":480}}"#),
-            Some(CanvasEvent::Resize { width: 640.0, height: 480.0 })
+            Some(CanvasEvent::Resize {
+                width: 640.0,
+                height: 480.0
+            })
         );
         assert_eq!(
             CanvasEvent::parse(r#"{"key":{"key":",","ctrl":false,"shift":true,"alt":false}}"#),

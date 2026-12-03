@@ -10,8 +10,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Bounds, Context, Corners, Global, Hsla, Image, ImageFormat, Pixels, RenderImage, Window, fill, point, px,
-    size,
+    App, Bounds, Context, Corners, Global, Hsla, Image, ImageFormat, Pixels, RenderImage, Window, fill, point, px, size,
 };
 use remote::RemoteExt as _;
 
@@ -210,7 +209,18 @@ pub(crate) fn paint(
     if !(scale_x.is_finite() && scale_y.is_finite()) || scale_x <= 0. || scale_y <= 0. {
         return;
     }
-    if d.pixelated && paint_pixels(dest, visible, img, (iw, ih), [sx, sy, sw, sh], (scale_x, scale_y), alpha, window) {
+    if d.pixelated
+        && paint_pixels(
+            dest,
+            visible,
+            img,
+            (iw, ih),
+            [sx, sy, sw, sh],
+            (scale_x, scale_y),
+            alpha,
+            window,
+        )
+    {
         return;
     }
     let image_bounds = Bounds::new(
@@ -226,7 +236,10 @@ fn paint_checker(dest: Bounds<Pixels>, visible: Bounds<Pixels>, (a, b): (Hsla, H
     let ox = f32::from(dest.origin.x);
     let oy = f32::from(dest.origin.y);
     let (vx0, vy0) = (f32::from(visible.origin.x), f32::from(visible.origin.y));
-    let (vx1, vy1) = (vx0 + f32::from(visible.size.width), vy0 + f32::from(visible.size.height));
+    let (vx1, vy1) = (
+        vx0 + f32::from(visible.size.width),
+        vy0 + f32::from(visible.size.height),
+    );
     let c0 = ((vx0 - ox) / CELL).floor() as i64;
     let c1 = ((vx1 - ox) / CELL).ceil() as i64;
     let r0 = ((vy0 - oy) / CELL).floor() as i64;
@@ -264,7 +277,10 @@ fn paint_pixels(
     let ox = f32::from(dest.origin.x);
     let oy = f32::from(dest.origin.y);
     let (vx0, vy0) = (f32::from(visible.origin.x), f32::from(visible.origin.y));
-    let (vx1, vy1) = (vx0 + f32::from(visible.size.width), vy0 + f32::from(visible.size.height));
+    let (vx1, vy1) = (
+        vx0 + f32::from(visible.size.width),
+        vy0 + f32::from(visible.size.height),
+    );
     let x0 = (sx + (vx0 - ox) / scale_x).floor().max(sx.floor()).max(0.) as usize;
     let x1 = (sx + (vx1 - ox) / scale_x).ceil().min((sx + sw).ceil()).min(iw) as usize;
     let y0 = (sy + (vy0 - oy) / scale_y).floor().max(sy.floor()).max(0.) as usize;
