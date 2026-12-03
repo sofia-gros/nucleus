@@ -36,7 +36,7 @@ use crate::{
         toggle_dock_by_user,
     },
     h_flex,
-    menu::DropdownMenu as _,
+    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu},
     tab::{Tab, TabBar},
 };
 
@@ -203,7 +203,28 @@ pub(crate) struct TabGroupSkin {
     /// into view. The old dock recorded this at the moment of selection; the
     /// group now owns selection, so the skin notices instead of being told.
     last_active_ix: Rc<Cell<Option<usize>>>,
+    /// Nucleus: the tab the last right-click landed on, for [`TabMenu`].
+    menu_target: Rc<Cell<Option<usize>>>,
 }
+
+/// Nucleus: what a tab's right-click menu is about.
+#[derive(Clone)]
+pub struct TabMenuTarget {
+    /// The group the tab is in (its other tabs, and closing them).
+    pub group: TabGroupContext,
+    /// The tab's index in [`TabGroupContext::panels`].
+    pub ix: usize,
+    pub panel: Arc<dyn gpui_base::dock::PanelView>,
+}
+
+/// Nucleus: builds the menu shown when a tab is right-clicked. The app sets it
+/// as a global; without it (or when it adds nothing) no menu opens.
+#[derive(Clone)]
+pub struct TabMenu(
+    pub Rc<dyn Fn(PopupMenu, TabMenuTarget, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>,
+);
+
+impl gpui::Global for TabMenu {}
 
 impl TabGroupSkin {
     pub(crate) fn new(shared: Rc<SkinShared>) -> Self {
@@ -211,6 +232,7 @@ impl TabGroupSkin {
             shared,
             scroll_handle: ScrollHandle::default(),
             last_active_ix: Rc::new(Cell::new(None)),
+            menu_target: Rc::new(Cell::new(None)),
         }
     }
 
@@ -445,6 +467,48 @@ impl TabGroupSkin {
             .into_any_element()
     }
 
+    /// Nucleus: give the bar the app's tab menu ([`TabMenu`]). A right-click
+    /// first resets the target to `single` (the one tab of a title bar), then a
+    /// tab under the pointer sets itself; elsewhere nothing opens.
+    fn with_tab_menu(
+        &self,
+        bar: AnyElement,
+        group: &TabGroupContext,
+        single: Option<usize>,
+        cx: &App,
+    ) -> AnyElement {
+        let Some(menu) = cx.try_global::<TabMenu>().cloned() else {
+            return bar;
+        };
+        let target = self.menu_target.clone();
+        let group = group.clone();
+        div()
+            .id(gpui::ElementId::Name(format!("tab-menu-{:?}", group.node()).into()))
+            .w_full()
+            .capture_any_mouse_down({
+                let target = target.clone();
+                move |e: &gpui::MouseDownEvent, _, _| {
+                    if e.button == gpui::MouseButton::Right {
+                        target.set(single);
+                    }
+                }
+            })
+            .child(bar)
+            .context_menu(move |m, window, cx| {
+                let Some(ix) = target.get() else { return m };
+                let Some(panel) = group.panels().get(ix).cloned() else {
+                    return m;
+                };
+                let t = TabMenuTarget {
+                    group: group.clone(),
+                    ix,
+                    panel,
+                };
+                (menu.0)(m, t, window, cx)
+            })
+            .into_any_element()
+    }
+
     /// The full tab bar.
     fn render_tabs(
         &self,
@@ -514,6 +578,10 @@ impl TabGroupSkin {
 
                         Tab::new()
                             .ix(ix)
+                            .on_mouse_down(gpui::MouseButton::Right, {
+                                let target = self.menu_target.clone();
+                                move |_, _, _| target.set(Some(ix))
+                            })
                             .debug_selector(move || format!("{TAB_SELECTOR}-{ix}"))
                             .tab_bar_prefix(has_leading)
                             .map(|this| match handle.and_then(|handle| handle.tab_name(cx)) {
@@ -792,9 +860,13 @@ impl TabGroupRenderer for TabGroupSkin {
                 if PanelHandle::of(panel).is_some_and(|handle| !handle.title_bar(cx)) {
                     return Empty.into_any_element();
                 }
-                self.render_title(group, *ix, window, cx)
+                let title = self.render_title(group, *ix, window, cx);
+                self.with_tab_menu(title, group, Some(*ix), cx)
             }
-            _ => self.render_tabs(group, window, cx),
+            _ => {
+                let tabs = self.render_tabs(group, window, cx);
+                self.with_tab_menu(tabs, group, None, cx)
+            }
         }
     }
 

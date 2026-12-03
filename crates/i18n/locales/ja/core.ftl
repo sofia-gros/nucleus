@@ -503,3 +503,10 @@ core-outline-no-symbols = 見つかりませんでした。
 core-outline-results-title = 見つかった記号（{ $count }）
 core-command-format-document = 文書を整形
 core-command-code-actions = コードアクション（直し方の案）
+
+core-tab-menu-close = 閉じる
+core-tab-menu-close-others = ほかを閉じる
+core-tab-menu-close-right = 右側を閉じる
+core-tab-menu-close-saved = 保存済みを閉じる
+core-tab-menu-close-all = すべて閉じる
+core-tab-menu-reveal-in-tree = ファイルの木で見せる

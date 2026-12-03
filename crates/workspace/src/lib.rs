@@ -47,6 +47,7 @@ mod search_panel;
 mod session;
 mod settings_page;
 mod settings_sync;
+mod tab_menu;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -174,6 +175,7 @@ pub(crate) fn is_guest(cx: &App) -> bool {
 
 pub fn init(cx: &mut App) {
     app_update::init(cx);
+    tab_menu::init(cx);
     editor::init(cx);
     prompt::init(cx);
     terminal::init(cx);
@@ -350,6 +352,7 @@ pub struct Workspace {
 
 impl Workspace {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        tab_menu::register(window, cx.entity().downgrade(), cx);
         let project = cx.new(ProjectPanel::new);
         let project_handle = panel_handle(project.clone());
         let panel = |kind, cx: &mut Context<DockArea>| panel_handle(cx.new(|cx| CorePanel::new(kind, cx)));

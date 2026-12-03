@@ -141,6 +141,19 @@ impl Workspace {
             .filter_map(|e| e.upgrade())
             .filter(|e| Some(e.entity_id()) != keep)
             .collect();
+        self.close_many(targets, window, cx);
+    }
+
+    /// 決めたタブをまとめて閉じる。未保存のものがあれば、まとめて確かめる。
+    pub(crate) fn close_many(
+        &mut self,
+        targets: Vec<Entity<EditorPanel>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
         let dirty: Vec<_> = targets.iter().filter(|e| e.read(cx).is_dirty()).cloned().collect();
         if dirty.is_empty() {
             for e in targets {

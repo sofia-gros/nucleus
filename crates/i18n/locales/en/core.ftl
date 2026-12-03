@@ -538,3 +538,10 @@ core-outline-no-symbols = Nothing found.
 core-outline-results-title = Symbols found ({ $count })
 core-command-format-document = Format document
 core-command-code-actions = Code actions (quick fixes)
+
+core-tab-menu-close = Close
+core-tab-menu-close-others = Close Others
+core-tab-menu-close-right = Close to the Right
+core-tab-menu-close-saved = Close Saved
+core-tab-menu-close-all = Close All
+core-tab-menu-reveal-in-tree = Reveal in File Tree
