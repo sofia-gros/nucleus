@@ -1,0 +1,12 @@
+# JetBrains Icons（データだけ。拡張機能の一覧から入れる）。
+# アイコンは intellij-community の新しい UI のもの（Apache 2.0、LICENSE と NOTICE）。tools/gen_icon_themes.py で作る。
+id: nucleus.icons-jetbrains
+name: JetBrains Icons
+version: 1.0.0
+publisher: nucleus
+description: "File and folder icons from IntelliJ IDEA Community Edition's new UI (Apache 2.0). Not affiliated with JetBrains."
+api: { core: 1 }
+permissions:
+  theme: [icons]
+icon_themes:
+  - jetbrains.json

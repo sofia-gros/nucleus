@@ -1,0 +1,12 @@
+# Material Icons（データだけ。拡張機能の一覧から入れる）。
+# アイコンは material-icon-theme 5.40.0（MIT、LICENSE）から。tools/gen_icon_themes.py で作る。
+id: nucleus.icons-material
+name: Material Icons
+version: 1.0.0
+publisher: nucleus
+description: "File and folder icons from the Material Icon Theme project (MIT). Not affiliated with its authors."
+api: { core: 1 }
+permissions:
+  theme: [icons]
+icon_themes:
+  - material.json
