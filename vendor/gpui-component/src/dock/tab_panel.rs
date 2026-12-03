@@ -558,8 +558,14 @@ impl TabGroupSkin {
                                             .on_click({
                                                 let group = group.clone();
                                                 let panel_id = panel.panel_id(cx);
+                                                let view = panel.clone();
                                                 move |_, window, cx| {
                                                     cx.stop_propagation();
+                                                    // Nucleus: the panel may keep itself open
+                                                    // (unsaved changes) and close later.
+                                                    if !view.request_close(window, cx) {
+                                                        return;
+                                                    }
                                                     group.close(panel_id, window, cx);
                                                 }
                                             }),

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, AppContext as _, Context, FocusHandle, IntoElement, ParentElement, Styled, Window,
+    App, AppContext as _, Context, FocusHandle, Focusable as _, IntoElement, ParentElement, Styled, Window,
     component::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -83,6 +83,10 @@ impl Workspace {
     /// 前に開いたエディタのタブが、ほかのタブ（共同開発の画面・プレビューなど）の後ろに隠れていると、
     /// そこへ送った操作はどこにも届かないため、隠れたエディタには送らない。
     fn menu_context(&self, window: &Window, cx: &App) -> FocusHandle {
+        // いま見えているエディタ（タブを切り替えると変わる）があれば、編集の操作はそこへ。
+        if let Some(e) = self.active_editor(cx) {
+            return e.read(cx).state().focus_handle(cx);
+        }
         window.focused(cx).unwrap_or_else(|| self.focus.clone())
     }
 

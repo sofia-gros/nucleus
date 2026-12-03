@@ -82,13 +82,19 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-s", Save, Some(CONTEXT)),
         KeyBinding::new("f12", GoToDefinition, Some(CONTEXT)),
         KeyBinding::new("ctrl-d", AddNextOccurrence, Some(CONTEXT)),
+        // Ctrl+Y に加えて、Ctrl+Shift+Z でもやり直す（VS Code と同じ）。
+        KeyBinding::new("ctrl-shift-z", gpui_kit::component::input::Redo, Some("Input")),
         KeyBinding::new("alt-up", MoveLineUp, Some(CONTEXT)),
         KeyBinding::new("alt-down", MoveLineDown, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-d", DuplicateLine, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-k", DeleteLine, Some(CONTEXT)),
         KeyBinding::new("ctrl-/", ToggleComment, Some(CONTEXT)),
-        KeyBinding::new("cmd-/", ToggleComment, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-l", SelectAllOccurrences, Some(CONTEXT)),
+    ]);
+    // macOS だけ Cmd でも。ほかの OS で足すと、メニューに「Win+/」と出てしまう。
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-/", ToggleComment, Some(CONTEXT)),
         KeyBinding::new("cmd-d", AddNextOccurrence, Some(CONTEXT)),
         KeyBinding::new("cmd-shift-l", SelectAllOccurrences, Some(CONTEXT)),
     ]);
@@ -107,6 +113,10 @@ pub enum EditorEvent {
     SaveFailed(String),
     /// 未保存の変更があるうちに、ディスク上のファイルがほかで変わった。
     ChangedOnDisk,
+    /// タブが隠れた（ほかのタブが前に出た）。
+    Deactivated,
+    /// 未保存のタブの × が押された（保存するかを聞いてから閉じる）。
+    CloseRequested,
 }
 
 pub struct EditorPanel {
@@ -642,7 +652,27 @@ impl BasePanel for EditorPanel {
     /// Atom と同じく、未保存のタブには閉じるボタンの代わりに ● を出す。
     /// 未保存のまま閉じるときは Workspace の「タブを閉じる」で確認する。
     fn closable(&self, _: &App) -> bool {
-        !self.is_dirty()
+        true
+    }
+
+    /// タブが見える側になった（タブを切り替えた）: いまのエディタにして、カーソルをここへ移す。
+    /// 隠れた: ほかのエディタが「いまのエディタ」になるか、なければワークスペースが受ける。
+    fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if active {
+            self.state.update(cx, |s, cx| s.focus(window, cx));
+            cx.emit(EditorEvent::Activated);
+        } else {
+            cx.emit(EditorEvent::Deactivated);
+        }
+    }
+
+    /// タブの × : 未保存なら閉じずに、保存するかを聞いてもらう（ワークスペースが閉じる）。
+    fn request_close(&mut self, _: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.is_dirty() {
+            cx.emit(EditorEvent::CloseRequested);
+            return false;
+        }
+        true
     }
 }
 

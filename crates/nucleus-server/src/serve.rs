@@ -73,9 +73,23 @@ impl Running {
     }
 }
 
+/// ブラウザ用の画面がないときに見せるページ。
+const MISSING_WEB: &str = "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width\"><title>Nucleus</title>\
+<body style=\"font-family:sans-serif;max-width:40em;margin:3em auto;padding:0 1em\">\
+<h1>ブラウザ用の画面が入っていません</h1>\
+<p>このビルドには、ブラウザで使うための画面（web）が入っていません。配布物の Nucleus を使うか、\
+開発中なら <code>dist/web</code> を作ってから公開し直してください。</p>\
+<p>アプリからアプリへ入ること（共同開発）は、このままできます。</p></body></html>";
+
 /// 待ち受けを始める。`host` はつながる画面すべてで共有する。
 pub async fn bind(addr: SocketAddr, options: Options, host: host::Host) -> anyhow::Result<Running> {
-    let index = std::fs::read_to_string(options.web_dir.join("index.html"))?;
+    // ブラウザ用の画面がない（開発中のビルドで `dist/web` を作っていない）ときも、サーバーは動かす。
+    // アプリからアプリへ入るのには画面はいらない。ブラウザで開いた人には、その理由を見せる。
+    let index = std::fs::read_to_string(options.web_dir.join("index.html")).unwrap_or_else(|_| {
+        log::warn!("ブラウザ用の画面がない: {}", options.web_dir.display());
+        MISSING_WEB.to_string()
+    });
     let auth = match &options.gate {
         Gate::Password(p) => Some(Auth::new(p)),
         Gate::Approval(_) => None,

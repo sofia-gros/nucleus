@@ -3,7 +3,7 @@
 //! 自分で作った証明書のサーバーには、相手から聞いた指紋（SHA-256）と同じかを確かめてつなぐ。
 //! 指紋を渡さなければ、ふつうの証明書（信頼できる認証局のもの）だけを受け入れる。
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use rustls::{
@@ -137,11 +137,18 @@ pub fn join(address: &str, fingerprint: Option<&str>, me: &identity::Identity) -
                 }
             };
             runtime.block_on(async move {
-                let ws = match tokio_tungstenite::connect_async_tls_with_config(&url, None, true, Some(connector)).await
-                {
-                    Ok((ws, _)) => ws,
-                    Err(e) => {
+                // つながらない場所（届かない IP など）は、10 秒であきらめて理由を返す。
+                let connect = tokio_tungstenite::connect_async_tls_with_config(&url, None, true, Some(connector));
+                let ws = match tokio::time::timeout(Duration::from_secs(10), connect).await {
+                    Ok(Ok((ws, _))) => ws,
+                    Ok(Err(e)) => {
                         let _ = ready_tx.send(Err(format!("{url} につなげなかった: {e}")));
+                        return;
+                    }
+                    Err(_) => {
+                        let _ = ready_tx.send(Err(format!(
+                            "{url} に 10 秒つながらなかった（場所とポート、相手が公開中かを確かめてください）"
+                        )));
                         return;
                     }
                 };

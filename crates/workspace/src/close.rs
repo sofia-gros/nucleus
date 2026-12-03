@@ -82,6 +82,11 @@ impl Workspace {
     /// アクティブなタブを閉じる。未保存なら「保存 / 保存しない / キャンセル」を確認する。
     pub(crate) fn close_active_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else { return };
+        self.close_editor(editor, window, cx);
+    }
+
+    /// 1 つのタブを閉じる。未保存なら「保存 / 保存しない / キャンセル」を聞く。
+    pub(crate) fn close_editor(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
         if !editor.read(cx).is_dirty() {
             self.remove_editor(editor, window, cx);
             return;

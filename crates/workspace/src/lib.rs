@@ -688,6 +688,13 @@ impl Workspace {
                         cx.notify();
                     }
                 }
+                EditorEvent::Deactivated => {
+                    if this.active.as_ref().is_some_and(|a| a.entity_id() == panel.entity_id()) {
+                        this.active = None;
+                        cx.notify();
+                    }
+                }
+                EditorEvent::CloseRequested => this.close_editor(panel.clone(), window, cx),
                 EditorEvent::ChangedOnDisk => {
                     let file = display_name(panel.read(cx).path());
                     let msg = cx.t_args("core.notify.changed-on-disk", &[("file", file.into())]);

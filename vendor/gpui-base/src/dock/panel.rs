@@ -52,6 +52,14 @@ pub trait Panel: EventEmitter<PanelEvent> + Render + Focusable {
     /// visible panel.
     fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {}
 
+    /// Nucleus: asked before the tab's close button closes this panel.
+    /// Return `false` to keep it open (for example, to ask about unsaved
+    /// changes first and close it yourself afterwards).
+    fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let _ = (window, cx);
+        true
+    }
+
     /// Called when the group displaying this panel zooms in or out.
     ///
     /// Only the panel that is currently displayed is told: a group has one
@@ -102,6 +110,8 @@ pub trait PanelView: 'static + Send + Sync {
     fn zoomable(&self, cx: &App) -> bool;
     fn visible(&self, cx: &App) -> bool;
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App);
+    /// Nucleus: see [`Panel::request_close`].
+    fn request_close(&self, window: &mut Window, cx: &mut App) -> bool;
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App);
     fn on_added_to(&self, group: WeakEntity<TabGroup>, window: &mut Window, cx: &mut App);
     fn on_removed(&self, window: &mut Window, cx: &mut App);
@@ -156,6 +166,10 @@ impl<T: Panel> PanelView for Entity<T> {
         self.update(cx, |this, cx| {
             this.set_active(active, window, cx);
         })
+    }
+
+    fn request_close(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.update(cx, |this, cx| this.request_close(window, cx))
     }
 
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App) {

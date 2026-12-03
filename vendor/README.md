@@ -25,3 +25,10 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 
 （追加）ほかの人のカーソル: `src/input/base/state.rs` の `set_remote_carets`（位置・色・名前）と、
 `src/input/base/element.rs` の `layout_remote_carets`（色の縦線と、上に名前の札。いちばん上の行では下に）。
+
+（追加）未保存のタブの ×: gpui-base の `src/dock/panel.rs` に `Panel::request_close`（false を返すと閉じない。
+保存するかを聞いてから、パネルの側で閉じる）。gpui-component の `src/dock/tab_panel.rs` の × がそれを先に聞き、
+`src/dock/panel.rs` の `PanelHandle` がそれを渡す。
+
+（追加）gpui-component の `src/kbd.rs`: 2 つ以上のキーを続けて押す割り当て（`ctrl-k s`）を、全部のキーで表示する
+（いままでは最初の `Ctrl+K` だけだった）。

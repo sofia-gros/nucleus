@@ -281,6 +281,10 @@ impl gpui_base::dock::PanelView for PanelHandle {
         self.0.set_active(active, window, cx);
     }
 
+    fn request_close(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.0.request_close(window, cx)
+    }
+
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App) {
         self.0.set_zoomed(zoomed, window, cx);
     }

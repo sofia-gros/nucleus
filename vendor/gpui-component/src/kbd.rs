@@ -13,6 +13,8 @@ use crate::{ActiveTheme, StyledExt};
 pub struct Kbd {
     style: StyleRefinement,
     stroke: Keystroke,
+    /// Nucleus: the keys after the first in a chord (`ctrl-k s`), shown after it.
+    rest: Vec<Keystroke>,
     appearance: bool,
     outline: bool,
 }
@@ -22,6 +24,7 @@ impl From<Keystroke> for Kbd {
         Self {
             style: StyleRefinement::default(),
             stroke,
+            rest: Vec::new(),
             appearance: true,
             outline: false,
         }
@@ -34,6 +37,7 @@ impl Kbd {
         Self {
             style: StyleRefinement::default(),
             stroke,
+            rest: Vec::new(),
             appearance: true,
             outline: false,
         }
@@ -96,10 +100,19 @@ impl Kbd {
     }
 
     fn from_binding(binding: &KeyBinding) -> Option<Self> {
-        binding
-            .keystrokes()
-            .first()
-            .map(Self::from_keybinding_keystroke)
+        let mut keys = binding.keystrokes().iter();
+        let mut kbd = Self::from_keybinding_keystroke(keys.next()?);
+        kbd.rest = keys.map(|k| Self::from_keybinding_keystroke(k).stroke).collect();
+        Some(kbd)
+    }
+
+    /// Nucleus: every key of the binding, a chord separated by spaces.
+    fn label(&self) -> String {
+        std::iter::once(&self.stroke)
+            .chain(&self.rest)
+            .map(Self::format)
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     /// Show a keystroke as it was bound. On Windows its inner keystroke is
@@ -246,7 +259,7 @@ impl Styled for Kbd {
 impl RenderOnce for Kbd {
     fn render(self, _: &mut gpui::Window, cx: &mut gpui::App) -> impl gpui::IntoElement {
         if !self.appearance {
-            return Self::format(&self.stroke).into_any_element();
+            return self.label().into_any_element();
         }
 
         div()
@@ -270,8 +283,8 @@ impl RenderOnce for Kbd {
             .whitespace_normal()
             .flex_shrink_0()
             .refine_style(&self.style)
-            .child(Self::format(&self.stroke))
-            .test_text(Self::format(&self.stroke))
+            .child(self.label())
+            .test_text(self.label())
             .into_any_element()
     }
 }
