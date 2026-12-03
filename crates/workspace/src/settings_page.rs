@@ -244,6 +244,7 @@ const ITEMS: &[Item] = &[
     item(C::Terminal, "terminal.scrollback", int(0.0, 1_000_000.0)),
     // 拡張機能
     item(C::Extensions, "check_extension_updates", SW),
+    item(C::Extensions, "recommend_extensions", SW),
     item(C::Extensions, "extensions_registry", Control::Text { optional: true }),
 ];
 

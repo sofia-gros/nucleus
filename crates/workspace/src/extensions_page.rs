@@ -258,7 +258,7 @@ impl ExtensionsPage {
         });
     }
 
-    fn confirm_install(&mut self, entry: IndexEntry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn confirm_install(&mut self, entry: IndexEntry, window: &mut Window, cx: &mut Context<Self>) {
         let m = manifest_like(&entry);
         let mut lines: Vec<String> = m
             .permission_list()

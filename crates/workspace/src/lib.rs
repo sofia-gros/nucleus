@@ -49,6 +49,7 @@ mod project_search;
 mod prompt;
 mod quick_diff;
 mod recent;
+mod recommend;
 mod search_panel;
 mod session;
 mod settings_page;
@@ -704,6 +705,8 @@ impl Workspace {
     fn add_editor(&mut self, path: PathBuf, loaded: editor::Loaded, window: &mut Window, cx: &mut Context<Self>) {
         let panel = cx.new(|cx| EditorPanel::new(path.clone(), loaded, window, cx));
         let weak = panel.downgrade();
+        // そのファイルを扱う拡張機能が入っていなければ、インストールを勧める。
+        self.recommend_extension(&path, window, cx);
         self._subscriptions.push(
             cx.subscribe_in(&panel, window, move |this, panel, event, window, cx| match event {
                 EditorEvent::Activated => {

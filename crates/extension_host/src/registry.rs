@@ -46,6 +46,50 @@ pub struct IndexEntry {
     /// 版の履歴（新しいものが先）。公開リポジトリの `extensions/<id>.yaml` の `history` から。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<VersionNote>,
+    /// 扱う言語（マニフェストの `contributes.languages` から）。ファイルを開いたときに、合う拡張機能を勧めるのに使う。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<IndexLanguage>,
+    /// 種類（`language`・`language-server`・`snippets`・`theme`・`icons`・`locale`）。ストアの絞り込みに使う。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+}
+
+/// 一覧に載せる、拡張機能が扱う言語。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct IndexLanguage {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_names: Vec<String>,
+}
+
+impl IndexEntry {
+    /// このファイルを扱う言語（ファイル名 → いちばん長い拡張子。大文字と小文字は区別しない）。
+    pub fn language_for(&self, file_name: &str) -> Option<&IndexLanguage> {
+        let name = file_name.to_lowercase();
+        if let Some(l) = self
+            .languages
+            .iter()
+            .find(|l| l.file_names.iter().any(|f| f.to_lowercase() == name))
+        {
+            return Some(l);
+        }
+        let mut rest = name.strip_prefix('.').unwrap_or(&name);
+        while let Some((_, ext)) = rest.split_once('.') {
+            if let Some(l) = self
+                .languages
+                .iter()
+                .find(|l| l.extensions.iter().any(|x| x.to_lowercase() == ext))
+            {
+                return Some(l);
+            }
+            rest = ext;
+        }
+        None
+    }
 }
 
 /// 版ごとの変更の説明。
@@ -303,6 +347,18 @@ mod net {
         let r = extract(archive, &tmp).and_then(|_| read_manifest(&tmp));
         let _ = std::fs::remove_dir_all(&tmp);
         let m = r?;
+        let languages = m
+            .contributes
+            .languages
+            .iter()
+            .map(|l| IndexLanguage {
+                name: l.name.clone(),
+                title: l.title.clone(),
+                extensions: l.extensions.clone(),
+                file_names: l.file_names.clone(),
+            })
+            .collect();
+        let categories = m.categories().into_iter().map(str::to_string).collect();
         Ok(IndexEntry {
             id: m.id,
             name: m.name,
@@ -317,6 +373,8 @@ mod net {
             size: archive.len() as u64,
             repository,
             history: Vec::new(),
+            languages,
+            categories,
         })
     }
 }

@@ -45,6 +45,10 @@ pub struct Settings {
     pub extensions_registry: Option<String>,
     /// 起動時に Extension の更新を確かめる。
     pub check_extension_updates: bool,
+    /// ファイルを開いたとき、そのファイルを扱う拡張機能が入っていなければインストールを勧める。
+    pub recommend_extensions: bool,
+    /// 勧めない Extension の ID（「今後表示しない」を選んだもの）。
+    pub ignored_recommendations: Vec<String>,
     /// Extension ごとの設定（拡張機能の画面で変える）。`{ "<id>": { "<key>": 値 } }`
     pub extension_settings: BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
     /// 言語ごとの上書き（VSCode と同じく `"[rust]": { "editor.tab_size": 2 }` と書く）。
@@ -71,6 +75,8 @@ impl Default for Settings {
             disabled_extensions: Vec::new(),
             extensions_registry: None,
             check_extension_updates: true,
+            recommend_extensions: true,
+            ignored_recommendations: Vec::new(),
             extension_settings: Default::default(),
             language_overrides: Default::default(),
         }

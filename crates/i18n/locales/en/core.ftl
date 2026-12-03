@@ -304,6 +304,8 @@ core-settings-item-editor-indent-guides = Indent Guides
 core-settings-item-editor-indent-guides-description = Draw vertical lines at each indentation level.
 core-settings-item-check-extension-updates = Check for Extension Updates
 core-settings-item-check-extension-updates-description = When Nucleus starts, look for newer versions of the extensions you installed.
+core-settings-item-recommend-extensions = Recommend Extensions
+core-settings-item-recommend-extensions-description = When you open a file that no installed extension supports, offer to install one that does.
 core-settings-item-extensions-registry = Extension Registry
 core-settings-item-extensions-registry-description = The index.json to browse extensions from. Leave empty for the official registry.
 core-settings-files = Files
@@ -556,3 +558,7 @@ core-tab-menu-close-right = Close to the Right
 core-tab-menu-close-saved = Close Saved
 core-tab-menu-close-all = Close All
 core-tab-menu-reveal-in-tree = Reveal in File Tree
+
+core-recommend-message = Install the { $name } extension for { $language } files?
+core-recommend-install = Install
+core-recommend-never = Don't show again

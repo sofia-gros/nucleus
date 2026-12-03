@@ -269,6 +269,8 @@ core-settings-item-editor-indent-guides = インデントの線
 core-settings-item-editor-indent-guides-description = インデントの深さごとに縦線を引きます。
 core-settings-item-check-extension-updates = 拡張機能の更新を確かめる
 core-settings-item-check-extension-updates-description = 起動したときに、入れた拡張機能の新しい版があるか確かめます。
+core-settings-item-recommend-extensions = 拡張機能を勧める
+core-settings-item-recommend-extensions-description = 開いたファイルを扱う拡張機能が入っていなければ、インストールを勧めます。
 core-settings-item-extensions-registry = 拡張機能の一覧の場所
 core-settings-item-extensions-registry-description = 拡張機能を探す index.json。空にすると公式の一覧を使います。
 core-settings-files = ファイル
@@ -521,3 +523,7 @@ core-tab-menu-close-right = 右側を閉じる
 core-tab-menu-close-saved = 保存済みを閉じる
 core-tab-menu-close-all = すべて閉じる
 core-tab-menu-reveal-in-tree = ファイルの木で見せる
+
+core-recommend-message = { $language } のファイルを扱う拡張機能「{ $name }」をインストールしますか？
+core-recommend-install = インストール
+core-recommend-never = 今後表示しない

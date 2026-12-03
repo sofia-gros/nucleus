@@ -325,6 +325,33 @@ pub struct LanguageContribution {
     pub injection_languages: Vec<String>,
 }
 
+impl Manifest {
+    /// 拡張機能の種類（ストアの絞り込みに使う）。宣言している中身から決める。
+    pub fn categories(&self) -> Vec<&'static str> {
+        let c = &self.contributes;
+        let mut out = Vec::new();
+        if !c.languages.is_empty() {
+            out.push("language");
+        }
+        if !c.language_servers.is_empty() {
+            out.push("language-server");
+        }
+        if !c.snippets.is_empty() {
+            out.push("snippets");
+        }
+        if !self.themes.is_empty() {
+            out.push("theme");
+        }
+        if !self.icon_themes.is_empty() {
+            out.push("icons");
+        }
+        if self.locale.is_some() {
+            out.push("locale");
+        }
+        out
+    }
+}
+
 impl LanguageContribution {
     /// 画面に出す名前。
     pub fn title(&self) -> String {
