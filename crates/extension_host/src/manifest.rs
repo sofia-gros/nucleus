@@ -89,6 +89,9 @@ pub struct Contributes {
     /// デバッグアダプターの起動方法と、最初の起動構成（`debug: [adapters]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub debuggers: Vec<DebuggerContribution>,
+    /// テストの探し方・動かし方・結果の読み方（`test: [runners]` と `process: [<コマンド>]`）。
+    #[serde(default)]
+    pub test_runners: Vec<TestRunnerContribution>,
     /// スニペット（`language` 権限の `snippets`、VS Code と同じ形の JSON）。補完に出す。
     #[serde(default)]
     pub snippets: Vec<SnippetContribution>,
@@ -379,6 +382,9 @@ impl Manifest {
         if !c.debuggers.is_empty() {
             out.push("debugger");
         }
+        if !c.test_runners.is_empty() {
+            out.push("testing");
+        }
         if !self.themes.is_empty() || !self.syntax_themes.is_empty() {
             out.push("theme");
         }
@@ -448,6 +454,87 @@ pub struct DebuggerContribution {
     pub configurations: Vec<serde_json::Value>,
 }
 
+/// テストの探し方と動かし方（Test の画面は Core）。WASM は要らない。
+///
+/// テストはファイルの中身を正規表現で探す（`name` の組が名前）。`suites`（class・describe・mod など）に
+/// 当たった行よりインデントが深いテストは、そのまとまりの中。動かすときの引数では、`${file}`（プロジェクトからの
+/// 相対パス、`/` 区切り）・`${name}`・`${id}`（まとまりと名前を `::` でつないだもの）・`${fullName}`（空白で
+/// つないだもの）・`${dir}`（ファイルのあるフォルダ、頭なら `.`）・`${workspaceFolder}` を置き換える。結果は出力（標準出力と標準エラー）を行ごとに `results` の
+/// 正規表現で読む。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestRunnerContribution {
+    pub id: String,
+    /// 画面に出す名前（例: `pytest`）。
+    pub label: String,
+    /// テストのファイル名のパターン（`test_*.py`・`*.test.js`）。`/` を含むならプロジェクトからの相対パスと比べる。
+    pub patterns: Vec<String>,
+    /// テストを見つける正規表現。複数行にまたがってよい（`#\[test\]\s*fn (?P<name>\w+)`）。
+    pub tests: Vec<String>,
+    #[serde(default)]
+    pub suites: Vec<String>,
+    pub command: String,
+    /// すべてのテストを動かす引数。
+    pub run_all: Vec<String>,
+    /// 1つのファイルのテストを動かす引数。
+    pub run_file: Vec<String>,
+    /// 1つのテストを動かす引数（無ければファイルごと動かす）。
+    #[serde(default)]
+    pub run_test: Option<Vec<String>>,
+    pub results: TestResultPatterns,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestResultPatterns {
+    /// 通ったテストの行（`name` の組がテストの名前か `${id}` の形）。
+    pub passed: String,
+    pub failed: String,
+    #[serde(default)]
+    pub skipped: Option<String>,
+}
+
+impl TestRunnerContribution {
+    /// プロジェクトからの相対パス（`/` 区切り）が、テストのファイルか。
+    pub fn matches(&self, rel: &str) -> bool {
+        let rel = rel.to_ascii_lowercase();
+        let name = rel.rsplit('/').next().unwrap_or(&rel);
+        self.patterns.iter().any(|p| {
+            let p = p.to_ascii_lowercase();
+            if p.contains('/') {
+                glob(&p, &rel)
+            } else {
+                glob(&p, name)
+            }
+        })
+    }
+
+    /// 正規表現の誤り（`name` の組が無いものも）。
+    fn regex_errors(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut check = |what: &str, src: &str| match regex::Regex::new(src) {
+            Ok(r) if r.capture_names().any(|n| n == Some("name")) => {}
+            Ok(_) => out.push(format!(
+                "テストの `{}` の {what} `{src}` に `(?P<name>…)` が無い",
+                self.id
+            )),
+            Err(e) => out.push(format!("テストの `{}` の {what} `{src}` が読めない: {e}", self.id)),
+        };
+        for t in &self.tests {
+            check("tests", t);
+        }
+        for t in &self.suites {
+            check("suites", t);
+        }
+        check("results.passed", &self.results.passed);
+        check("results.failed", &self.results.failed);
+        if let Some(sk) = &self.results.skipped {
+            check("results.skipped", sk);
+        }
+        out
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguageServerContribution {
@@ -509,6 +596,7 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "formatters", false),
     ("language", "snippets", false),
     ("debug", "adapters", true),
+    ("test", "runners", false),
     ("editor", "read", false),
     ("editor", "edit", true),
     ("editor", "decorate", false),
@@ -838,6 +926,25 @@ impl Manifest {
             "contributes.debuggers",
             &mut errors,
         );
+        need(
+            !self.contributes.test_runners.is_empty(),
+            "test",
+            "runners",
+            "contributes.test_runners",
+            &mut errors,
+        );
+        for t in &self.contributes.test_runners {
+            if !self.has("process", &t.command) {
+                errors.push(format!(
+                    "テストの `{}` を動かすには `process: [{}]` の権限が必要",
+                    t.id, t.command
+                ));
+            }
+            if t.patterns.is_empty() || t.tests.is_empty() {
+                errors.push(format!("テストの `{}` には patterns と tests が必要", t.id));
+            }
+            errors.extend(t.regex_errors());
+        }
         if self.has("debug", "adapters") {
             for d in &self.contributes.debuggers {
                 if !self.has("process", &d.command) {
@@ -905,6 +1012,34 @@ main: claude.wasm
         assert!(e.iter().any(|e| e.contains("process: [python3]")), "{e:?}");
         let e = Manifest::from_yaml(&yaml("process: [python3]")).unwrap().validate();
         assert!(e.iter().any(|e| e.contains("debug: [adapters]")), "{e:?}");
+    }
+
+    #[test]
+    fn test_runners_need_permissions_and_named_patterns() {
+        let yaml = |perms: &str, test: &str| {
+            format!(
+                "id: a.py\nname: n\nversion: 1.0.0\npublisher: a\npermissions: {{ {perms} }}\n\
+                 contributes:\n  test_runners:\n    - id: pytest\n      label: pytest\n\
+                 \x20     patterns: [test_*.py, \"tests/**/*_check.py\"]\n      tests: ['{test}']\n\
+                 \x20     suites: ['^\\s*class (?P<name>Test\\w+)']\n      command: python3\n\
+                 \x20     run_all: [-m, pytest]\n      run_file: [-m, pytest, \"${{file}}\"]\n\
+                 \x20     results: {{ passed: '(?P<name>\\S+) PASSED', failed: '(?P<name>\\S+) FAILED' }}\n"
+            )
+        };
+        let ok = "^\\s*def (?P<name>test_\\w+)";
+        let m = Manifest::from_yaml(&yaml("test: [runners], process: [python3]", ok)).unwrap();
+        assert!(m.validate().is_empty(), "{:?}", m.validate());
+        let t = &m.contributes.test_runners[0];
+        assert!(t.matches("pkg/test_math.py") && t.matches("tests/a/b_check.py") && !t.matches("math.py"));
+        assert!(m.categories().contains(&"testing"));
+        let e = Manifest::from_yaml(&yaml("test: [runners]", ok)).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("process: [python3]")), "{e:?}");
+        let e = Manifest::from_yaml(&yaml("process: [python3]", ok)).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("test: [runners]")), "{e:?}");
+        let e = Manifest::from_yaml(&yaml("test: [runners], process: [python3]", "def (test_\\w+)"))
+            .unwrap()
+            .validate();
+        assert!(e.iter().any(|e| e.contains("(?P<name>")), "{e:?}");
     }
 
     #[test]

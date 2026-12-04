@@ -569,3 +569,19 @@ core-debug-launch-json-error = { $file } を読めません: { $error }
 core-debug-failed = デバッグを始められませんでした: { $error }
 core-debug-console-title = デバッグ: { $name }
 core-debug-exited = プログラムが終わりました（終了コード { $code }）
+
+# テスト
+core-panel-test = テスト
+core-command-test-run-all = テスト: すべて動かす
+core-command-test-run-file = テスト: このファイルのテストを動かす
+core-command-test-run-at-cursor = テスト: カーソルのテストを動かす
+core-test-run-all = すべて動かす
+core-test-run = 動かす
+core-test-refresh = 探し直す
+core-test-discovering = テストを探しています…
+core-test-running = 動かしています…
+core-test-summary = { $passed } 個 通った・{ $failed } 個 失敗
+core-test-no-runner = テストの拡張機能が入っていません。言語の拡張機能（Python など）を入れると、テストを探して動かせます。
+core-test-no-tests = テストが見つかりません。
+core-test-no-tests-in-file = このファイルにはテストがありません。
+core-test-output-title = テスト

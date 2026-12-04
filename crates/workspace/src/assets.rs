@@ -19,6 +19,8 @@ icon_assets!(pub NucleusIcons, [
     SquareCheck, FolderPlus, Hash, Braces, Undo2, Redo2, Eye, Smartphone, Monitor,
     // デバッグ。
     BugPlay, RotateCw, Redo, ArrowDownToDot, ArrowUpFromDot, CircleStop,
+    // テスト。
+    FlaskConical, LoaderCircle, CircleCheck, CircleSlash, CircleQuestionMark,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

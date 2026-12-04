@@ -17,6 +17,7 @@ i18n.workspace = true
 futures.workspace = true
 postcard.workspace = true
 semver = "1"
+regex.workspace = true
 remote = { workspace = true, features = ["gpui"] }
 # ここから下は native（ホスト側: WASM の実行、ファイルからの読み込み、ダウンロード）だけで使う。
 dirs = { workspace = true, optional = true }

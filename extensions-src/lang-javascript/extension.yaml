@@ -10,7 +10,8 @@ api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:
   language: [grammars, snippets, servers]
-  process: [typescript-language-server]
+  process: [node, typescript-language-server]
+  test: [runners]
 contributes:
   languages:
     - name: javascript
@@ -40,6 +41,8 @@ contributes:
     - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
     - { language: typescript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
     - { language: tsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
+  test_runners:
+    - {"id": "node-test", "label": "node --test", "patterns": ["*.test.js", "*.test.mjs", "*.test.cjs", "*.spec.js", "*.spec.mjs", "*.spec.cjs"], "tests": ["(?m)^[ \\t]*(?:it|test)(?:\\.only)?\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"], "suites": ["(?m)^[ \\t]*(?:describe|suite)\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"], "command": "node", "run_all": ["--test", "--test-reporter=spec"], "run_file": ["--test", "--test-reporter=spec", "${file}"], "run_test": ["--test", "--test-reporter=spec", "--test-name-pattern", "^${name}$", "${file}"], "results": {"passed": "^\\s*✔ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$", "failed": "^\\s*✖ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$", "skipped": "^\\s*﹣ (?P<name>.+?)(?: \\([\\d.]+m?s\\))? # SKIP"}}
   snippets:
     - { language: javascript, path: snippets/javascript.json }
     - { language: jsx, path: snippets/jsx.json }

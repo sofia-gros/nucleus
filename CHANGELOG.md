@@ -17,6 +17,11 @@
 - 色付けの文法: Java・Kotlin・C#・Lua・PHP・Ruby・SQL・PowerShell・ini（.cfg・.conf・.cnf・.properties・my.cnf など）・
   Makefile・CMake・diff。
 - 拡張機能が要る Nucleus の版を書ける（`nucleus: ">=1.2.0"`）。合わない版では入れる前に理由を出す。
+- テスト: 左のサイドバーの「テスト」に、プロジェクトのテストがファイル → まとまり（class・describe・mod）→ テストの
+  木で出る。すべて・ファイルごと・1 つずつ動かせ、通った・失敗・飛ばしたの印が付く。失敗したら出力パネルを開く。
+  コマンド「テスト: すべて動かす」「このファイルのテストを動かす」「カーソルのテストを動かす」。探し方・動かし方・
+  結果の読み方は拡張機能が宣言する（`contributes.test_runners`、`test: [runners]`、WASM は要らない）。
+  Python（pytest）・Go（go test）・Rust（cargo test）・JavaScript（node --test）の拡張機能に入れた。
 - 空白の印を VS Code と同じ 5 つから選べる（`editor.render_whitespace`: `none`・`boundary`・`selection`・`trailing`・
   `all`、既定は `selection`）。タブは `→`、空白は `·`。インデントの縦線はテーマの色（`highlight.editor.indent_guide`）で、
   カーソルのあるブロックの線は濃い色（`highlight.editor.indent_guide.active`）。

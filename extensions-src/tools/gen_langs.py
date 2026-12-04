@@ -151,6 +151,22 @@ L["javascript"] = dict(
     servers=[(l, "typescript-language-server", ["--stdio"]) for l in ["javascript", "jsx", "typescript", "tsx"]],
     # Deno のプロジェクトでは、Node.js / Bun / Deno の拡張機能の `deno lsp` に任せる。
     server_extra="unless_root_has: [deno.json, deno.jsonc]",
+    # テストは Node.js の組み込みのテストランナー（node --test）。結果は spec の書式で読む。
+    test_runners=[{
+        "id": "node-test", "label": "node --test",
+        "patterns": ["*.test.js", "*.test.mjs", "*.test.cjs", "*.spec.js", "*.spec.mjs", "*.spec.cjs"],
+        "tests": ["(?m)^[ \\t]*(?:it|test)(?:\\.only)?\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"],
+        "suites": ["(?m)^[ \\t]*(?:describe|suite)\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"],
+        "command": "node",
+        "run_all": ["--test", "--test-reporter=spec"],
+        "run_file": ["--test", "--test-reporter=spec", "${file}"],
+        "run_test": ["--test", "--test-reporter=spec", "--test-name-pattern", "^${name}$", "${file}"],
+        "results": {
+            "passed": "^\\s*✔ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$",
+            "failed": "^\\s*✖ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$",
+            "skipped": "^\\s*﹣ (?P<name>.+?)(?: \\([\\d.]+m?s\\))? # SKIP",
+        },
+    }],
     snippets={"javascript": js_common, "jsx": {**js_common, **react}, "typescript": {**js_common, **ts_extra}, "tsx": {**js_common, **ts_extra, **react, **react_ts}},
 )
 
@@ -258,6 +274,22 @@ L["python"] = dict(
              "cwd": "${workspaceFolder}", "console": "internalConsole", "justMyCode": True},
         ],
     }],
+    # テストは pytest（pip install pytest）。-v の「<パス>::<テスト> PASSED」を読む。
+    test_runners=[{
+        "id": "pytest", "label": "pytest",
+        "patterns": ["test_*.py", "*_test.py"],
+        "tests": ["(?m)^[ \\t]*(?:async[ \\t]+)?def[ \\t]+(?P<name>test\\w*)"],
+        "suites": ["(?m)^[ \\t]*class[ \\t]+(?P<name>Test\\w*)"],
+        "command": "python3",
+        "run_all": ["-m", "pytest", "-v"],
+        "run_file": ["-m", "pytest", "-v", "${file}"],
+        "run_test": ["-m", "pytest", "-v", "${file}::${id}"],
+        "results": {
+            "passed": "^(?P<name>\\S+::\\S+) PASSED",
+            "failed": "^(?P<name>\\S+::\\S+) FAILED",
+            "skipped": "^(?P<name>\\S+::\\S+) SKIPPED",
+        },
+    }],
     snippets={"python": {
         "Function": S("def", ["def ${1:name}(${2}) -> ${3:None}:", "\t${0:pass}"], "A function"),
         "Async function": S("adef", ["async def ${1:name}(${2}) -> ${3:None}:", "\t${0:pass}"], "An async function"),
@@ -279,6 +311,21 @@ L["go"] = dict(
     note="gopls（go install golang.org/x/tools/gopls@latest）を PATH から使う。",
     languages=[("go", ["go"], [])],
     servers=[("go", "gopls", [])],
+    # テストは go test -v の「--- PASS: TestX」を読む。動かすのはファイルのあるパッケージ。
+    test_runners=[{
+        "id": "go-test", "label": "go test",
+        "patterns": ["*_test.go"],
+        "tests": ["(?m)^func[ \\t]+(?P<name>Test\\w*)\\("],
+        "command": "go",
+        "run_all": ["test", "-v", "./..."],
+        "run_file": ["test", "-v", "./${dir}"],
+        "run_test": ["test", "-v", "./${dir}", "-run", "^${name}$"],
+        "results": {
+            "passed": "^\\s*--- PASS: (?P<name>\\S+)",
+            "failed": "^\\s*--- FAIL: (?P<name>\\S+)",
+            "skipped": "^\\s*--- SKIP: (?P<name>\\S+)",
+        },
+    }],
     snippets={"go": {
         "Main": S("main", ["package main", "", "import \"fmt\"", "", "func main() {", "\tfmt.Println(${0:\"hello\"})", "}"], "A main package"),
         "Function": S("func", ["func ${1:name}(${2}) ${3:error} {", "\t$0", "}"], "A function"),
@@ -601,7 +648,8 @@ for key, d in L.items():
     has_snippets = any(d["snippets"].values())
     perms_lang = ["grammars"] + (["snippets"] if has_snippets else []) + (["servers"] if d["servers"] else [])
     debuggers = d.get("debuggers", [])
-    commands = sorted({s[1] for s in d["servers"]} | {x["command"] for x in debuggers})
+    test_runners = d.get("test_runners", [])
+    commands = sorted({s[1] for s in d["servers"]} | {x["command"] for x in debuggers} | {x["command"] for x in test_runners})
     lines = [
         f"# {d['name']} のサポート（公式）。{d['note']}",
         "# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、",
@@ -620,6 +668,8 @@ for key, d in L.items():
         lines.append(f"  process: [{', '.join(commands)}]")
     if debuggers:
         lines.append("  debug: [adapters]")
+    if test_runners:
+        lines.append("  test: [runners]")
     lines.append("contributes:")
     lines.append("  languages:")
     for name, exts, files in d["languages"]:
@@ -658,6 +708,10 @@ for key, d in L.items():
         # JSON は YAML としても読める（`${file}` などをそのまま書ける）。
         lines.append("  debuggers:")
         for x in debuggers:
+            lines.append(f"    - {json.dumps(x, ensure_ascii=False)}")
+    if test_runners:
+        lines.append("  test_runners:")
+        for x in test_runners:
             lines.append(f"    - {json.dumps(x, ensure_ascii=False)}")
     if has_snippets:
         lines.append("  snippets:")

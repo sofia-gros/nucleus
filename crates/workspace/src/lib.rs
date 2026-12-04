@@ -56,6 +56,7 @@ mod session;
 mod settings_page;
 mod settings_sync;
 mod tab_menu;
+mod testing;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -379,6 +380,8 @@ pub struct Workspace {
     /// デバッグ（DAP）の状態とパネル。
     debug: debug::Debug,
     debug_panel: Entity<debug::panel::DebugPanel>,
+    testing: testing::Testing,
+    test_panel: Entity<testing::panel::TestPanel>,
     search: Entity<search_panel::SearchPanel>,
     last_saved_session: Option<session::Session>,
     _settings_task: Option<Task<()>>,
@@ -404,6 +407,8 @@ impl Workspace {
         let debug_panel = cx.new(|cx| debug::panel::DebugPanel::new(window, cx));
         let debug_view = panel_handle(debug_panel.clone());
         let debug_handle = Some(debug_view.clone());
+        let test_panel = cx.new(testing::panel::TestPanel::new);
+        let test_view = panel_handle(test_panel.clone());
         let dock_area = cx.new(|cx| {
             let skin = DockSkin::new(cx);
             skin_handle = Some(skin.clone());
@@ -428,7 +433,10 @@ impl Workspace {
             let (primary, secondary) = side_bars(cx);
             area.set_dock(
                 primary,
-                DockLayout::tabs().panel_view(project_handle, cx).panel_view(search, cx),
+                DockLayout::tabs()
+                    .panel_view(project_handle, cx)
+                    .panel_view(search, cx)
+                    .panel_view(test_view, cx),
                 window,
                 cx,
             );
@@ -498,6 +506,11 @@ impl Workspace {
             &debug_panel,
             window,
             |this, _, e: &debug::panel::DebugPanelEvent, window, cx| this.on_debug_panel_event(e, window, cx),
+        ));
+        subs.push(cx.subscribe_in(
+            &test_panel,
+            window,
+            |this, _, e: &testing::panel::TestPanelEvent, window, cx| this.on_test_panel_event(e, window, cx),
         ));
         subs.push(cx.subscribe_in(
             &problems_panel,
@@ -590,6 +603,8 @@ impl Workspace {
             outline_task: None,
             debug: Default::default(),
             debug_panel,
+            testing: Default::default(),
+            test_panel,
             search: search_panel,
             last_saved_session: None,
             _settings_task: None,
@@ -628,6 +643,7 @@ impl Workspace {
                 cx,
             );
             self.watch_settings(window, cx);
+            self.discover_tests(cx);
             self.save_session(cx);
         } else {
             if self.project.read(cx).root().is_none()
@@ -763,6 +779,8 @@ impl Workspace {
                     }
                     this.lsp_saved(&path);
                     this.refresh_diff_base(panel, cx);
+                    let text = panel.read(cx).text(cx);
+                    this.test_file_saved(&path, &text, cx);
                     this.extension_file_saved(&path, cx);
                     cx.notify();
                 }
@@ -908,6 +926,8 @@ impl Workspace {
             }
             // デバッガーの拡張機能が入ったら、ブレークポイントの列を出す。
             self.refresh_breakpoint_marks(cx);
+            // テストの拡張機能が入ったら、テストを探す。
+            self.discover_tests(cx);
             for path in std::mem::take(&mut self.pending_custom) {
                 self.open_file(path, window, cx);
             }
@@ -1446,6 +1466,19 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| this.show_outline(window, cx)))
+            .on_action(cx.listener(|this, _: &testing::RunAllTests, window, cx| {
+                this.run_tests(testing::panel::Scope::All, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &testing::RunTestsInFile, window, cx| {
+                    this.run_tests_in_active(false, window, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &testing::RunTestAtCursor, window, cx| {
+                    this.run_tests_in_active(true, window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &debug::StartOrContinue, window, cx| {
                 this.debug_command(debug::panel::Command::Continue, window, cx)
             }))

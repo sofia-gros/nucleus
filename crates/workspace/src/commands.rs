@@ -69,6 +69,15 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.debug-toggle-breakpoint", IconName::CircleDot, || {
             Box::new(crate::debug::ToggleBreakpoint)
         }),
+        c("core.command.test-run-all", IconName::FlaskConical, || {
+            Box::new(crate::testing::RunAllTests)
+        }),
+        c("core.command.test-run-file", IconName::FlaskConical, || {
+            Box::new(crate::testing::RunTestsInFile)
+        }),
+        c("core.command.test-run-at-cursor", IconName::FlaskConical, || {
+            Box::new(crate::testing::RunTestAtCursor)
+        }),
         c("core.command.find-workspace-symbol", IconName::Search, || {
             Box::new(crate::FindWorkspaceSymbol)
         }),

@@ -604,3 +604,19 @@ core-debug-launch-json-error = Cannot read { $file }: { $error }
 core-debug-failed = Could not start debugging: { $error }
 core-debug-console-title = Debug: { $name }
 core-debug-exited = The program exited (exit code { $code })
+
+# Testing
+core-panel-test = Testing
+core-command-test-run-all = Test: Run All Tests
+core-command-test-run-file = Test: Run Tests in Current File
+core-command-test-run-at-cursor = Test: Run Test at Cursor
+core-test-run-all = Run all
+core-test-run = Run
+core-test-refresh = Refresh tests
+core-test-discovering = Looking for tests…
+core-test-running = Running…
+core-test-summary = { $passed } passed, { $failed } failed
+core-test-no-runner = No testing extension is installed. Install a language extension with tests (such as Python) to find and run tests.
+core-test-no-tests = No tests found.
+core-test-no-tests-in-file = This file has no tests.
+core-test-output-title = Tests

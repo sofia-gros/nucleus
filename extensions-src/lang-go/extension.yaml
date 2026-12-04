@@ -10,7 +10,8 @@ api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:
   language: [grammars, snippets, servers]
-  process: [gopls]
+  process: [go, gopls]
+  test: [runners]
 contributes:
   languages:
     - name: go
@@ -20,5 +21,7 @@ contributes:
       block_comment: ["/*", "*/"]
   language_servers:
     - { language: go, command: gopls }
+  test_runners:
+    - {"id": "go-test", "label": "go test", "patterns": ["*_test.go"], "tests": ["(?m)^func[ \\t]+(?P<name>Test\\w*)\\("], "command": "go", "run_all": ["test", "-v", "./..."], "run_file": ["test", "-v", "./${dir}"], "run_test": ["test", "-v", "./${dir}", "-run", "^${name}$"], "results": {"passed": "^\\s*--- PASS: (?P<name>\\S+)", "failed": "^\\s*--- FAIL: (?P<name>\\S+)", "skipped": "^\\s*--- SKIP: (?P<name>\\S+)"}}
   snippets:
     - { language: go, path: snippets/go.json }

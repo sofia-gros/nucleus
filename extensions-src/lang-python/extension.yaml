@@ -12,6 +12,7 @@ permissions:
   language: [grammars, snippets, servers]
   process: [pyright-langserver, python3]
   debug: [adapters]
+  test: [runners]
 contributes:
   languages:
     - name: python
@@ -22,5 +23,7 @@ contributes:
     - { language: python, command: pyright-langserver, args: ["--stdio"] }
   debuggers:
     - {"type": "debugpy", "label": "Python (debugpy)", "languages": ["python"], "command": "python3", "args": ["-m", "debugpy.adapter"], "configurations": [{"name": "Python: Current File", "request": "launch", "program": "${file}", "cwd": "${workspaceFolder}", "console": "internalConsole", "justMyCode": true}]}
+  test_runners:
+    - {"id": "pytest", "label": "pytest", "patterns": ["test_*.py", "*_test.py"], "tests": ["(?m)^[ \\t]*(?:async[ \\t]+)?def[ \\t]+(?P<name>test\\w*)"], "suites": ["(?m)^[ \\t]*class[ \\t]+(?P<name>Test\\w*)"], "command": "python3", "run_all": ["-m", "pytest", "-v"], "run_file": ["-m", "pytest", "-v", "${file}"], "run_test": ["-m", "pytest", "-v", "${file}::${id}"], "results": {"passed": "^(?P<name>\\S+::\\S+) PASSED", "failed": "^(?P<name>\\S+::\\S+) FAILED", "skipped": "^(?P<name>\\S+::\\S+) SKIPPED"}}
   snippets:
     - { language: python, path: snippets/python.json }

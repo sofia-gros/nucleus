@@ -1,6 +1,6 @@
 # Rust のサポート（公式）。言語サーバー（rust-analyzer）は PATH にあるものを使う。
 # 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
-# 1.1.0: スニペットを足した（Nucleus 1.2.0 から）。
+# 1.1.0: スニペットと、テスト（cargo test）を足した（Nucleus 1.2.0 から）。
 id: nucleus.lang-rust
 name: Rust
 version: 1.1.0
@@ -10,7 +10,8 @@ api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:
   language: [grammars, servers, snippets]
-  process: [rust-analyzer]
+  process: [cargo, rust-analyzer]
+  test: [runners]
 contributes:
   languages:
     - name: rust
@@ -19,5 +20,20 @@ contributes:
       block_comment: ["/*", "*/"]
   language_servers:
     - { language: rust, command: rust-analyzer }
+  # テストは cargo test。#[test] の付いた fn と、それを包む mod を探し、「test <パス> ... ok」を読む。
+  test_runners:
+    - id: cargo-test
+      label: cargo test
+      patterns: ["*.rs"]
+      tests: ['#\[(?:tokio::)?test(?:\([^)]*\))?\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(?P<name>\w+)']
+      suites: ['(?m)^[ \t]*(?:pub\s+)?mod\s+(?P<name>\w+)\s*\{']
+      command: cargo
+      run_all: [test]
+      run_file: [test]
+      run_test: [test, --, "${id}"]
+      results:
+        passed: '^test (?P<name>\S+) \.\.\. ok'
+        failed: '^test (?P<name>\S+) \.\.\. FAILED'
+        skipped: '^test (?P<name>\S+) \.\.\. ignored'
   snippets:
     - { language: rust, path: snippets/rust.json }
