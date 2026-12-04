@@ -95,6 +95,12 @@ pub struct Contributes {
     /// テストの探し方・動かし方・結果の読み方（`test: [runners]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub test_runners: Vec<TestRunnerContribution>,
+    /// プレビュー（`editor: [preview]`、画面は Core）。
+    #[serde(default)]
+    pub previews: Vec<PreviewContribution>,
+    /// 言語サーバーなしで作るアウトライン（`editor: [outline]`）。
+    #[serde(default)]
+    pub outlines: Vec<OutlineContribution>,
     /// スニペット（`language` 権限の `snippets`、VS Code と同じ形の JSON）。補完に出す。
     #[serde(default)]
     pub snippets: Vec<SnippetContribution>,
@@ -457,6 +463,86 @@ pub struct DebuggerContribution {
     pub configurations: Vec<serde_json::Value>,
 }
 
+/// プレビュー（画面は Core）。言語のファイルを、隣のタブに描いて見せる。編集すると描き直す。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewContribution {
+    /// プレビューする言語（`contributes.languages` の `name`）。
+    pub languages: Vec<String>,
+    /// 描き方。Core が描けるのは `markdown` と `html`。
+    pub format: String,
+}
+
+/// Core が描けるプレビューの形。
+pub const PREVIEW_FORMATS: &[&str] = &["markdown", "html"];
+
+/// 言語サーバーが無いときのアウトライン（記号の一覧）を、1 行ずつ正規表現で作る。WASM は要らない。
+///
+/// `name` の組が記号の名前。`level` の組があれば、その文字数で深さを決める（`###` なら 3 段目）。
+/// 無ければすべて 1 段目。`fences` の文字で始まる行は囲み（コードなど）の始まりと終わりで、中は数えない。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutlineContribution {
+    pub languages: Vec<String>,
+    pub patterns: Vec<String>,
+    #[serde(default)]
+    pub fences: Vec<String>,
+}
+
+/// アウトラインの 1 つの記号（行は 0 から、深さも 0 から）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutlineItem {
+    pub name: String,
+    pub depth: usize,
+    pub line: usize,
+}
+
+impl OutlineContribution {
+    fn regexes(&self) -> Vec<Result<regex::Regex, String>> {
+        self.patterns
+            .iter()
+            .map(|p| match regex::Regex::new(p) {
+                Ok(r) if r.capture_names().any(|n| n == Some("name")) => Ok(r),
+                Ok(_) => Err(format!("アウトラインの `{p}` に `(?P<name>…)` が無い")),
+                Err(e) => Err(format!("アウトラインの `{p}` が読めない: {e}")),
+            })
+            .collect()
+    }
+
+    /// 文章からアウトラインを作る。
+    pub fn items(&self, text: &str) -> Vec<OutlineItem> {
+        let regexes: Vec<_> = self.regexes().into_iter().flatten().collect();
+        let mut out = Vec::new();
+        let mut fenced = false;
+        for (line, l) in text.lines().enumerate() {
+            let t = l.trim_start();
+            if self.fences.iter().any(|f| t.starts_with(f.as_str())) {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            for r in &regexes {
+                let Some(c) = r.captures(l) else { continue };
+                let Some(name) = c.name("name").map(|m| m.as_str().trim()).filter(|n| !n.is_empty()) else {
+                    continue;
+                };
+                let depth = c
+                    .name("level")
+                    .map_or(0, |m| m.as_str().chars().count().saturating_sub(1));
+                out.push(OutlineItem {
+                    name: name.to_string(),
+                    depth,
+                    line,
+                });
+                break;
+            }
+        }
+        out
+    }
+}
+
 /// テストの探し方と動かし方（Test の画面は Core）。WASM は要らない。
 ///
 /// テストはファイルの中身を正規表現で探す（`name` の組が名前）。`suites`（class・describe・mod など）に
@@ -600,6 +686,8 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "snippets", false),
     ("debug", "adapters", true),
     ("test", "runners", false),
+    ("editor", "preview", false),
+    ("editor", "outline", false),
     ("editor", "read", false),
     ("editor", "edit", true),
     ("editor", "decorate", false),
@@ -936,6 +1024,38 @@ impl Manifest {
             "contributes.test_runners",
             &mut errors,
         );
+        need(
+            !self.contributes.previews.is_empty(),
+            "editor",
+            "preview",
+            "contributes.previews",
+            &mut errors,
+        );
+        for p in &self.contributes.previews {
+            if !PREVIEW_FORMATS.contains(&p.format.as_str()) {
+                errors.push(format!(
+                    "プレビューの format `{}` は描けない（{} のどれか）",
+                    p.format,
+                    PREVIEW_FORMATS.join("・")
+                ));
+            }
+            if p.languages.is_empty() {
+                errors.push("プレビューには languages が必要".to_string());
+            }
+        }
+        need(
+            !self.contributes.outlines.is_empty(),
+            "editor",
+            "outline",
+            "contributes.outlines",
+            &mut errors,
+        );
+        for o in &self.contributes.outlines {
+            if o.languages.is_empty() || o.patterns.is_empty() {
+                errors.push("アウトラインには languages と patterns が必要".to_string());
+            }
+            errors.extend(o.regexes().into_iter().filter_map(Result::err));
+        }
         for t in &self.contributes.test_runners {
             if !self.has("process", &t.command) {
                 errors.push(format!(
@@ -1043,6 +1163,35 @@ main: claude.wasm
             .unwrap()
             .validate();
         assert!(e.iter().any(|e| e.contains("(?P<name>")), "{e:?}");
+    }
+
+    #[test]
+    fn previews_and_outlines_are_declared() {
+        let yaml = |perms: &str, format: &str, pattern: &str| {
+            format!(
+                "id: a.md\nname: n\nversion: 1.0.0\npublisher: a\npermissions: {{ {perms} }}\n\
+                 contributes:\n  previews:\n    - {{ languages: [markdown], format: {format} }}\n\
+                 \x20 outlines:\n    - languages: [markdown]\n      patterns: ['{pattern}']\n\
+                 \x20     fences: [\"```\", \"~~~\"]\n"
+            )
+        };
+        let heading = "^\\s*(?P<level>#{1,6})\\s+(?P<name>.+?)(\\s+#+)?\\s*$";
+        let m = Manifest::from_yaml(&yaml("editor: [preview, outline]", "markdown", heading)).unwrap();
+        assert!(m.validate().is_empty(), "{:?}", m.validate());
+        let items = m.contributes.outlines[0].items("# A\ntext\n## B\n```\n# not a heading\n```\n### C ###\n#no");
+        let got: Vec<_> = items.iter().map(|i| (i.name.as_str(), i.depth, i.line)).collect();
+        assert_eq!(got, [("A", 0, 0), ("B", 1, 2), ("C", 2, 6)]);
+        let e = Manifest::from_yaml(&yaml("editor: [outline]", "markdown", heading))
+            .unwrap()
+            .validate();
+        assert!(e.iter().any(|e| e.contains("editor: [preview]")), "{e:?}");
+        let e = Manifest::from_yaml(&yaml("editor: [preview, outline]", "pdf", "^(x)"))
+            .unwrap()
+            .validate();
+        assert!(
+            e.iter().any(|e| e.contains("pdf")) && e.iter().any(|e| e.contains("(?P<name>")),
+            "{e:?}"
+        );
     }
 
     #[test]

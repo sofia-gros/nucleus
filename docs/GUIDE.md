@@ -30,7 +30,7 @@
 | 名前の変更 / 使われている場所 | F2 / Shift+F12 |
 | 次の問題 / 前の問題 | F8 / Shift+F8 |
 | 折り返しの切り替え | Alt+Z |
-| Markdown のプレビュー | Ctrl+Shift+V |
+| プレビュー（Markdown は Markdown の拡張機能を入れたとき） | Ctrl+Shift+V |
 | 行コメントの切り替え | Ctrl+/ |
 | 行を上下に移動 / 複製 / 削除 | Alt+↑↓ / Ctrl+Shift+D / Ctrl+Shift+K |
 | 文字を大きく / 小さく / 元に戻す | Ctrl+= / Ctrl+- / Ctrl+0 |

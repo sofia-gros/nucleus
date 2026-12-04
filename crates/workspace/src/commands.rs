@@ -87,8 +87,8 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
-        c("core.command.markdown-preview", IconName::FileCode, || {
-            Box::new(crate::OpenMarkdownPreview)
+        c("core.command.preview", IconName::FileCode, || {
+            Box::new(crate::OpenPreview)
         }),
         c("core.command.next-tab", IconName::ArrowDown, || {
             Box::new(crate::NextTab)

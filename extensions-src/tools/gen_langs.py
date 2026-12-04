@@ -408,10 +408,17 @@ L["lua"] = dict(
 )
 
 L["markdown"] = dict(
-    name="Markdown", desc="Markdown support via Marksman (links and headings: completion, go to definition, rename, broken-link errors), plus snippets.",
-    note="Marksman（brew install marksman、GitHub のリリースなど）を PATH から使う。",
+    name="Markdown", version="1.1.0", desc="Markdown support: preview (Ctrl+Shift+V), headings in the outline, Marksman (links and headings: completion, go to definition, rename, broken-link errors) and snippets.",
+    note="プレビューと見出しのアウトラインは宣言だけ（描くのは Core）。Marksman（brew install marksman、GitHub のリリースなど）を PATH から使う。",
     languages=[("markdown", ["md", "markdown", "mdx"], []), ("markdown_inline", [], [])],
     servers=[("markdown", "marksman", ["server"])],
+    previews=[{"languages": ["markdown"], "format": "markdown"}],
+    # 見出し（`#` の数で深さ）。コードの囲みの中は数えない。
+    outlines=[{
+        "languages": ["markdown"],
+        "patterns": [r"^\s{0,3}(?P<level>#{1,6})\s+(?P<name>.+?)(?:\s+#+)?\s*$"],
+        "fences": ["```", "~~~"],
+    }],
     snippets={"markdown": {
         "Code block": S(["code", "```"], ["```${1:rust}", "$0", "```"], "A fenced code block"),
         "Link": S("link", "[${1:text}](${2:url})", "A link"),
@@ -651,6 +658,8 @@ for key, d in L.items():
     perms_lang = ["grammars"] + (["snippets"] if has_snippets else []) + (["servers"] if d["servers"] else [])
     debuggers = d.get("debuggers", [])
     test_runners = d.get("test_runners", [])
+    previews = d.get("previews", [])
+    outlines = d.get("outlines", [])
     commands = sorted({s[1] for s in d["servers"]} | {x["command"] for x in debuggers} | {x["command"] for x in test_runners})
     lines = [
         f"# {d['name']} のサポート（公式）。{d['note']}",
@@ -658,7 +667,7 @@ for key, d in L.items():
         "# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。",
         f"id: {ext_id}",
         f"name: {d['name']}",
-        "version: 1.0.0",
+        f"version: {d.get('version', '1.0.0')}",
         "publisher: nucleus",
         f"description: {json.dumps(d['desc'])}",
         f"repository: {REPOSITORY}/lang-{key}",
@@ -673,6 +682,9 @@ for key, d in L.items():
         lines.append("  debug: [adapters]")
     if test_runners:
         lines.append("  test: [runners]")
+    editor_perms = (["preview"] if previews else []) + (["outline"] if outlines else [])
+    if editor_perms:
+        lines.append(f"  editor: [{', '.join(editor_perms)}]")
     lines.append("contributes:")
     lines.append("  languages:")
     for name, exts, files in d["languages"]:
@@ -716,6 +728,11 @@ for key, d in L.items():
         lines.append("  test_runners:")
         for x in test_runners:
             lines.append(f"    - {json.dumps(x, ensure_ascii=False)}")
+    for key, items in (("previews", previews), ("outlines", outlines)):
+        if items:
+            lines.append(f"  {key}:")
+            for x in items:
+                lines.append(f"    - {json.dumps(x, ensure_ascii=False)}")
     if has_snippets:
         lines.append("  snippets:")
     for lang, snips in d["snippets"].items():

@@ -37,12 +37,12 @@ mod grammars;
 mod keymap;
 mod language_support;
 mod lsp_actions;
-mod markdown_preview;
 mod menus;
 mod outline;
 mod output;
 mod palette;
 mod panels;
+mod preview;
 mod problems;
 mod project_actions;
 mod project_panel;
@@ -136,7 +136,7 @@ actions!(
         ToggleWordWrap,
         SaveAll,
         SaveAs,
-        OpenMarkdownPreview,
+        OpenPreview,
         NextTab,
         PreviousTab,
         NextProblem,
@@ -209,7 +209,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-s", SaveAs, Some(CONTEXT)),
-        KeyBinding::new("ctrl-shift-v", OpenMarkdownPreview, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-v", OpenPreview, Some(CONTEXT)),
         KeyBinding::new("ctrl-tab", NextTab, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(CONTEXT)),
         KeyBinding::new("ctrl-pagedown", NextTab, Some(CONTEXT)),
@@ -1515,7 +1515,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SaveAs, window, cx| this.save_as(window, cx)))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.cycle_tab(true, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.cycle_tab(false, window, cx)))
-            .on_action(cx.listener(|this, _: &OpenMarkdownPreview, window, cx| this.open_markdown_preview(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenPreview, window, cx| this.open_preview(window, cx)))
             .on_action(cx.listener(|this, _: &SaveAll, _, cx| {
                 for e in this.dirty_editors(cx) {
                     e.update(cx, |e, cx| e.save(cx).detach());

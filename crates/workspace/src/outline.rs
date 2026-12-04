@@ -1,6 +1,7 @@
 //! アウトライン（右のパネル）と、記号へ移動（Ctrl+Shift+O）・ワークスペースの記号を探す（Ctrl+T）。
 //!
-//! 記号は言語サーバー（documentSymbol / workspace/symbol）から。言語サーバーのない Markdown は見出しを出す。
+//! 記号は言語サーバー（documentSymbol / workspace/symbol）から。拡張機能が `contributes.outlines` で
+//! 正規表現のアウトラインを宣言した言語（Markdown の見出しなど）は、それを使う。
 
 use std::{path::PathBuf, time::Duration};
 
@@ -239,31 +240,30 @@ pub(crate) fn flatten(response: DocumentSymbolResponse) -> Vec<Symbol> {
     out
 }
 
-/// Markdown の見出し（`#` の数で深さ）。コードの囲みの中は数えない。
-pub(crate) fn markdown_headings(text: &str) -> Vec<Symbol> {
-    let mut out = Vec::new();
-    let mut fenced = false;
-    for (line, l) in text.lines().enumerate() {
-        let t = l.trim_start();
-        if t.starts_with("```") || t.starts_with("~~~") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            continue;
-        }
-        let level = t.chars().take_while(|c| *c == '#').count();
-        if (1..=6).contains(&level) && t[level..].starts_with(' ') {
-            out.push(Symbol {
-                name: t[level..].trim().trim_end_matches('#').trim().to_string(),
+/// 拡張機能が宣言したアウトライン（`contributes.outlines`）で記号を作る。その言語の宣言が無ければ `None`。
+pub(crate) fn declared_outline(language: &str, text: &str, cx: &App) -> Option<Vec<Symbol>> {
+    let store = extension_host::ExtensionStore::get(cx)?;
+    let outline = store.enabled().find_map(|e| {
+        e.manifest
+            .contributes
+            .outlines
+            .iter()
+            .find(|o| o.languages.iter().any(|l| l == language))
+            .cloned()
+    })?;
+    Some(
+        outline
+            .items(text)
+            .into_iter()
+            .map(|i| Symbol {
+                name: i.name,
                 detail: None,
                 kind: SymbolKind::STRING,
-                depth: level - 1,
-                position: Position::new(line as u32, 0),
-            });
-        }
-    }
-    out
+                depth: i.depth,
+                position: Position::new(i.line as u32, 0),
+            })
+            .collect(),
+    )
 }
 
 impl Workspace {
@@ -285,9 +285,8 @@ impl Workspace {
             let e = editor.read(cx);
             (e.path().to_path_buf(), e.file_name(), e.language().to_string())
         };
-        if language == "markdown" {
-            let heads = markdown_headings(&editor.read(cx).text(cx));
-            outline.update(cx, |o, cx| o.set(Some(name), Status::Ready, heads, cx));
+        if let Some(symbols) = declared_outline(&language, &editor.read(cx).text(cx), cx) {
+            outline.update(cx, |o, cx| o.set(Some(name), Status::Ready, symbols, cx));
             return;
         }
         let Some(doc) = self
@@ -468,18 +467,5 @@ impl Workspace {
                     .child(v_flex().children(rows)),
             )
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn markdown_headings_skip_code_blocks() {
-        let t = "# A\ntext\n## B\n```\n# not a heading\n```\n### C ###\n#no";
-        let h = markdown_headings(t);
-        let names: Vec<_> = h.iter().map(|s| (s.name.as_str(), s.depth, s.position.line)).collect();
-        assert_eq!(names, [("A", 0, 0), ("B", 1, 2), ("C", 2, 6)]);
     }
 }

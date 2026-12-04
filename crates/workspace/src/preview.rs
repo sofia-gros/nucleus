@@ -1,4 +1,7 @@
-//! Markdown のプレビュー（Ctrl+Shift+V）。右のパネルに、いまの Markdown のファイルを描く。編集すると描き直す。
+//! プレビュー（Ctrl+Shift+V）。いまのファイルを隣のタブに描く。編集すると描き直す。
+//!
+//! どの言語をどう描くかは拡張機能の `contributes.previews`（Markdown なら Markdown の拡張機能）。
+//! Core は描く仕組み（`markdown`・`html`）だけを持つ。
 
 use editor::{EditorEvent, EditorPanel};
 use gpui_kit::{
@@ -18,8 +21,10 @@ use theme::{Token, TokenColors as _};
 
 use crate::Workspace;
 
-pub struct MarkdownPreview {
+pub struct Preview {
     focus: FocusHandle,
+    /// 描き方（`markdown`・`html`）。
+    format: SharedString,
     name: SharedString,
     /// リンクの基準（Markdown のファイルのあるフォルダ）と、リンクを開く先。
     dir: std::path::PathBuf,
@@ -28,18 +33,24 @@ pub struct MarkdownPreview {
     _subscription: Subscription,
 }
 
-impl EventEmitter<PanelEvent> for MarkdownPreview {}
+impl EventEmitter<PanelEvent> for Preview {}
 
-impl MarkdownPreview {
-    fn new(editor: &Entity<EditorPanel>, workspace: gpui_kit::WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+impl Preview {
+    fn new(
+        editor: &Entity<EditorPanel>,
+        format: SharedString,
+        workspace: gpui_kit::WeakEntity<Workspace>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let sub = cx.subscribe(editor, |this, editor, e: &EditorEvent, cx| {
             if matches!(e, EditorEvent::Edited) {
                 this.text = editor.read(cx).text(cx).into();
                 cx.notify();
             }
         });
-        MarkdownPreview {
+        Preview {
             focus: cx.focus_handle(),
+            format,
             name: editor.read(cx).file_name(),
             dir: editor
                 .read(cx)
@@ -54,31 +65,31 @@ impl MarkdownPreview {
     }
 }
 
-impl Focusable for MarkdownPreview {
+impl Focusable for Preview {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl BasePanel for MarkdownPreview {
+impl BasePanel for Preview {
     fn panel_name(&self) -> &'static str {
-        "nucleus.markdown-preview"
+        "nucleus.preview"
     }
 }
 
-impl Panel for MarkdownPreview {
+impl Panel for Preview {
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
             .gap_2()
             .child(Icon::new(IconName::FileCode).small())
-            .child(cx.t_args("core.markdown.preview-title", &[("file", self.name.to_string().into())]))
+            .child(cx.t_args("core.preview.title", &[("file", self.name.to_string().into())]))
     }
 }
 
-impl Render for MarkdownPreview {
+impl Render for Preview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .id("markdown-preview")
+            .id("preview")
             .track_focus(&self.focus)
             .size_full()
             .overflow_y_scroll()
@@ -87,78 +98,92 @@ impl Render for MarkdownPreview {
             .text_color(cx.token(Token::Foreground))
             .child({
                 let (dir, workspace) = (self.dir.clone(), self.workspace.clone());
-                TextView::markdown("markdown-preview-text", self.text.clone()).on_link_click(
-                    move |url, _, window, cx| {
-                        // http(s) などは外で開く。それ以外（docs/2.md など）は、このファイルからの場所として開く。
-                        if url.contains("://") || url.starts_with("mailto:") {
-                            cx.open_url(url);
-                            return;
-                        }
-                        let target = url.split('#').next().unwrap_or_default();
-                        if target.is_empty() {
-                            return;
-                        }
-                        let target = percent_decode(target);
-                        let path = normalize(&dir.join(target));
-                        workspace.update(cx, |w, cx| w.open_link_target(path, window, cx)).ok();
-                    },
-                )
+                let view = if self.format.as_ref() == "html" {
+                    TextView::html("preview-text", self.text.clone())
+                } else {
+                    TextView::markdown("preview-text", self.text.clone())
+                };
+                view.on_link_click(move |url, _, window, cx| {
+                    // http(s) などは外で開く。それ以外（docs/2.md など）は、このファイルからの場所として開く。
+                    if url.contains("://") || url.starts_with("mailto:") {
+                        cx.open_url(url);
+                        return;
+                    }
+                    let target = url.split('#').next().unwrap_or_default();
+                    if target.is_empty() {
+                        return;
+                    }
+                    let target = percent_decode(target);
+                    let path = normalize(&dir.join(target));
+                    workspace.update(cx, |w, cx| w.open_link_target(path, window, cx)).ok();
+                })
             })
     }
 }
 
+/// その言語を描く形（有効な拡張機能の `contributes.previews` から）。無ければ `None`。
+fn preview_format(language: &str, cx: &App) -> Option<SharedString> {
+    let store = extension_host::ExtensionStore::get(cx)?;
+    store.enabled().find_map(|e| {
+        e.manifest
+            .contributes
+            .previews
+            .iter()
+            .find(|p| p.languages.iter().any(|l| l == language))
+            .map(|p| SharedString::from(p.format.clone()))
+    })
+}
+
 impl Workspace {
-    /// いまのエディタが Markdown なら、右にプレビューを開く。
-    pub(crate) fn open_markdown_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// いまのエディタの言語にプレビューがあれば、隣のタブに開く。
+    pub(crate) fn open_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else { return };
-        if editor.read(cx).language().as_ref() != "markdown" {
-            let msg = cx.t("core.markdown.not-markdown");
+        let language = editor.read(cx).language().to_string();
+        let Some(format) = preview_format(&language, cx) else {
+            let msg = cx.t("core.preview.unavailable");
             gpui_kit::component::WindowExt::push_notification(
                 window,
                 gpui_kit::component::notification::Notification::info(msg),
                 cx,
             );
             return;
-        }
+        };
         let workspace = cx.entity().downgrade();
-        let preview = cx.new(|cx| MarkdownPreview::new(&editor, workspace, cx));
+        let preview = cx.new(|cx| Preview::new(&editor, format, workspace, cx));
         // エディタと同じ並び（タブ）で開く。
         self.dock_area.update(cx, |a, cx| {
             a.add_panel_view(panel_handle(preview), DockPlacement::Center, None, window, cx)
         });
     }
 
-    /// プレビューのリンクの先を開く。Markdown ならそのプレビューも、ほかはエディタで。
+    /// プレビューのリンクの先を開く。その言語にもプレビューがあれば、それも開く。
     pub(crate) fn open_link_target(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let is_md = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "mdx"));
         self.open_file(path.clone(), window, cx);
-        if is_md {
-            // 開いて読み込みが済んでから、プレビューも開く。
-            cx.spawn_in(window, async move |this, cx| {
-                for _ in 0..50 {
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_millis(100))
-                        .await;
-                    let opened = this
-                        .update_in(cx, |this, window, cx| {
-                            let ready = this.editors.get(&path).and_then(|e| e.upgrade()).is_some();
-                            if ready {
-                                this.open_file(path.clone(), window, cx);
-                                this.open_markdown_preview(window, cx);
-                            }
-                            ready
-                        })
-                        .unwrap_or(true);
-                    if opened {
-                        break;
-                    }
+        // 開いて読み込みが済んでから、言語を見てプレビューも開く。
+        cx.spawn_in(window, async move |this, cx| {
+            for _ in 0..50 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let opened = this
+                    .update_in(cx, |this, window, cx| {
+                        let Some(editor) = this.editors.get(&path).and_then(|e| e.upgrade()) else {
+                            return false;
+                        };
+                        let language = editor.read(cx).language().to_string();
+                        if preview_format(&language, cx).is_some() {
+                            this.open_file(path.clone(), window, cx);
+                            this.open_preview(window, cx);
+                        }
+                        true
+                    })
+                    .unwrap_or(true);
+                if opened {
+                    break;
                 }
-            })
-            .detach();
-        }
+            }
+        })
+        .detach();
     }
 }
 
