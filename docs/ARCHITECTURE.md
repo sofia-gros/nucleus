@@ -138,6 +138,7 @@ main: claude.wasm              # コードを持たない Extension（テーマ�
 | `language.grammars` / `language.servers` / `language.formatters` / `language.snippets` | ファイルと言語の対応・文法 / 言語サーバーの起動 / フォーマッタ / スニペット | `servers` |
 | `editor.read` / `editor.edit` / `editor.decorate` | バッファの読み取り / 編集 / 診断・ヒント・ガター | `edit` |
 | `workspace.fs.read` / `workspace.fs.write` | ワークスペース内のファイル | `write` |
+| `debug.adapters` | デバッグアダプターの起動の宣言（`contributes.debuggers`。起動するコマンドは `process` にも書く） | ✓ |
 | `process: [cmd…]` | 外部コマンドの実行（コマンド名を列挙） | ✓ |
 | `network: [host…]` | 外部への通信（ホストを列挙） | ✓ |
 | `ui.panel.{left,right,bottom}` / `ui.tab` / `ui.overlay` / `ui.statusbar` / `ui.titlebar` / `ui.menu` | UI の追加 | |
@@ -254,6 +255,7 @@ l10n: l10n/                  # l10n/core.ftl, l10n/anthropic.claude.ftl …
 - **Search:** `grep-searcher` + `ignore` で、結果を少しずつ UI に流す。
 - **Terminal:** `alacritty_terminal` の VT 解釈と PTY（Windows は ConPTY）を使う。PTY の読み書きは alacritty の EventLoop が専用スレッドで行い、UI には更新の通知だけが届く（届いた分をまとめて1回描く）。描画は見えている行だけを、同じ見た目の文字をまとめて行う。全角文字は2マス幅に固定する。色は ANSI 16色と既定色をテーマの Token（`terminal.*`）から取り、256色の残りとプログラムが指定した 24bit 色は `theme` クレートの関数で変換する。
 - **LSP:** Core のクライアントとして実装する。どのサーバーをどう起動するかは、Extension（`language` 権限）が返す。
+- **Debug（DAP）:** `crates/dap` が Core のクライアント（要求と応答の対応付け、`initialize` → `launch` → `initialized` を待ってブレークポイントと `configurationDone`）。アダプターはホストが言語サーバーと同じ通り道（`LspStart` / `LspSend`、`Content-Length` の区切り）で動かすので、ブラウザ版とリモートでも同じに動く。どのアダプターをどう起動するかと最初の構成は、拡張機能の `contributes.debuggers: [{ type, label, languages, command, args, configurations }]`（`debug: [adapters]` と `process`）。起動構成はプロジェクトの `.nucleus/launch.json`（無ければ `.vscode/launch.json`、VS Code と同じ形で `${file}`・`${workspaceFolder}`・`${env:X}` などを置き換える）、無ければ開いているファイルの言語のデバッガーの構成。画面（副サイドバーのデバッグのパネル: 操作・コールスタック・変数・ブレークポイント・式の評価）、行番号の左のブレークポイント、止まった行の色、キー（F5・Shift+F5・Ctrl+Shift+F5・F6・F9・F10・F11・Shift+F11）は Core。デバッグコンソールは出力パネルの「デバッグ」。例: Python の拡張機能（debugpy）。
 - **Settings:** 既定 / ユーザー / ワークスペースの3層。JSON とスキーマで検証し、ホットリロードする。設定画面の項目名と説明も i18n キーで持つ。
 
 ---

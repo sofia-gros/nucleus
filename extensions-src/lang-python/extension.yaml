@@ -5,12 +5,13 @@ id: nucleus.lang-python
 name: Python
 version: 1.0.0
 publisher: nucleus
-description: "Python support via Pyright (type checking, completion, hover, go to definition, rename), plus snippets."
+description: "Python support via Pyright (type checking, completion, hover, go to definition, rename), debugging via debugpy, plus snippets."
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:
   language: [grammars, snippets, servers]
-  process: [pyright-langserver]
+  process: [pyright-langserver, python3]
+  debug: [adapters]
 contributes:
   languages:
     - name: python
@@ -19,5 +20,7 @@ contributes:
       line_comment: "#"
   language_servers:
     - { language: python, command: pyright-langserver, args: ["--stdio"] }
+  debuggers:
+    - {"type": "debugpy", "label": "Python (debugpy)", "languages": ["python"], "command": "python3", "args": ["-m", "debugpy.adapter"], "configurations": [{"name": "Python: Current File", "request": "launch", "program": "${file}", "cwd": "${workspaceFolder}", "console": "internalConsole", "justMyCode": true}]}
   snippets:
     - { language: python, path: snippets/python.json }

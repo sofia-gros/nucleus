@@ -3,6 +3,12 @@
 ## 1.2.0（未リリース）
 
 ### 足したこと
+- デバッグ（DAP）: 行番号の左（か F9）でブレークポイントを置き、F5 で始めると止まった行に色が付き、副サイドバーの
+  デバッグのパネルにコールスタック・変数（開いて中を見られる）・ブレークポイントが出る。続ける・ステップ（F10・F11・
+  Shift+F11）・一時停止・やり直す・止める、止まっているところでの式の評価（結果は出力パネルの「デバッグ」）。
+  起動構成は `.nucleus/launch.json`（または `.vscode/launch.json`）、無ければ言語の拡張機能の構成。
+  アダプターは拡張機能が宣言する（`contributes.debuggers`、`debug: [adapters]`）。Python の拡張機能は debugpy で
+  デバッグできる（`pip install debugpy`）。
 - 言語の拡張機能（一覧から入れる）: YAML・TOML・INI / Config・PowerShell・JavaScript / TypeScript・Java・HTML・
   CSS / SCSS・JSON・Python・Go・C / C++・Shell Script・Lua・Markdown。言語サーバー（PATH にあるもの）とスニペット。
   Rust（1.1.0）と Mod Tools（1.1.0、Sunrise `sr-`・Horizon `hz-`・PlutoLib `pl-`）にもスニペット。

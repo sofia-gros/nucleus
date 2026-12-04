@@ -86,6 +86,9 @@ pub struct Contributes {
     /// 言語サーバーの起動方法（`language` 権限の `servers`）。
     #[serde(default)]
     pub language_servers: Vec<LanguageServerContribution>,
+    /// デバッグアダプターの起動方法と、最初の起動構成（`debug: [adapters]` と `process: [<コマンド>]`）。
+    #[serde(default)]
+    pub debuggers: Vec<DebuggerContribution>,
     /// スニペット（`language` 権限の `snippets`、VS Code と同じ形の JSON）。補完に出す。
     #[serde(default)]
     pub snippets: Vec<SnippetContribution>,
@@ -342,6 +345,9 @@ impl Manifest {
         if !c.snippets.is_empty() {
             out.push("snippets");
         }
+        if !c.debuggers.is_empty() {
+            out.push("debugger");
+        }
         if !self.themes.is_empty() || !self.syntax_themes.is_empty() {
             out.push("theme");
         }
@@ -387,6 +393,28 @@ pub struct SnippetContribution {
     pub language: String,
     /// マニフェストからの相対パス。
     pub path: String,
+}
+
+/// デバッガー（DAP のアダプター）。`.nucleus/launch.json`（または `.vscode/launch.json`）の
+/// 起動構成の `type` がこの `type` のとき、このアダプターを使う。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DebuggerContribution {
+    /// 起動構成の `type`（例: `debugpy`）。
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// 画面に出す名前（例: `Python (debugpy)`）。
+    pub label: String,
+    /// 対象の言語名（launch.json が無いとき、開いているファイルの言語で選ぶ）。
+    #[serde(default)]
+    pub languages: Vec<String>,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// launch.json が無いときに使う起動構成（`name`・`request` と、アダプターへそのまま渡す欄）。
+    /// `${file}`・`${workspaceFolder}` などは Nucleus が置き換える。
+    #[serde(default)]
+    pub configurations: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -449,6 +477,7 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "servers", true),
     ("language", "formatters", false),
     ("language", "snippets", false),
+    ("debug", "adapters", true),
     ("editor", "read", false),
     ("editor", "edit", true),
     ("editor", "decorate", false),
@@ -720,6 +749,23 @@ impl Manifest {
                 errors.push(format!("Token `{key}` は `{}.` で始める", self.id));
             }
         }
+        need(
+            !self.contributes.debuggers.is_empty(),
+            "debug",
+            "adapters",
+            "contributes.debuggers",
+            &mut errors,
+        );
+        if self.has("debug", "adapters") {
+            for d in &self.contributes.debuggers {
+                if !self.has("process", &d.command) {
+                    errors.push(format!(
+                        "デバッグアダプター `{}` を起動するには `process: [{}]` の権限が必要",
+                        d.command, d.command
+                    ));
+                }
+            }
+        }
         if self.has("language", "servers") {
             for s in &self.contributes.language_servers {
                 if !self.has("process", &s.command) {
@@ -756,6 +802,28 @@ contributes:
     - { id: claude.ask, title: "%cmd.ask%", key: "ctrl-alt-c" }
 main: claude.wasm
 "##;
+
+    #[test]
+    fn debuggers_need_the_debug_and_process_permissions() {
+        let yaml = |perms: &str| {
+            format!(
+                "id: a.py\nname: n\nversion: 1.0.0\npublisher: a\npermissions: {{ {perms} }}\n\
+                 contributes:\n  debuggers:\n    - type: debugpy\n      label: Python\n      languages: [python]\n\
+                 \x20     command: python3\n      args: [-m, debugpy.adapter]\n\
+                 \x20     configurations: [{{ name: Current File, request: launch, program: \"${{file}}\" }}]\n"
+            )
+        };
+        let m = Manifest::from_yaml(&yaml("debug: [adapters], process: [python3]")).unwrap();
+        assert!(m.validate().is_empty(), "{:?}", m.validate());
+        let d = &m.contributes.debuggers[0];
+        assert_eq!((d.kind.as_str(), d.command.as_str()), ("debugpy", "python3"));
+        assert_eq!(d.configurations[0]["program"], "${file}");
+        assert!(m.categories().contains(&"debugger"));
+        let e = Manifest::from_yaml(&yaml("debug: [adapters]")).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("process: [python3]")), "{e:?}");
+        let e = Manifest::from_yaml(&yaml("process: [python3]")).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("debug: [adapters]")), "{e:?}");
+    }
 
     #[test]
     fn servers_can_depend_on_the_project() {

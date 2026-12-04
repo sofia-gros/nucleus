@@ -17,6 +17,8 @@ icon_assets!(pub NucleusIcons, [
     ArrowDownToLine, Eraser, Hammer, Rocket, Blocks, Box, Sparkles, Code, WandSparkles, Layers, Plus, Trash,
     Square, MousePointer2, Type, ToggleLeft, SlidersHorizontal, LayoutTemplate, PanelTop, Bug, Circle, CircleDot,
     SquareCheck, FolderPlus, Hash, Braces, Undo2, Redo2, Eye, Smartphone, Monitor,
+    // デバッグ。
+    BugPlay, RotateCw, Redo, ArrowDownToDot, ArrowUpFromDot, CircleStop,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

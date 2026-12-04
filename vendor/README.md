@@ -43,3 +43,8 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 （追加）スニペット: gpui-base の `src/input/editor/lsp/snippet.rs`（`$1`・`${1:名前}`・`${1|a,b|}`・`$0`・変数を外し、インデントを
 そろえ、最初に打つところを返す）と、`src/input/editor/lsp/overlay.rs` の `insert_completion` で、`InsertTextFormat::SNIPPET` の候補を
 それで展開して、最初のところを選ぶ。
+
+（追加）デバッグのブレークポイントの列: gpui-base の `src/input/base/state.rs` に `set_breakpoint_gutter`（行番号の左に
+丸の列を出す）・`set_breakpoint_marks`（行・色・薄く描くか）と `GutterClickEvent`（列を押した行）。`src/input/base/element.rs`
+の `layout_breakpoints` が丸を描き、列の上の押下を先に受け取る。gpui-component の `src/input/mod.rs` で
+`GutterClickEvent` も外へ出す。

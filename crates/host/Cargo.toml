@@ -27,6 +27,7 @@ alacritty_terminal = "0.26"
 [dev-dependencies]
 tempfile.workspace = true
 lsp.workspace = true
+dap.workspace = true
 
 [lints]
 workspace = true

@@ -281,6 +281,11 @@ impl ExtensionStore {
         self.enabled().flat_map(|e| e.icon_themes.iter())
     }
 
+    /// 有効な Extension が宣言したデバッガー（DAP のアダプター）。
+    pub fn debuggers(&self) -> impl Iterator<Item = &crate::manifest::DebuggerContribution> {
+        self.enabled().flat_map(|e| e.manifest.contributes.debuggers.iter())
+    }
+
     /// 有効な Extension が提供する syntax テーマ。
     pub fn syntax_themes(&self) -> impl Iterator<Item = &theme::SyntaxTheme> {
         self.enabled().flat_map(|e| e.syntax_themes.iter())

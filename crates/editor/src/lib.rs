@@ -1,6 +1,7 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
 mod coedit;
+mod debug_marks;
 mod line_ops;
 pub use coedit::peer_color;
 pub use line_ops::{DeleteLine, DuplicateLine, MoveLineDown, MoveLineUp, ToggleComment};
@@ -120,6 +121,8 @@ pub enum EditorEvent {
     Deactivated,
     /// 未保存のタブの × が押された（保存するかを聞いてから閉じる）。
     CloseRequested,
+    /// 行番号の左（ブレークポイントの列）が押された（0 から数えた行）。
+    BreakpointClicked(usize),
 }
 
 pub struct EditorPanel {
@@ -140,6 +143,8 @@ pub struct EditorPanel {
     side: Vec<gpui_kit::AnyView>,
     /// 行番号の横の変更の印。
     quick_diff: quick_diff::QuickDiff,
+    /// デバッグの印（止まっている行）。
+    debug_marks: debug_marks::DebugMarks,
     /// 中身から推し量ったインデント（`editor.detect_indentation`）。設定より優先する。
     detected_indent: Option<TabSize>,
     /// 自動保存の待ち。
@@ -208,6 +213,13 @@ impl EditorPanel {
                 }
                 _ => {}
             }),
+            // 行番号の左（ブレークポイントの列）が押された。
+            cx.subscribe(
+                &state,
+                |_, _, event: &gpui_kit::component::input::GutterClickEvent, cx| {
+                    cx.emit(EditorEvent::BreakpointClicked(event.line))
+                },
+            ),
             // 同時編集: 自分の編集をホストへ。
             cx.subscribe(
                 &state,
@@ -238,6 +250,7 @@ impl EditorPanel {
             edit_version: Default::default(),
             side: Vec::new(),
             quick_diff: Default::default(),
+            debug_marks: Default::default(),
             detected_indent,
             auto_save: None,
             window: window.window_handle(),

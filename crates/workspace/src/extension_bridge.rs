@@ -399,6 +399,7 @@ impl Workspace {
             .iter()
             .cloned()
             .chain(self.outline_panel.clone())
+            .chain(self.debug_panel_view.clone())
             .collect();
         let (_, secondary) = crate::side_bars(cx);
         self.dock_area.update(cx, |area, cx| {

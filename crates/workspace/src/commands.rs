@@ -57,6 +57,18 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.go-to-symbol", IconName::ListTree, || {
             Box::new(crate::GoToSymbol)
         }),
+        c("core.command.debug-start", IconName::Bug, || {
+            Box::new(crate::debug::StartOrContinue)
+        }),
+        c("core.command.debug-stop", IconName::Bug, || {
+            Box::new(crate::debug::StopDebugging)
+        }),
+        c("core.command.debug-restart", IconName::Bug, || {
+            Box::new(crate::debug::RestartDebugging)
+        }),
+        c("core.command.debug-toggle-breakpoint", IconName::CircleDot, || {
+            Box::new(crate::debug::ToggleBreakpoint)
+        }),
         c("core.command.find-workspace-symbol", IconName::Search, || {
             Box::new(crate::FindWorkspaceSymbol)
         }),

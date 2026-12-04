@@ -1771,6 +1771,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dap"
+version = "1.2.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "log",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dashmap"
 version = "6.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4024,6 +4035,7 @@ dependencies = [
  "anyhow",
  "background",
  "coedit",
+ "dap",
  "dirs 6.0.0",
  "extension_host",
  "futures",
@@ -11276,6 +11288,7 @@ name = "workspace"
 version = "1.2.0"
 dependencies = [
  "anyhow",
+ "dap",
  "dirs 6.0.0",
  "editor",
  "extension_host",

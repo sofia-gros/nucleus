@@ -23,6 +23,7 @@ mod backup;
 mod close;
 pub mod collab;
 mod commands;
+mod debug;
 mod diff_views;
 mod ext_images;
 mod ext_lang;
@@ -233,6 +234,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-k ctrl-w", CloseAllEditors, Some(CONTEXT)),
         KeyBinding::new("ctrl-q", Quit, None),
     ]);
+    cx.bind_keys(debug::key_bindings(CONTEXT));
     cx.on_action(|_: &Quit, cx| cx.quit());
     recent::init(cx);
 }
@@ -344,6 +346,8 @@ pub struct Workspace {
     custom_files: Vec<(PathBuf, WeakEntity<extension_view::ExtensionPanel>)>,
     /// 右ドックの Core のパネル（Extension のビューを前に並べ直すときに使う）。
     outline_panel: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
+    /// 右ドックのデバッグのパネル（並べ直すときに使う）。
+    debug_panel_view: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
     terminals: Vec<WeakEntity<terminal::TerminalView>>,
     /// 開いているファイル（タブを開いた順。セッションの保存用）。
     open_order: Vec<PathBuf>,
@@ -372,6 +376,9 @@ pub struct Workspace {
     /// アウトライン（右のパネル）と、記号を読み直す予定。
     outline: Entity<outline::OutlinePanel>,
     outline_task: Option<Task<()>>,
+    /// デバッグ（DAP）の状態とパネル。
+    debug: debug::Debug,
+    debug_panel: Entity<debug::panel::DebugPanel>,
     search: Entity<search_panel::SearchPanel>,
     last_saved_session: Option<session::Session>,
     _settings_task: Option<Task<()>>,
@@ -394,6 +401,9 @@ impl Workspace {
         let output_panel = cx.new(output::OutputPanel::new);
         let output_handle = panel_handle(output_panel.clone());
         let outline_view = panel_handle(outline_panel.clone());
+        let debug_panel = cx.new(|cx| debug::panel::DebugPanel::new(window, cx));
+        let debug_view = panel_handle(debug_panel.clone());
+        let debug_handle = Some(debug_view.clone());
         let dock_area = cx.new(|cx| {
             let skin = DockSkin::new(cx);
             skin_handle = Some(skin.clone());
@@ -431,7 +441,12 @@ impl Workspace {
                 window,
                 cx,
             );
-            area.set_dock(secondary, DockLayout::tabs().panel_view(outline, cx), window, cx);
+            area.set_dock(
+                secondary,
+                DockLayout::tabs().panel_view(outline, cx).panel_view(debug_view, cx),
+                window,
+                cx,
+            );
             area.set_dock_size(primary, px(280.), window, cx);
             area.set_dock_size(DockPlacement::Bottom, px(240.), window, cx);
             area.set_dock_size(secondary, px(320.), window, cx);
@@ -478,6 +493,11 @@ impl Workspace {
                     }
                 }
             },
+        ));
+        subs.push(cx.subscribe_in(
+            &debug_panel,
+            window,
+            |this, _, e: &debug::panel::DebugPanelEvent, window, cx| this.on_debug_panel_event(e, window, cx),
         ));
         subs.push(cx.subscribe_in(
             &problems_panel,
@@ -551,6 +571,7 @@ impl Workspace {
             editor_slots: HashMap::new(),
             next_editor_slot: 1,
             outline_panel: outline_handle,
+            debug_panel_view: debug_handle,
             terminals: first_terminal.into_iter().collect(),
             open_order: Vec::new(),
             loading: HashSet::new(),
@@ -567,6 +588,8 @@ impl Workspace {
             run_configs: Vec::new(),
             outline: outline_panel,
             outline_task: None,
+            debug: Default::default(),
+            debug_panel,
             search: search_panel,
             last_saved_session: None,
             _settings_task: None,
@@ -755,6 +778,10 @@ impl Workspace {
                     }
                 }
                 EditorEvent::CloseRequested => this.close_editor(panel.clone(), window, cx),
+                EditorEvent::BreakpointClicked(line) => {
+                    let path = panel.read(cx).path().to_path_buf();
+                    this.toggle_breakpoint_at(path, *line, cx);
+                }
                 EditorEvent::ChangedOnDisk => {
                     let file = display_name(panel.read(cx).path());
                     let msg = cx.t_args("core.notify.changed-on-disk", &[("file", file.into())]);
@@ -799,6 +826,7 @@ impl Workspace {
         if cx.host_info().me.as_ref().is_some_and(|p| p.role == remote::Role::View) {
             panel.update(cx, |e, cx| e.set_readonly(true, cx));
         }
+        self.attach_debug_marks(&panel, cx);
         self.lsp_attach(panel.clone(), window, cx);
         self.ext_lang_attach(panel, cx);
         self.save_session(cx);
@@ -878,6 +906,8 @@ impl Workspace {
             for e in &open {
                 self.attach_editor_views(e, window, cx);
             }
+            // デバッガーの拡張機能が入ったら、ブレークポイントの列を出す。
+            self.refresh_breakpoint_marks(cx);
             for path in std::mem::take(&mut self.pending_custom) {
                 self.open_file(path, window, cx);
             }
@@ -1416,6 +1446,28 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| this.rename_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| this.show_outline(window, cx)))
+            .on_action(cx.listener(|this, _: &debug::StartOrContinue, window, cx| {
+                this.debug_command(debug::panel::Command::Continue, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::StopDebugging, window, cx| {
+                this.debug_command(debug::panel::Command::Stop, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::RestartDebugging, window, cx| {
+                this.debug_command(debug::panel::Command::Restart, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::PauseDebugging, window, cx| {
+                this.debug_command(debug::panel::Command::Pause, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::StepOver, window, cx| {
+                this.debug_command(debug::panel::Command::StepOver, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::StepInto, window, cx| {
+                this.debug_command(debug::panel::Command::StepIn, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::StepOut, window, cx| {
+                this.debug_command(debug::panel::Command::StepOut, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &debug::ToggleBreakpoint, _, cx| this.toggle_breakpoint_at_cursor(cx)))
             .on_action(cx.listener(|this, _: &FormatDocument, window, cx| this.format_document(window, cx)))
             .on_action(cx.listener(|this, _: &FindWorkspaceSymbol, window, cx| this.find_workspace_symbol(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleWordWrap, window, cx| {

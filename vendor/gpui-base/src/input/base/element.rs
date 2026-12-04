@@ -60,6 +60,8 @@ const FOLD_ICON_HITBOX_WIDTH: Pixels = px(18.);
 const GUTTER_DECORATION_GAP: Pixels = px(4.);
 /// Height of the pill an empty gutter decoration paints on a line boundary.
 const GUTTER_BOUNDARY_MARK_HEIGHT: Pixels = px(8.);
+/// Nucleus: width of the breakpoint column left of the line numbers.
+const BREAKPOINT_COLUMN_WIDTH: Pixels = px(14.);
 const MIN_OVERVIEW_RULER_MARK_HEIGHT: Pixels = px(6.);
 const MAX_HIGHLIGHT_LINE_LENGTH: usize = 10_000;
 const MIN_LINE_NUMBER_DIGITS: usize = 3;
@@ -1781,6 +1783,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             line_number_width += width + GUTTER_DECORATION_GAP;
         }
 
+        // Nucleus: the breakpoint column, between the decoration strip and the numbers.
+        if state.breakpoint_gutter {
+            line_number_width += BREAKPOINT_COLUMN_WIDTH;
+        }
+
         (line_number_width, gap)
     }
 
@@ -2007,6 +2014,60 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 mark.bounds.bottom() >= viewport.top() && mark.bounds.top() <= viewport.bottom()
             })
             .collect()
+    }
+
+    /// Nucleus: the breakpoint column (its hitbox) and the dots in it. Rows below
+    /// `ghost_rows.0` move down by the inline completion's ghost lines, as line numbers do.
+    fn layout_breakpoints(
+        &self,
+        origin_x: Pixels,
+        bounds: &Bounds<Pixels>,
+        last_layout: &LastLayout,
+        ghost_rows: Option<(usize, Pixels)>,
+        window: &mut Window,
+        cx: &App,
+    ) -> (Option<Hitbox>, Vec<PaintQuad>) {
+        let state = self.state.read(cx);
+        if !state.breakpoint_gutter {
+            return (None, Vec::new());
+        }
+        let x = origin_x
+            + state
+                .extras
+                .gutter_decorations_width()
+                .map_or(px(0.), |w| w + GUTTER_DECORATION_GAP);
+        let hitbox = window.insert_hitbox(
+            Bounds::new(
+                point(x, bounds.origin.y + last_layout.visible_top),
+                size(BREAKPOINT_COLUMN_WIDTH, bounds.size.height),
+            ),
+            HitboxBehavior::Normal,
+        );
+        let line_height = last_layout.line_height;
+        let diameter = px(10.).min(line_height * 0.7);
+        let lines = state.text.lines_len();
+        let marks = state
+            .breakpoint_marks
+            .iter()
+            .filter(|(line, _, _)| *line < lines && !state.display_map.is_buffer_line_hidden(*line))
+            .map(|&(line, color, hollow)| {
+                let row = state.display_map.buffer_line_to_display_row(line);
+                let ghost = ghost_rows
+                    .filter(|(after, _)| row > *after)
+                    .map_or(px(0.), |(_, height)| height);
+                let top = bounds.origin.y + last_layout.display_row_y(row) + ghost;
+                let dot = Bounds::new(
+                    point(
+                        x + (BREAKPOINT_COLUMN_WIDTH - diameter).half(),
+                        top + (line_height - diameter).half(),
+                    ),
+                    size(diameter, diameter),
+                );
+                let color = if hollow { color.opacity(0.4) } else { color };
+                fill(dot, color).corner_radii(diameter.half())
+            })
+            .collect();
+        (Some(hitbox), marks)
     }
 
     fn layout_fold_icons(
@@ -3232,6 +3293,8 @@ pub(super) struct PrepaintState {
     range_decoration_fills: Vec<(Path, Hsla)>,
     range_decoration_frames: Vec<(Path, Hsla)>,
     gutter_decorations: Vec<PaintQuad>,
+    /// Nucleus: the breakpoint column (`set_breakpoint_gutter`).
+    breakpoint_hitbox: Option<Hitbox>,
     hover_definition_hitbox: Option<Hitbox>,
     indent_guides_path: Option<Path>,
     rulers_path: Option<Path>,
@@ -4014,7 +4077,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 .unwrap_or_default();
             (rows.end.saturating_sub(1), ghost_lines_height)
         });
-        let gutter_decorations = self.layout_gutter_decorations(
+        let mut gutter_decorations = self.layout_gutter_decorations(
             original_x,
             &bounds,
             &input_bounds,
@@ -4022,6 +4085,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             ghost_rows,
             cx,
         );
+        let (breakpoint_hitbox, breakpoint_dots) =
+            self.layout_breakpoints(original_x, &bounds, &last_layout, ghost_rows, window, cx);
+        gutter_decorations.extend(breakpoint_dots);
         let hitbox = window.insert_hitbox(input_bounds, HitboxBehavior::Normal);
         self.request_reveal(
             input_bounds,
@@ -4122,6 +4188,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             range_decoration_fills,
             range_decoration_frames,
             gutter_decorations,
+            breakpoint_hitbox,
             indent_guides_path,
             rulers_path,
             remote_carets,
@@ -4485,6 +4552,23 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
 
         for mark in std::mem::take(&mut prepaint.gutter_decorations) {
             window.paint_quad(mark);
+        }
+
+        // Nucleus: a click in the breakpoint column tells which line, instead of moving the caret.
+        if let Some(hitbox) = prepaint.breakpoint_hitbox.clone() {
+            window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
+            let state = self.state.clone();
+            window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
+                if phase.capture() && event.button == MouseButton::Left && hitbox.is_hovered(window) {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    state.update(cx, |s, cx| {
+                        let (offset, _, _) = s.resolve_mouse_position(event.position);
+                        let line = s.text.offset_to_point(offset).row;
+                        cx.emit(super::GutterClickEvent { line });
+                    });
+                }
+            });
         }
 
         // Paint fold icons (only visible on hover or for current line)

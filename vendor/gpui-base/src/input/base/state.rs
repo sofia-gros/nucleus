@@ -461,6 +461,10 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) applying_remote: bool,
     /// Nucleus: other people's carets (byte offset, color, name).
     pub(super) remote_carets: Vec<(usize, Hsla, SharedString)>,
+    /// Nucleus: a column left of the line numbers for breakpoints (`set_breakpoint_gutter`),
+    /// and the marks in it (buffer line, color, hollow).
+    pub(super) breakpoint_gutter: bool,
+    pub(super) breakpoint_marks: Vec<(usize, Hsla, bool)>,
     pub(super) validated_token_edit: bool,
     pub(super) document_revision: u64,
     pub(super) token_presentation: super::InlineTokenPresentation,
@@ -775,6 +779,15 @@ impl InputPresentation {
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
 impl<M: InputModeKind> EventEmitter<InputEditsEvent> for InputBaseState<M> {}
 
+/// Nucleus: a click in the breakpoint column (`set_breakpoint_gutter`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GutterClickEvent {
+    /// The buffer line (0-based).
+    pub line: usize,
+}
+
+impl<M: InputModeKind> EventEmitter<GutterClickEvent> for InputBaseState<M> {}
+
 impl<M: InputModeKind> InputBaseState<M> {
     #[doc(hidden)]
     pub fn cursor_layout(&self) -> Option<(Bounds<Pixels>, Pixels)> {
@@ -1025,6 +1038,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             replaying_history: false,
             applying_remote: false,
             remote_carets: Vec::new(),
+            breakpoint_gutter: false,
+            breakpoint_marks: Vec::new(),
             validated_token_edit: false,
             document_revision: 0,
             token_presentation: Default::default(),
@@ -1608,6 +1623,24 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub fn set_remote_carets(&mut self, carets: Vec<(usize, Hsla, SharedString)>, cx: &mut Context<Self>) {
         if self.remote_carets != carets {
             self.remote_carets = carets;
+            cx.notify();
+        }
+    }
+
+    /// Nucleus: reserve a column left of the line numbers for breakpoints. A click in it
+    /// emits [`GutterClickEvent`] with the buffer line.
+    pub fn set_breakpoint_gutter(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.breakpoint_gutter != on {
+            self.breakpoint_gutter = on;
+            cx.notify();
+        }
+    }
+
+    /// Nucleus: the breakpoint marks (buffer line, color, hollow: a ring for a disabled
+    /// or unverified breakpoint).
+    pub fn set_breakpoint_marks(&mut self, marks: Vec<(usize, Hsla, bool)>, cx: &mut Context<Self>) {
+        if self.breakpoint_marks != marks {
+            self.breakpoint_marks = marks;
             cx.notify();
         }
     }

@@ -245,10 +245,19 @@ L["json"] = dict(
 )
 
 L["python"] = dict(
-    name="Python", desc="Python support via Pyright (type checking, completion, hover, go to definition, rename), plus snippets.",
+    name="Python", desc="Python support via Pyright (type checking, completion, hover, go to definition, rename), debugging via debugpy, plus snippets.",
     note="Pyright（npm i -g pyright、または pip install pyright）の pyright-langserver を PATH から使う。",
     languages=[("python", ["py", "pyi"], [])],
     servers=[("python", "pyright-langserver", ["--stdio"])],
+    # デバッグは debugpy（pip install debugpy）。アダプターは python3 -m debugpy.adapter。
+    debuggers=[{
+        "type": "debugpy", "label": "Python (debugpy)", "languages": ["python"],
+        "command": "python3", "args": ["-m", "debugpy.adapter"],
+        "configurations": [
+            {"name": "Python: Current File", "request": "launch", "program": "${file}",
+             "cwd": "${workspaceFolder}", "console": "internalConsole", "justMyCode": True},
+        ],
+    }],
     snippets={"python": {
         "Function": S("def", ["def ${1:name}(${2}) -> ${3:None}:", "\t${0:pass}"], "A function"),
         "Async function": S("adef", ["async def ${1:name}(${2}) -> ${3:None}:", "\t${0:pass}"], "An async function"),
@@ -591,7 +600,8 @@ for key, d in L.items():
     os.makedirs(os.path.join(folder, "snippets"), exist_ok=True)
     has_snippets = any(d["snippets"].values())
     perms_lang = ["grammars"] + (["snippets"] if has_snippets else []) + (["servers"] if d["servers"] else [])
-    commands = sorted({s[1] for s in d["servers"]})
+    debuggers = d.get("debuggers", [])
+    commands = sorted({s[1] for s in d["servers"]} | {x["command"] for x in debuggers})
     lines = [
         f"# {d['name']} のサポート（公式）。{d['note']}",
         "# 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、",
@@ -608,6 +618,8 @@ for key, d in L.items():
     ]
     if commands:
         lines.append(f"  process: [{', '.join(commands)}]")
+    if debuggers:
+        lines.append("  debug: [adapters]")
     lines.append("contributes:")
     lines.append("  languages:")
     for name, exts, files in d["languages"]:
@@ -642,6 +654,11 @@ for key, d in L.items():
             if d.get("server_extra"):
                 item += ", " + d["server_extra"]
             lines.append(item + " }")
+    if debuggers:
+        # JSON は YAML としても読める（`${file}` などをそのまま書ける）。
+        lines.append("  debuggers:")
+        for x in debuggers:
+            lines.append(f"    - {json.dumps(x, ensure_ascii=False)}")
     if has_snippets:
         lines.append("  snippets:")
     for lang, snips in d["snippets"].items():
