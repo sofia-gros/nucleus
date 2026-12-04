@@ -77,6 +77,8 @@
 - { key: highlight.editor.line_number,        doc: "行番号" }
 - { key: highlight.editor.active_line_number, doc: "カーソル行の行番号" }
 - { key: highlight.editor.invisible,          doc: "空白文字の表示" }
+- { key: highlight.editor.indent_guide,       doc: "インデントの縦線", gpui: false }
+- { key: highlight.editor.indent_guide.active, doc: "カーソルのあるブロックのインデントの縦線", gpui: false }
 - { key: highlight.created,                   doc: "追加（Git・Diff）" }
 - { key: highlight.modified,                  doc: "変更（Git・未保存）" }
 - { key: highlight.deleted,                   doc: "削除（Git・Diff）" }

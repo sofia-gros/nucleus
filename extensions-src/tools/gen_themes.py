@@ -38,6 +38,8 @@ def theme(name, mode, p):
         "highlight.editor.active_line.background": p["active_line"],
         "highlight.editor.line_number": p["line_number"], "highlight.editor.active_line_number": p["strong"],
         "highlight.editor.invisible": p["invisible"],
+        "highlight.editor.indent_guide": p["invisible"],
+        "highlight.editor.indent_guide.active": p["line_number"],
         "highlight.created": p["green"], "highlight.modified": p["modified"], "highlight.deleted": p["red"],
         "highlight.created.background": "$highlight.created/14%", "highlight.deleted.background": "$highlight.deleted/14%",
         "highlight.error": p["red"], "highlight.error.background": "$highlight.error/15%",

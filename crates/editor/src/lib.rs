@@ -2,6 +2,8 @@
 
 mod coedit;
 mod debug_marks;
+mod decor;
+pub use decor::EditorDecor;
 mod line_ops;
 pub use coedit::peer_color;
 pub use line_ops::{DeleteLine, DuplicateLine, MoveLineDown, MoveLineUp, ToggleComment};
@@ -30,7 +32,7 @@ use gpui_kit::{
         h_flex,
         input::{
             Editor, EditorState, GoToDefinition, GutterStyle, InputEvent, Position, Replace, RopeExt as _, Search,
-            TabSize, WrappingIndent,
+            TabSize, WhitespaceMode, WrappingIndent,
         },
     },
     div, px, relative,
@@ -235,6 +237,8 @@ impl EditorPanel {
             cx.observe_global_in::<settings::ActiveSettings>(window, |this, window, cx| {
                 this.apply_settings(window, cx)
             }),
+            // テーマや拡張機能（Rainbow Indent など）が変わったら、縦線と括弧の色を付け直す。
+            cx.observe_global_in::<EditorDecor>(window, |this, window, cx| this.apply_settings(window, cx)),
         ];
         let mut this = EditorPanel {
             path,
@@ -546,7 +550,16 @@ impl EditorPanel {
             );
             state.set_line_number(s.line_numbers, window, cx);
             state.set_indent_guides(s.indent_guides, window, cx);
-            state.set_show_whitespaces(s.render_whitespace == RenderWhitespace::All, window, cx);
+            state.set_whitespace_mode(
+                match s.render_whitespace {
+                    RenderWhitespace::None => WhitespaceMode::None,
+                    RenderWhitespace::Boundary => WhitespaceMode::Boundary,
+                    RenderWhitespace::Selection => WhitespaceMode::Selection,
+                    RenderWhitespace::Trailing => WhitespaceMode::Trailing,
+                    RenderWhitespace::All => WhitespaceMode::All,
+                },
+                cx,
+            );
             state.set_folding(s.folding, window, cx);
             state.set_auto_close(s.auto_closing_brackets, window, cx);
             state.set_smart_indent(s.auto_indent, window, cx);
@@ -559,6 +572,10 @@ impl EditorPanel {
             state.set_active_line_only_when_focused(s.highlight_line_only_when_focused, window, cx);
             state.set_rulers(s.rulers.clone(), cx);
             state.set_multi_cursor_with_ctrl(s.multi_cursor_modifier == MultiCursorModifier::CtrlCmd);
+            if let Some(d) = cx.try_global::<EditorDecor>().cloned() {
+                state.set_indent_style(d.indent, cx);
+                state.set_bracket_colors(d.brackets, cx);
+            }
         });
         let blink = match s.cursor_blinking {
             CursorBlinking::Blink => gpui_kit::component::input::CursorBlink::default(),

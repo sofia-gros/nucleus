@@ -111,6 +111,34 @@ pub struct Contributes {
     /// ようこその画面の「始める」に並べる項目（1.6.0）。押すとコマンドを実行する。
     #[serde(default)]
     pub welcome: Vec<WelcomeContribution>,
+    /// インデントの色（Rainbow Indent。`editor: [decorate]`）。値は `settings` の設定から読む。
+    #[serde(default)]
+    pub indent_colors: Option<IndentColorsContribution>,
+    /// 括弧の深さごとの色（Rainbow Brackets。`editor: [decorate]`）。
+    #[serde(default)]
+    pub bracket_colors: Option<BracketColorsContribution>,
+}
+
+/// インデントの色。WASM は要らない（Nucleus が設定の値を読んで描く）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IndentColorsContribution {
+    /// 塗り方を選ぶ設定（`enum`、値は `line`＝縦線だけ・`fill`＝インデント全体）。無ければ `line`。
+    #[serde(default)]
+    pub style: Option<String>,
+    /// 深さごとの色の設定（`color`）。深さ 1 から順に使い、足りなければ最初に戻る。
+    pub colors: Vec<String>,
+    /// `fill` のときの濃さの設定（`number`、0〜1）。色の透明度に掛ける。無ければ 0.15。
+    #[serde(default)]
+    pub fill_opacity: Option<String>,
+}
+
+/// 括弧の深さごとの色。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BracketColorsContribution {
+    /// 深さごとの色の設定（`color`）。
+    pub colors: Vec<String>,
 }
 
 /// 補完とホバーを出すファイル（1.6.0）。
@@ -211,6 +239,8 @@ pub enum SettingKind {
     Boolean,
     /// 数（小数も可）。`min` / `max` で範囲を決められる。
     Number,
+    /// 色（`#rrggbb` か `#rrggbbaa` の文字列）。
+    Color,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -248,6 +278,7 @@ impl SettingContribution {
             SettingKind::Number => v
                 .as_f64()
                 .is_some_and(|n| n.is_finite() && self.min.is_none_or(|m| n >= m) && self.max.is_none_or(|m| n <= m)),
+            SettingKind::Color => v.as_str().and_then(theme::Color::parse_hex).is_some(),
         }
     }
 }
@@ -673,6 +704,57 @@ impl Manifest {
                 errors.push("contributes.completions には main（WASM）が必要".into());
             }
         }
+        let color_keys = |what: &str, keys: &[String], errors: &mut Vec<String>| {
+            if keys.is_empty() {
+                errors.push(format!("{what} の colors が空"));
+            }
+            for k in keys {
+                let ok = self
+                    .contributes
+                    .settings
+                    .iter()
+                    .any(|s| &s.key == k && s.kind == SettingKind::Color);
+                if !ok {
+                    errors.push(format!("{what} の `{k}` は `type: color` の設定でない"));
+                }
+            }
+        };
+        if let Some(c) = &self.contributes.indent_colors {
+            color_keys("contributes.indent_colors", &c.colors, &mut errors);
+            if let Some(k) = &c.style {
+                let ok = self.contributes.settings.iter().any(|s| {
+                    &s.key == k
+                        && s.kind == SettingKind::Enum
+                        && s.options.iter().all(|o| o.value == "line" || o.value == "fill")
+                });
+                if !ok {
+                    errors.push(format!(
+                        "contributes.indent_colors の style `{k}` は、値が line か fill の `type: enum` の設定でない"
+                    ));
+                }
+            }
+            if let Some(k) = &c.fill_opacity {
+                let ok = self.contributes.settings.iter().any(|s| {
+                    &s.key == k
+                        && s.kind == SettingKind::Number
+                        && s.min.is_some_and(|m| m >= 0.0)
+                        && s.max.is_some_and(|m| m <= 1.0)
+                });
+                if !ok {
+                    errors.push(format!(
+                        "contributes.indent_colors の fill_opacity `{k}` は、min・max が 0〜1 の `type: number` の設定でない"
+                    ));
+                }
+            }
+        }
+        if let Some(c) = &self.contributes.bracket_colors {
+            color_keys("contributes.bracket_colors", &c.colors, &mut errors);
+        }
+        if (self.contributes.indent_colors.is_some() || self.contributes.bracket_colors.is_some())
+            && !self.has("editor", "decorate")
+        {
+            errors.push("contributes.indent_colors・bracket_colors には `editor: [decorate]` の権限が必要".into());
+        }
         for w in &self.contributes.welcome {
             if !self.contributes.commands.iter().any(|c| c.id == w.command) {
                 errors.push(format!("welcome の `{}` は contributes.commands にない", w.command));
@@ -823,6 +905,34 @@ main: claude.wasm
         assert!(e.iter().any(|e| e.contains("process: [python3]")), "{e:?}");
         let e = Manifest::from_yaml(&yaml("process: [python3]")).unwrap().validate();
         assert!(e.iter().any(|e| e.contains("debug: [adapters]")), "{e:?}");
+    }
+
+    #[test]
+    fn rainbow_colors_come_from_color_settings() {
+        let yaml = |perms: &str, style_opts: &str| {
+            format!(
+                "id: a.rainbow\nname: n\nversion: 1.0.0\npublisher: a\npermissions: {{ {perms} }}\n\
+                 contributes:\n  settings:\n\
+                 \x20   - {{ key: style, title: s, type: enum, options: [{style_opts}], default: line }}\n\
+                 \x20   - {{ key: c1, title: c, type: color, default: \"#ff000080\" }}\n\
+                 \x20 indent_colors: {{ style: style, colors: [c1] }}\n\
+                 \x20 bracket_colors: {{ colors: [c1] }}\n"
+            )
+        };
+        let lf = "{ value: line, label: L }, { value: fill, label: F }";
+        let m = Manifest::from_yaml(&yaml("editor: [decorate]", lf)).unwrap();
+        assert!(m.validate().is_empty(), "{:?}", m.validate());
+        let c = &m.contributes.settings[1];
+        assert!(c.accepts(&"#00ff00".into()) && !c.accepts(&"green".into()) && !c.accepts(&"#0f0".into()));
+        let e = Manifest::from_yaml(&yaml("", lf)).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("editor: [decorate]")), "{e:?}");
+        let e = Manifest::from_yaml(&yaml("editor: [decorate]", "{ value: dots, label: D }"))
+            .unwrap()
+            .validate();
+        assert!(e.iter().any(|e| e.contains("style `style`")), "{e:?}");
+        let bad = yaml("editor: [decorate]", lf).replace("colors: [c1] }\n", "colors: [style] }\n");
+        let e = Manifest::from_yaml(&bad).unwrap().validate();
+        assert!(e.iter().any(|e| e.contains("`style` は `type: color`")), "{e:?}");
     }
 
     #[test]

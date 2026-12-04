@@ -48,3 +48,11 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 丸の列を出す）・`set_breakpoint_marks`（行・色・薄く描くか）と `GutterClickEvent`（列を押した行）。`src/input/base/element.rs`
 の `layout_breakpoints` が丸を描き、列の上の押下を先に受け取る。gpui-component の `src/input/mod.rs` で
 `GutterClickEvent` も外へ出す。
+
+（追加）空白の印・インデントの色・括弧の色: gpui-base の `src/input/base/state.rs` に `WhitespaceMode`（VS Code の
+`renderWhitespace` と同じ 5 つ、`set_whitespace_mode`）、`IndentStyle`（縦線の色・カーソルのあるブロックの線の色・段ごとの色・
+塗るか、`set_indent_style`）、`set_bracket_colors`。`src/input/editor/display_map/text_wrapper.rs` の `whitespace_marks` が
+モードに合う空白だけを選ぶ。`src/input/editor/indent.rs` の `layout_indent_guides` は線と塗りを返し（空行は前後の少ない方の段）、
+`active_guide` がカーソルのあるブロックを探す。`src/input/editor/highlighting.rs` の `brackets`（既定は空）を
+gpui-component の `src/highlighter/input_adapter.rs` が tree-sitter の木から実装し（括弧と深さ）、`src/input/base/element.rs` の
+`highlight_lines` がその色を重ねる。

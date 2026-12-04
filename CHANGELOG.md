@@ -17,6 +17,13 @@
 - 色付けの文法: Java・Kotlin・C#・Lua・PHP・Ruby・SQL・PowerShell・ini（.cfg・.conf・.cnf・.properties・my.cnf など）・
   Makefile・CMake・diff。
 - 拡張機能が要る Nucleus の版を書ける（`nucleus: ">=1.2.0"`）。合わない版では入れる前に理由を出す。
+- 空白の印を VS Code と同じ 5 つから選べる（`editor.render_whitespace`: `none`・`boundary`・`selection`・`trailing`・
+  `all`、既定は `selection`）。タブは `→`、空白は `·`。インデントの縦線はテーマの色（`highlight.editor.indent_guide`）で、
+  カーソルのあるブロックの線は濃い色（`highlight.editor.indent_guide.active`）。
+- 拡張機能 Rainbow Indent（インデントの段ごとの色。縦線だけか、インデント全体を塗るかを設定で選べ、色も変えられる）と
+  Rainbow Brackets（括弧 `()`・`[]`・`{}` を深さごとに色分け。文字列やコメントの中の括弧は数えない）。
+  拡張機能は `contributes.indent_colors`・`bracket_colors` で宣言し（`editor: [decorate]`、WASM は要らない）、
+  色は新しい種類の設定 `type: color`（`#rrggbb`・`#rrggbbaa`）で持つ。拡張機能の画面に色の見本と入力欄が出る。
 
 ### 直したこと
 - Windows で、npm で入れた言語サーバー（`.cmd`）が起動できなかった。

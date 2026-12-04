@@ -243,6 +243,7 @@ core-status-extension-updates = { $count ->
     }
 core-extensions-updated-notify = { $name } was updated to { $version }.
 core-extensions-number-invalid = Enter a number ({ $range })
+core-extensions-color-invalid = Enter a color like #rrggbb or #rrggbbaa
 
 # Menus
 core-menu-item-new-file = New File
@@ -335,6 +336,9 @@ core-settings-item-workbench-side-bar-location-description = Where the file tree
 core-settings-value-none = None
 core-settings-value-same = Same as the line
 core-settings-value-all = All
+core-settings-value-boundary = Boundary (leading, trailing and repeated spaces)
+core-settings-value-selection = Selection
+core-settings-value-trailing = Trailing
 core-settings-value-blink = Blink
 core-settings-value-solid = Solid
 core-settings-value-off = Off
@@ -356,7 +360,7 @@ core-settings-item-editor-detect-indentation-description = When a file opens, se
 core-settings-item-editor-wrapping-indent = Wrapping Indent
 core-settings-item-editor-wrapping-indent-description = Where wrapped lines start.
 core-settings-item-editor-render-whitespace = Render Whitespace
-core-settings-item-editor-render-whitespace-description = Show spaces and tabs as symbols.
+core-settings-item-editor-render-whitespace-description = Show spaces (·) and tabs (→) as symbols. Like VS Code, the default is in the selection only.
 core-settings-item-editor-folding = Folding
 core-settings-item-editor-folding-description = Allow folding blocks of code.
 core-settings-item-editor-auto-closing-brackets = Auto Closing Brackets

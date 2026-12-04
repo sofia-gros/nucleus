@@ -1801,7 +1801,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         window: &mut Window,
         _cx: &App,
     ) -> Option<WhitespaceIndicators> {
-        if !state.show_whitespaces {
+        if state.whitespace_mode == crate::input::WhitespaceMode::None {
             return None;
         }
 
@@ -1843,7 +1843,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             None,
         );
 
-        Some(WhitespaceIndicators { space, tab })
+        Some(WhitespaceIndicators {
+            space,
+            tab,
+            mode: state.whitespace_mode,
+            selection: state.selected_range(),
+        })
     }
 
     /// Compute inline completion ghost lines for rendering.
@@ -2993,7 +2998,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let line_layout = LineLayout::new()
                 .lines(smallvec::smallvec![shaped_line])
                 .with_background(has_background(line_runs))
-                .with_whitespaces(whitespace_indicators);
+                .with_whitespaces(whitespace_indicators, 0);
             return vec![line_layout];
         }
 
@@ -3018,7 +3023,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let line_layout = LineLayout::new()
                 .lines(placeholder_lines)
                 .with_background(line_has_background)
-                .with_whitespaces(whitespace_indicators);
+                .with_whitespaces(whitespace_indicators, 0);
             return vec![line_layout];
         }
 
@@ -3097,7 +3102,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 .inline_lines(wrapped_lines)
                 .wrap_indent(wrap_indent)
                 .with_background(line_has_background)
-                .with_whitespaces(whitespace_indicators.clone());
+                .with_whitespaces(whitespace_indicators.clone(), state.text.line_start_offset(buffer_line));
             lines.push(line_layout);
 
             // +1 for the `\n`
@@ -3154,6 +3159,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // clipped to these at the end so the resulting runs cover exactly the
         // visible (non-folded) lines' bytes.
         let mut group_ranges: Vec<Range<usize>> = Vec::new();
+        // Nucleus: bracket colors by depth (`set_bracket_colors`).
+        let bracket_colors = &state.bracket_colors;
+        let mut bracket_styles: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
 
         // Helper to flush a contiguous range of lines. These ranges are disjoint,
         // so appending avoids repeatedly cloning and recombining prior styles.
@@ -3169,6 +3177,18 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 let range_styles = if skip {
                     vec![(byte_start..byte_end, HighlightStyle::default())]
                 } else {
+                    if !bracket_colors.is_empty() {
+                        for (at, depth) in highlighter.brackets(&(byte_start..byte_end)) {
+                            let color = bracket_colors[depth as usize % bracket_colors.len()];
+                            bracket_styles.push((
+                                at..at + 1,
+                                HighlightStyle {
+                                    color: Some(color),
+                                    ..Default::default()
+                                },
+                            ));
+                        }
+                    }
                     highlighter.styles(
                         &(byte_start..byte_end),
                         state.editor_style.highlight_styles.as_ref(),
@@ -3239,6 +3259,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
         // Compose tree-sitter, semantic, application, then diagnostic styles.
         styles = combine_highlights(styles, custom_styles);
+        if !bracket_styles.is_empty() {
+            styles = combine_highlights(styles, bracket_styles);
+        }
         if !state.masked {
             styles = compose_decoration_collections(
                 styles,
@@ -3296,7 +3319,7 @@ pub(super) struct PrepaintState {
     /// Nucleus: the breakpoint column (`set_breakpoint_gutter`).
     breakpoint_hitbox: Option<Hitbox>,
     hover_definition_hitbox: Option<Hitbox>,
-    indent_guides_path: Option<Path>,
+    indent_guides: crate::input::indent::IndentGuidesLayout,
     rulers_path: Option<Path>,
     /// Nucleus: other people's carets (co-editing).
     remote_carets: Vec<(Bounds<Pixels>, Hsla, Option<(ShapedLine, Bounds<Pixels>)>)>,
@@ -4039,8 +4062,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         };
 
         let hover_definition_hitbox = M::hover_definition_hitbox(state, window, cx);
-        let indent_guides_path =
-            self.layout_indent_guides(state, &bounds, &last_layout, &text_style, window);
+        let indent_guides = self.layout_indent_guides(state, &bounds, &last_layout, &text_style, window);
         let rulers_path = self.layout_rulers(state, &bounds, &last_layout, &text_style, window);
         state.editor_scrollbar_snapshot.set(Some(
             EditorScrollbarSnapshot::new(
@@ -4189,7 +4211,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             range_decoration_frames,
             gutter_decorations,
             breakpoint_hitbox,
-            indent_guides_path,
+            indent_guides,
             rulers_path,
             remote_carets,
             fold_icon_layout,
@@ -4345,8 +4367,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             }
 
             // Paint indent guides
-            if let Some(path) = prepaint.indent_guides_path.take() {
-                window.paint_path(path, editor_style.border.opacity(0.85));
+            let guides = std::mem::take(&mut prepaint.indent_guides);
+            for (bounds, color) in guides.fills {
+                window.paint_quad(fill(bounds, color));
+            }
+            for (path, color) in guides.paths {
+                window.paint_path(path, color);
             }
             if let Some(path) = prepaint.rulers_path.take() {
                 window.paint_path(path, editor_style.border);

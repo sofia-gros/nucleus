@@ -533,7 +533,10 @@ impl ExtensionsPage {
         if let Some((input, _)) = self.number_inputs.get(&slot) {
             return input.clone();
         }
-        let text = value.as_f64().map(format_number).unwrap_or_default();
+        let text = match s.kind {
+            SettingKind::Color => value.as_str().unwrap_or_default().to_string(),
+            _ => value.as_f64().map(format_number).unwrap_or_default(),
+        };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
         let (id, decl) = (m.id.clone(), s.clone());
         let sub = cx.subscribe_in(&input, window, move |this, input, e: &InputEvent, _, cx| {
@@ -542,12 +545,15 @@ impl ExtensionsPage {
             }
             let text = input.read(cx).value().trim().to_string();
             let slot = format!("{id}/{}", decl.key);
-            let parsed = text
-                .parse::<f64>()
-                .ok()
-                .and_then(serde_json::Number::from_f64)
-                .map(serde_json::Value::Number)
-                .filter(|v| decl.accepts(v));
+            let parsed = match decl.kind {
+                SettingKind::Color => Some(serde_json::Value::String(text.to_ascii_lowercase())),
+                _ => text
+                    .parse::<f64>()
+                    .ok()
+                    .and_then(serde_json::Number::from_f64)
+                    .map(serde_json::Value::Number),
+            }
+            .filter(|v| decl.accepts(v));
             match parsed {
                 Some(v) => {
                     this.number_errors.remove(&slot);
@@ -622,6 +628,49 @@ impl ExtensionsPage {
                 ));
                 continue;
             }
+            if s.kind == SettingKind::Color {
+                let input = self.number_input(m, s, &value, window, cx);
+                let invalid = self.number_errors.contains(&format!("{}/{}", m.id, s.key));
+                let swatch = value
+                    .as_str()
+                    .and_then(theme::Color::parse_hex)
+                    .map(gpui_kit::Hsla::from)
+                    .unwrap_or_default();
+                rows.push(setting_row(
+                    s,
+                    v_flex()
+                        .items_end()
+                        .gap_0p5()
+                        .child(
+                            h_flex()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .size(px(18.))
+                                        .rounded_sm()
+                                        .border_1()
+                                        .border_color(cx.token(Token::Border))
+                                        .bg(swatch),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(112.))
+                                        .child(editor::fields::input(&input, window, cx).small()),
+                                ),
+                        )
+                        .when(invalid, |d| {
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.token(Token::HighlightError))
+                                    .child(cx.t("core.extensions.color-invalid")),
+                            )
+                        })
+                        .into_any_element(),
+                    cx,
+                ));
+                continue;
+            }
             let choices: Vec<(serde_json::Value, String)> = match s.kind {
                 SettingKind::Enum => s
                     .options
@@ -632,7 +681,7 @@ impl ExtensionsPage {
                     (serde_json::Value::Bool(true), cx.t("core.extensions.on").to_string()),
                     (serde_json::Value::Bool(false), cx.t("core.extensions.off").to_string()),
                 ],
-                SettingKind::Number => Vec::new(),
+                SettingKind::Number | SettingKind::Color => Vec::new(),
             };
             let buttons: Vec<AnyElement> = choices
                 .into_iter()

@@ -172,7 +172,11 @@ const ITEMS: &[Item] = &[
     item(C::Editor, "editor.relative_line_numbers", SW),
     item(C::Editor, "editor.rulers", Control::NumberList),
     item(C::Editor, "editor.indent_guides", SW),
-    item(C::Editor, "editor.render_whitespace", Control::Enum(&["none", "all"])),
+    item(
+        C::Editor,
+        "editor.render_whitespace",
+        Control::Enum(&["none", "boundary", "selection", "trailing", "all"]),
+    ),
     item(C::Editor, "editor.folding", SW),
     item(C::Editor, "editor.auto_closing_brackets", SW),
     item(C::Editor, "editor.auto_indent", SW),

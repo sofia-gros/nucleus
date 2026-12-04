@@ -189,7 +189,7 @@ impl Default for EditorSettings {
             relative_line_numbers: false,
             rulers: Vec::new(),
             indent_guides: true,
-            render_whitespace: RenderWhitespace::None,
+            render_whitespace: RenderWhitespace::Selection,
             folding: true,
             auto_closing_brackets: true,
             auto_indent: true,
@@ -217,6 +217,12 @@ pub enum WrappingIndent {
 #[serde(rename_all = "snake_case")]
 pub enum RenderWhitespace {
     None,
+    /// 行の始めと終わり、2 つ以上続く空白（単語のあいだの 1 つの空白は出さない）。タブはいつも。
+    Boundary,
+    /// 選んでいるところだけ（VS Code と同じく、これが既定）。
+    Selection,
+    /// 行の終わりだけ。
+    Trailing,
     All,
 }
 

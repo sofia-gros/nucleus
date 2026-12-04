@@ -71,6 +71,14 @@ pub trait InputHighlighter {
         let _ = range;
         self.fold_ranges(text)
     }
+
+    /// Nucleus: the brackets (`()`, `[]`, `{}`) in `range` with their nesting depth (0 for the
+    /// outermost), from the syntax tree: brackets in strings and comments are not listed.
+    /// Each entry is (byte offset of the one-byte bracket, depth). Empty without a tree.
+    fn brackets(&self, range: &Range<usize>) -> Vec<(usize, u32)> {
+        let _ = range;
+        Vec::new()
+    }
 }
 
 pub type InputHighlighterFactory = Rc<dyn Fn(&str) -> Option<Box<dyn InputHighlighter>>>;

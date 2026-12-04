@@ -208,6 +208,7 @@ core-extensions-updates-available = 拡張機能の更新が { $count } 件あ�
 core-status-extension-updates = 更新 { $count } 件
 core-extensions-updated-notify = { $name } を { $version } に更新しました。
 core-extensions-number-invalid = 数を入れてください（{ $range }）
+core-extensions-color-invalid = #rrggbb か #rrggbbaa の形で色を入れてください
 
 # Menus
 core-menu-item-new-file = 新しいファイル
@@ -300,6 +301,9 @@ core-settings-item-workbench-side-bar-location-description = ファイルツリ�
 core-settings-value-none = なし
 core-settings-value-same = 元の行と同じ
 core-settings-value-all = すべて
+core-settings-value-boundary = 境界（行の始めと終わり、続く空白）
+core-settings-value-selection = 選んでいるところ
+core-settings-value-trailing = 行の終わり
 core-settings-value-blink = 点滅する
 core-settings-value-solid = 点滅しない
 core-settings-value-off = オフ
@@ -321,7 +325,7 @@ core-settings-item-editor-detect-indentation-description = ファイルを開い
 core-settings-item-editor-wrapping-indent = 折り返しのインデント
 core-settings-item-editor-wrapping-indent-description = 折り返した行をどこから始めるか。
 core-settings-item-editor-render-whitespace = 空白文字の表示
-core-settings-item-editor-render-whitespace-description = 空白とタブを記号で見せます。
+core-settings-item-editor-render-whitespace-description = 空白（·）とタブ（→）を記号で見せます。VS Code と同じく、既定は選んでいるところだけです。
 core-settings-item-editor-folding = 折りたたみ
 core-settings-item-editor-folding-description = コードのまとまりを折りたためるようにします。
 core-settings-item-editor-auto-closing-brackets = 括弧を自動で閉じる

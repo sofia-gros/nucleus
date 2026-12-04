@@ -1,0 +1,21 @@
+# 公式の Rainbow Brackets（データだけ。WASM は無い）。括弧 () [] {} を深さごとに色分けする。
+# 括弧は色分けの文法（tree-sitter）から見つけるので、文字列やコメントの中の括弧には色が付かない。
+id: nucleus.rainbow-brackets
+name: Rainbow Brackets
+version: 1.0.0
+publisher: nucleus
+description: Colors matching brackets — ( ), [ ] and { } — by how deeply they are nested, in every language with syntax highlighting. Every color can be changed in the settings.
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  editor: [decorate]
+contributes:
+  settings:
+    - { key: color1, title: Depth 1, type: color, default: "#ffd700" }
+    - { key: color2, title: Depth 2, type: color, default: "#da70d6" }
+    - { key: color3, title: Depth 3, type: color, default: "#179fff" }
+    - { key: color4, title: Depth 4, type: color, default: "#4ec9b0" }
+    - { key: color5, title: Depth 5, type: color, default: "#f48771" }
+    - { key: color6, title: Depth 6, type: color, default: "#b5cea8" }
+  bracket_colors:
+    colors: [color1, color2, color3, color4, color5, color6]

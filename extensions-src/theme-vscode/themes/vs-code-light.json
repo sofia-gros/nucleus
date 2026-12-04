@@ -70,6 +70,8 @@
     "highlight.editor.line_number": "#6e7681",
     "highlight.editor.active_line_number": "#1f1f1f",
     "highlight.editor.invisible": "#d3d3d3",
+    "highlight.editor.indent_guide": "#d3d3d3",
+    "highlight.editor.indent_guide.active": "#6e7681",
     "highlight.created": "#2ea043",
     "highlight.modified": "#005fb8",
     "highlight.deleted": "#e51400",

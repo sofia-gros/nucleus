@@ -465,6 +465,12 @@ pub struct InputBaseState<M: InputModeKind> {
     /// and the marks in it (buffer line, color, hollow).
     pub(super) breakpoint_gutter: bool,
     pub(super) breakpoint_marks: Vec<(usize, Hsla, bool)>,
+    /// Nucleus: which whitespace to mark (`set_whitespace_mode`).
+    pub(super) whitespace_mode: WhitespaceMode,
+    /// Nucleus: indent guide colors and the rainbow indent (`set_indent_style`).
+    pub(super) indent_style: IndentStyle,
+    /// Nucleus: bracket colors by nesting depth (`set_bracket_colors`). Empty: off.
+    pub(super) bracket_colors: Vec<Hsla>,
     pub(super) validated_token_edit: bool,
     pub(super) document_revision: u64,
     pub(super) token_presentation: super::InlineTokenPresentation,
@@ -779,6 +785,34 @@ impl InputPresentation {
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
 impl<M: InputModeKind> EventEmitter<InputEditsEvent> for InputBaseState<M> {}
 
+/// Nucleus: which whitespace characters get a mark (like VS Code's `editor.renderWhitespace`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WhitespaceMode {
+    #[default]
+    None,
+    /// Leading and trailing whitespace, and runs of more than one space (not single spaces
+    /// between words). Tabs always.
+    Boundary,
+    /// Only inside the selection.
+    Selection,
+    /// Only trailing whitespace.
+    Trailing,
+    All,
+}
+
+/// Nucleus: how indentation is drawn.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IndentStyle {
+    /// The guide color (`None`: the border color).
+    pub guide: Option<Hsla>,
+    /// The guide of the block the cursor is in (`None`: like the others).
+    pub active_guide: Option<Hsla>,
+    /// Colors by indent level, repeating (rainbow indent). Empty: off.
+    pub levels: Vec<Hsla>,
+    /// With `levels`: fill each level's indentation instead of coloring its guide.
+    pub fill: bool,
+}
+
 /// Nucleus: a click in the breakpoint column (`set_breakpoint_gutter`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GutterClickEvent {
@@ -1040,6 +1074,9 @@ impl<M: InputModeKind> InputBaseState<M> {
             remote_carets: Vec::new(),
             breakpoint_gutter: false,
             breakpoint_marks: Vec::new(),
+            whitespace_mode: WhitespaceMode::None,
+            indent_style: IndentStyle::default(),
+            bracket_colors: Vec::new(),
             validated_token_edit: false,
             document_revision: 0,
             token_presentation: Default::default(),
@@ -1729,13 +1766,41 @@ impl<M: InputModeKind> InputBaseState<M> {
     #[doc(hidden)]
     pub fn show_whitespaces(mut self, show: bool) -> Self {
         self.show_whitespaces = show;
+        self.whitespace_mode = if show { WhitespaceMode::All } else { WhitespaceMode::None };
         self
     }
 
     /// Update whether to show whitespace characters.
     pub fn set_show_whitespaces(&mut self, show: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.show_whitespaces = show;
+        self.whitespace_mode = if show { WhitespaceMode::All } else { WhitespaceMode::None };
         cx.notify();
+    }
+
+    /// Nucleus: which whitespace to mark (like VS Code's `editor.renderWhitespace`).
+    pub fn set_whitespace_mode(&mut self, mode: WhitespaceMode, cx: &mut Context<Self>) {
+        if self.whitespace_mode != mode {
+            self.whitespace_mode = mode;
+            self.show_whitespaces = mode != WhitespaceMode::None;
+            cx.notify();
+        }
+    }
+
+    /// Nucleus: indent guide colors, and colors by indent level (lines or filled indentation).
+    pub fn set_indent_style(&mut self, style: IndentStyle, cx: &mut Context<Self>) {
+        if self.indent_style != style {
+            self.indent_style = style;
+            cx.notify();
+        }
+    }
+
+    /// Nucleus: color `()`, `[]` and `{}` by nesting depth (colors repeat). Empty turns it off.
+    /// Brackets come from the syntax tree, so those in strings and comments keep their color.
+    pub fn set_bracket_colors(&mut self, colors: Vec<Hsla>, cx: &mut Context<Self>) {
+        if self.bracket_colors != colors {
+            self.bracket_colors = colors;
+            cx.notify();
+        }
     }
 
     /// Empty rows reserved below the last line of content ("scroll

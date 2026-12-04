@@ -1453,17 +1453,25 @@ impl LineLayout {
         self
     }
 
-    pub(crate) fn with_whitespaces(mut self, indicators: Option<WhitespaceIndicators>) -> Self {
+    /// `line_start` is the byte offset of the line in the buffer (for the selection).
+    pub(crate) fn with_whitespaces(mut self, indicators: Option<WhitespaceIndicators>, line_start: usize) -> Self {
         self.whitespace_indicators = indicators;
         let Some(indicators) = self.whitespace_indicators.as_ref() else {
             return self;
         };
 
         let space_indicator_offset = indicators.space.width.half();
+        // Nucleus: which whitespace gets a mark (VS Code's `editor.renderWhitespace`).
+        let full: String = self.wrapped_lines.iter().map(|l| l.text.as_ref()).collect();
+        let selection = indicators.selection.clone();
+        let marks = whitespace_marks(&full, indicators.mode, &selection, line_start);
+        let mut line_base = 0;
 
         for (line_index, wrapped_line) in self.wrapped_lines.iter().enumerate() {
+            let base = line_base;
+            line_base += wrapped_line.text.len();
             for (relative_offset, c) in wrapped_line.text.char_indices() {
-                if matches!(c, ' ' | '\t') {
+                if matches!(c, ' ' | '\t') && marks(base + relative_offset) {
                     let is_tab = c == '\t';
                     let start_x = wrapped_line.x_for_index(relative_offset);
                     let end_x = wrapped_line.x_for_index(relative_offset + c.len_utf8());
@@ -2647,5 +2655,58 @@ mod tests {
             line_layout.position_for_index(6, &last_layout, false),
             Some(point(px(20.), px(20.))),
         )
+    }
+}
+
+/// Nucleus: whether the whitespace at byte `offset` of `line` gets a mark.
+fn whitespace_marks<'a>(
+    line: &'a str,
+    mode: crate::input::WhitespaceMode,
+    selection: &'a std::ops::Range<usize>,
+    line_start: usize,
+) -> impl Fn(usize) -> bool + 'a {
+    use crate::input::WhitespaceMode;
+    let bytes = line.as_bytes();
+    let is_ws = |b: u8| b == b' ' || b == b'\t';
+    let leading_end = bytes.iter().position(|b| !is_ws(*b)).unwrap_or(bytes.len());
+    let trailing_start = bytes.iter().rposition(|b| !is_ws(*b)).map_or(0, |i| i + 1);
+    move |offset: usize| match mode {
+        WhitespaceMode::None => false,
+        WhitespaceMode::All => true,
+        WhitespaceMode::Trailing => offset >= trailing_start,
+        WhitespaceMode::Selection => selection.contains(&(line_start + offset)),
+        WhitespaceMode::Boundary => {
+            if bytes[offset] == b'\t' || offset < leading_end || offset >= trailing_start {
+                return true;
+            }
+            // A single space between words has no mark; a run of two or more does.
+            let prev = offset > 0 && bytes[offset - 1] == b' ';
+            let next = offset + 1 < bytes.len() && bytes[offset + 1] == b' ';
+            prev || next
+        }
+    }
+}
+
+#[cfg(test)]
+mod whitespace_mark_tests {
+    use super::whitespace_marks;
+    use crate::input::WhitespaceMode;
+
+    fn marked(line: &str, mode: WhitespaceMode, selection: std::ops::Range<usize>) -> Vec<usize> {
+        let f = whitespace_marks(line, mode, &selection, 100);
+        line.char_indices()
+            .filter(|(i, c)| matches!(c, ' ' | '\t') && f(*i))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    #[test]
+    fn modes_pick_the_same_whitespace_as_vs_code() {
+        let line = "  a b  c\td ";
+        assert_eq!(marked(line, WhitespaceMode::All, 0..0), [0, 1, 3, 5, 6, 8, 10]);
+        assert_eq!(marked(line, WhitespaceMode::Boundary, 0..0), [0, 1, 5, 6, 8, 10]);
+        assert_eq!(marked(line, WhitespaceMode::Trailing, 0..0), [10]);
+        assert_eq!(marked(line, WhitespaceMode::Selection, 103..106), [3, 5]);
+        assert_eq!(marked("    ", WhitespaceMode::Trailing, 0..0), [0, 1, 2, 3]);
     }
 }

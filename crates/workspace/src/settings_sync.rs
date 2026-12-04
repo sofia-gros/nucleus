@@ -104,6 +104,7 @@ fn apply_theme(s: &Settings, cx: &mut App) {
                 .map(|e| e.tokens.clone())
                 .unwrap_or_default();
             theme::apply(&file, &tokens, cx);
+            update_editor_decor(s, cx);
         }
         None => {
             // Extension の読み込み前は、Extension のテーマはまだ見つからない（読み込み後に反映し直す）。
@@ -113,6 +114,69 @@ fn apply_theme(s: &Settings, cx: &mut App) {
                 log::warn!("テーマ `{}` が見つからない", s.theme);
             }
         }
+    }
+}
+
+/// エディタのインデントの縦線と括弧の色を決める（テーマの色と、有効な拡張機能の
+/// `indent_colors`・`bracket_colors` の宣言と、その設定の値から）。変わったときだけ置き直す。
+pub fn update_editor_decor(s: &Settings, cx: &mut App) {
+    use theme::{Token, TokenColors as _};
+    let settings = &s.extension_settings;
+    let mut decor = editor::EditorDecor::default();
+    decor.indent.guide = Some(cx.token(Token::HighlightEditorIndentGuide));
+    decor.indent.active_guide = Some(cx.token(Token::HighlightEditorIndentGuideActive));
+    if let Some(store) = extension_host::ExtensionStore::get(cx) {
+        for e in store.enabled() {
+            let m = &e.manifest;
+            let value = |key: &str| -> Option<serde_json::Value> {
+                let decl = m.contributes.settings.iter().find(|s| s.key == key)?;
+                Some(
+                    settings
+                        .get(&m.id)
+                        .and_then(|v| v.get(key))
+                        .filter(|v| decl.accepts(v))
+                        .cloned()
+                        .unwrap_or_else(|| decl.default.clone()),
+                )
+            };
+            let colors = |keys: &[String]| -> Vec<gpui_kit::Hsla> {
+                keys.iter()
+                    .filter_map(|k| value(k)?.as_str().and_then(theme::Color::parse_hex))
+                    .map(Into::into)
+                    .collect()
+            };
+            // 同じ宣言が複数あれば、先の拡張機能を使う。
+            if let Some(c) = &m.contributes.indent_colors
+                && decor.indent.levels.is_empty()
+            {
+                decor.indent.levels = colors(&c.colors);
+                decor.indent.fill = c
+                    .style
+                    .as_deref()
+                    .and_then(value)
+                    .is_some_and(|v| v.as_str() == Some("fill"));
+                if decor.indent.fill {
+                    // 塗りは、色をそのまま使うと文字が読みにくいので薄くする。
+                    let opacity = c
+                        .fill_opacity
+                        .as_deref()
+                        .and_then(value)
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.15) as f32;
+                    for l in &mut decor.indent.levels {
+                        *l = l.opacity(opacity);
+                    }
+                }
+            }
+            if let Some(c) = &m.contributes.bracket_colors
+                && decor.brackets.is_empty()
+            {
+                decor.brackets = colors(&c.colors);
+            }
+        }
+    }
+    if cx.try_global::<editor::EditorDecor>() != Some(&decor) {
+        cx.set_global(decor);
     }
 }
 
@@ -127,6 +191,8 @@ pub fn apply(s: &Settings, prev: Option<&Settings>, cx: &mut App) {
     });
     if theme_changed {
         apply_theme(s, cx);
+    } else if prev.is_some_and(|p| p.extension_settings != s.extension_settings) {
+        update_editor_decor(s, cx);
     }
     if prev.is_none_or(|p| p.language != s.language) {
         let lang = s

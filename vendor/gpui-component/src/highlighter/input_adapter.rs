@@ -208,6 +208,16 @@ impl InputHighlighter for TreeSitterInputHighlighter {
     ) -> Vec<(Range<usize>, HighlightStyle)> {
         self.inner.borrow().styles(range, resolver)
     }
+    fn brackets(&self, range: &Range<usize>) -> Vec<(usize, u32)> {
+        let inner = self.inner.borrow();
+        let Some(tree) = inner.tree() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        collect_brackets(tree.root_node(), 0, range, inner.text(), &mut out);
+        out
+    }
+
     fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
         self.inner
             .borrow()
@@ -269,4 +279,58 @@ fn extract_fold_ranges_in_range(
     ranges.sort_by_key(|range| range.start_line);
     ranges.dedup_by_key(|range| range.start_line);
     ranges
+}
+
+/// Nucleus: is `kind` an opening or closing bracket token.
+fn bracket_kind(kind: &str) -> Option<bool> {
+    match kind {
+        "(" | "[" | "{" => Some(true),
+        ")" | "]" | "}" => Some(false),
+        _ => None,
+    }
+}
+
+/// Nucleus: brackets of `node` and its descendants within `range`. A node whose first or second
+/// child is an opening bracket (`[1, 2]`, `f(x)`) puts what is inside one level deeper.
+fn collect_brackets(
+    node: tree_sitter::Node,
+    depth: u32,
+    range: &Range<usize>,
+    text: &Rope,
+    out: &mut Vec<(usize, u32)>,
+) {
+    if out.len() > 20_000 {
+        return;
+    }
+    let opens = (0..node.child_count().min(2))
+        .filter_map(|i| node.child(i as u32))
+        .any(|c| !c.is_named() && bracket_kind(c.kind()) == Some(true));
+    let inner = depth + opens as u32;
+    let mut cursor = node.walk();
+    // Skip children that end before the range (fast for long arrays).
+    if !cursor.goto_first_child() {
+        return;
+    }
+    loop {
+        let child = cursor.node();
+        if child.start_byte() >= range.end {
+            break;
+        }
+        if child.end_byte() > range.start {
+            if !child.is_named() && child.child_count() == 0 && bracket_kind(child.kind()).is_some() {
+                let at = child.start_byte();
+                // The tree can be stale while a reparse is pending: check the text.
+                let ok = at < text.len()
+                    && matches!(text.byte(at), b'(' | b')' | b'[' | b']' | b'{' | b'}');
+                if ok {
+                    out.push((at, if opens { depth } else { inner }));
+                }
+            } else if child.child_count() > 0 {
+                collect_brackets(child, inner, range, text, out);
+            }
+        }
+        if !cursor.goto_next_sibling() {
+            break;
+        }
+    }
 }

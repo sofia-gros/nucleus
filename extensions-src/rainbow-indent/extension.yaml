@@ -1,0 +1,38 @@
+# 公式の Rainbow Indent（データだけ。WASM は無い）。インデントの段ごとに色を変える。
+# 色と塗り方は拡張機能の設定で変えられ、Nucleus が `contributes.indent_colors` の宣言を読んで描く。
+id: nucleus.rainbow-indent
+name: Rainbow Indent
+version: 1.0.0
+publisher: nucleus
+description: Colors each indentation level differently — just the guide lines, or the whole indentation. Every color can be changed in the settings.
+api: { core: 1 }
+nucleus: ">=1.2.0"
+permissions:
+  editor: [decorate]
+contributes:
+  settings:
+    - key: style
+      title: Style
+      description: Color only the indent guide lines, or fill the whole indentation.
+      type: enum
+      options:
+        - { value: line, label: Lines }
+        - { value: fill, label: Whole indentation }
+      default: line
+    - key: fill_opacity
+      title: Fill strength
+      description: How strong the fill is when Style is "Whole indentation" (0 = invisible, 1 = the colors as they are).
+      type: number
+      min: 0
+      max: 1
+      default: 0.15
+    - { key: color1, title: Level 1, type: color, default: "#ffff40b3" }
+    - { key: color2, title: Level 2, type: color, default: "#7fff7fb3" }
+    - { key: color3, title: Level 3, type: color, default: "#ff7fffb3" }
+    - { key: color4, title: Level 4, type: color, default: "#4fececb3" }
+    - { key: color5, title: Level 5, type: color, default: "#ff9f43b3" }
+    - { key: color6, title: Level 6, type: color, default: "#6c8cffb3" }
+  indent_colors:
+    style: style
+    fill_opacity: fill_opacity
+    colors: [color1, color2, color3, color4, color5, color6]

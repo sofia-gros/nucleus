@@ -8,6 +8,9 @@ use super::{WrappingIndent, display_map::LineLayout};
 pub(crate) struct WhitespaceIndicators {
     pub(crate) space: ShapedLine,
     pub(crate) tab: ShapedLine,
+    /// Nucleus: which whitespace gets a mark, and the selection (bytes) for `Selection`.
+    pub(crate) mode: crate::input::WhitespaceMode,
+    pub(crate) selection: Range<usize>,
 }
 
 #[derive(Clone)]

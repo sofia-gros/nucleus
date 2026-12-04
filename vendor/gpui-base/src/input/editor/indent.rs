@@ -5,7 +5,7 @@ use crate::input::{
 };
 use gpui::{
     Bounds, Context, Hsla, Path, PathBuilder, Pixels, SharedString, TextRun, TextStyle, Window,
-    point, px,
+    point, px, size,
 };
 use ropey::RopeSlice;
 
@@ -130,6 +130,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         builder.build().ok()
     }
 
+    /// Indent guides (Nucleus: colored by `state.indent_style`: the guide of the block the
+    /// cursor is in, colors by level, or filled indentation).
     pub(super) fn layout_indent_guides(
         &self,
         state: &InputBaseState<M>,
@@ -137,59 +139,164 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         last_layout: &LastLayout,
         text_style: &TextStyle,
         window: &mut Window,
-    ) -> Option<Path> {
+    ) -> IndentGuidesLayout {
+        let mut out = IndentGuidesLayout::default();
         if !state.is_multi_line() || !state.mode.has_indent_guides() {
-            return None;
+            return out;
         }
-
-        let indent_width =
-            self.measure_indent_width(text_style, state.mode.tab_size().tab_size, window);
 
         let tab_size = state.mode.tab_size();
+        let tab = tab_size.tab_size.max(1);
+        let indent_width = self.measure_indent_width(text_style, tab, window);
         let line_height = last_layout.line_height;
-        let mut builder = PathBuilder::stroke(px(1.));
-        let mut row_offset: isize = 0;
-        let mut last_indents = vec![];
+        let style = &state.indent_style;
 
-        for (&buffer_line, line_layout) in last_layout
+        // Guides per visible line. Nucleus: blank lines take the fewer guides of the lines
+        // around them (like VS Code), so a block's guides stop at its last line.
+        let mut levels: Vec<(Option<usize>, bool)> = last_layout
             .visible_buffer_lines
             .iter()
-            .zip(last_layout.lines.iter())
-        {
-            let offset_y = last_layout.local_row_y(row_offset);
-            let line = state.text.slice_line(buffer_line);
-            let mut current_indents = vec![];
-            if line.len() > 0 {
-                let indent_count = tab_size.indent_count(&line);
-                for offset in (0..indent_count).step_by(tab_size.tab_size) {
-                    let x = if indent_count > 0 {
-                        indent_width * offset as f32 / tab_size.tab_size as f32
-                    } else {
-                        px(0.)
-                    };
-
-                    let pos = point(x + last_layout.line_number_width, offset_y);
-
-                    builder.move_to(pos);
-                    builder.line_to(point(pos.x, pos.y + line_height));
-                    current_indents.push(pos.x);
-                }
-            } else if last_indents.len() > 0 {
-                for x in &last_indents {
-                    let pos = point(*x, offset_y);
-                    builder.move_to(pos);
-                    builder.line_to(point(pos.x, pos.y + line_height));
-                }
-                current_indents = last_indents.clone();
+            .map(|&buffer_line| {
+                let line = state.text.slice_line(buffer_line);
+                let blank = line.chars().all(|c| c == ' ' || c == '\t' || c == '\r' || c == '\n');
+                let n = (!blank).then(|| tab_size.indent_count(&line).div_ceil(tab));
+                (n, blank)
+            })
+            .collect();
+        let mut below = None;
+        for l in levels.iter_mut().rev() {
+            match l.0 {
+                Some(n) => below = Some(n),
+                None => l.0 = below,
             }
+        }
+        let mut above = 0usize;
+        let levels: Vec<(usize, bool)> = levels
+            .into_iter()
+            .map(|(n, blank)| {
+                let n = n.unwrap_or(0);
+                if blank {
+                    (n.min(above), true)
+                } else {
+                    above = n;
+                    (n, false)
+                }
+            })
+            .collect();
 
+        let active = style
+            .active_guide
+            .and_then(|_| active_guide(&levels, &last_layout.visible_buffer_lines, state.cursor_position().line as usize));
+
+        let guide_color = style.guide.unwrap_or(state.editor_style.border.opacity(0.85));
+        let mut builders: Vec<(Hsla, PathBuilder)> = Vec::new();
+        let mut stroke = |color: Hsla, x: Pixels, y: Pixels| {
+            let b = match builders.iter_mut().find(|(c, _)| *c == color) {
+                Some((_, b)) => b,
+                None => {
+                    builders.push((color, PathBuilder::stroke(px(1.))));
+                    &mut builders.last_mut().expect("just pushed").1
+                }
+            };
+            b.move_to(point(x, y));
+            b.line_to(point(x, y + line_height));
+        };
+
+        let mut row_offset: isize = 0;
+        for (i, line_layout) in last_layout.lines.iter().enumerate() {
+            let offset_y = last_layout.local_row_y(row_offset);
+            let rows = line_layout.wrapped_lines.len().max(1);
+            let (n, _) = levels.get(i).copied().unwrap_or((0, true));
+            for level in 0..n {
+                let x = indent_width * level as f32 + last_layout.line_number_width;
+                let rainbow = (!style.levels.is_empty()).then(|| style.levels[level % style.levels.len()]);
+                if let (Some(color), true) = (rainbow, style.fill) {
+                    let origin = point(x, offset_y) + bounds.origin;
+                    out.fills.push((Bounds::new(origin, size(indent_width, line_height * rows as f32)), color));
+                }
+                let color = match (&active, rainbow) {
+                    (Some((lvl, range)), _) if *lvl == level && range.contains(&i) => match rainbow {
+                        // Rainbow lines: the active one is the same color, fully opaque.
+                        Some(color) if !style.fill => Hsla { a: 1.0, ..color },
+                        _ => style.active_guide.unwrap_or(guide_color),
+                    },
+                    (_, Some(color)) if !style.fill => color,
+                    _ => guide_color,
+                };
+                for r in 0..rows {
+                    stroke(color, x, offset_y + line_height * r as f32);
+                }
+            }
             row_offset += line_layout.wrapped_lines.len() as isize;
-            last_indents = current_indents;
         }
 
-        builder.translate(bounds.origin);
-        let path = builder.build().unwrap();
-        Some(path)
+        for (color, mut builder) in builders {
+            builder.translate(bounds.origin);
+            if let Ok(path) = builder.build() {
+                out.paths.push((path, color));
+            }
+        }
+        out
+    }
+}
+
+/// Nucleus: indent guides to paint (fills under the guides).
+#[derive(Default)]
+pub(crate) struct IndentGuidesLayout {
+    pub(crate) paths: Vec<(Path, Hsla)>,
+    pub(crate) fills: Vec<(Bounds<Pixels>, Hsla)>,
+}
+
+/// Nucleus: the guide of the block the cursor is in (like VS Code): its level, and the visible
+/// line indexes it spans. `levels` is (guides, blank) per visible line.
+fn active_guide(levels: &[(usize, bool)], lines: &[usize], cursor_line: usize) -> Option<(usize, std::ops::Range<usize>)> {
+    let at = lines.iter().position(|&l| l == cursor_line)?;
+    let (n, _) = levels[at];
+    // On a line that opens a block (the next line is deeper), the block's guide is active.
+    let next = levels[at + 1..].iter().find(|(_, blank)| !blank).map(|(n, _)| *n);
+    let level = match next {
+        Some(next) if next > n => n,
+        _ => n.checked_sub(1)?,
+    };
+    let inside = |i: usize| levels[i].0 > level;
+    let mut start = at;
+    while start > 0 && inside(start - 1) {
+        start -= 1;
+    }
+    let mut end = at + 1;
+    while end < levels.len() && inside(end) {
+        end += 1;
+    }
+    if !inside(at) {
+        // The cursor is on the line that opens the block: the guide starts below it.
+        start = at + 1;
+    }
+    // Blank lines at the end of the block do not belong to it.
+    while end > start && levels[end - 1].1 {
+        end -= 1;
+    }
+    (start < end).then_some((level, start..end))
+}
+
+#[cfg(test)]
+mod active_guide_tests {
+    use super::active_guide;
+
+    #[test]
+    fn the_guide_of_the_block_around_the_cursor() {
+        // def f():      0
+        //     a = 1     1
+        //               (blank)
+        //     if x:     1
+        //         b     2
+        // c             0
+        let levels = [(0, false), (1, false), (1, true), (1, false), (2, false), (0, false)];
+        let lines: Vec<usize> = (0..6).collect();
+        assert_eq!(active_guide(&levels, &lines, 1), Some((0, 1..5)));
+        assert_eq!(active_guide(&levels, &lines, 0), Some((0, 1..5)));
+        assert_eq!(active_guide(&levels, &lines, 4), Some((1, 4..5)));
+        assert_eq!(active_guide(&levels, &lines, 3), Some((1, 4..5)));
+        assert_eq!(active_guide(&levels, &lines, 5), None);
     }
 }
 
