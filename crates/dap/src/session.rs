@@ -262,7 +262,7 @@ fn error_message(msg: &Value) -> String {
 mod tests {
     use std::sync::mpsc;
 
-    use futures::{StreamExt as _, channel::mpsc::unbounded, executor::block_on};
+    use futures::{channel::mpsc::unbounded, executor::block_on};
 
     use super::*;
 
