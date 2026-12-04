@@ -6,6 +6,7 @@ name: Vue
 version: 1.0.0
 publisher: nucleus
 description: "Vue single-file components (.vue): errors, completion, hover and go to definition via the Vue language server (@vue/language-server 2.x), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-vue
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

@@ -6,6 +6,7 @@ name: CMake
 version: 1.0.0
 publisher: nucleus
 description: "CMake highlighting and snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-cmake
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

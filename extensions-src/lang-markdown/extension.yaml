@@ -6,6 +6,7 @@ name: Markdown
 version: 1.0.0
 publisher: nucleus
 description: "Markdown support via Marksman (links and headings: completion, go to definition, rename, broken-link errors), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-markdown
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

@@ -4,6 +4,7 @@ name: Nord Theme
 version: 1.1.0
 publisher: nucleus
 description: An arctic, north-bluish theme (Nord palette) for Nucleus, with a matching syntax theme.
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/theme-nord
 api: { core: 1 }
 permissions:
   theme: [colors, syntax]

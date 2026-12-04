@@ -5,6 +5,7 @@ name: JetBrains Theme
 version: 1.1.0
 publisher: nucleus
 description: "Colours of the JetBrains IDEs' new UI: JetBrains Dark and JetBrains Light. Includes matching syntax themes (code colors). Not affiliated with the product's maker."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/theme-jetbrains
 api: { core: 1 }
 permissions:
   theme: [colors, syntax]

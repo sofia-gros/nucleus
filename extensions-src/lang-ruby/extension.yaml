@@ -6,6 +6,7 @@ name: Ruby
 version: 1.0.0
 publisher: nucleus
 description: "Ruby support via Ruby LSP (errors, completion, hover, go to definition, formatting), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-ruby
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

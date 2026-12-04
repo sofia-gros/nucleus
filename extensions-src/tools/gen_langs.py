@@ -426,6 +426,8 @@ L["markdown"] = dict(
 def yaml_list(xs):
     return "[" + ", ".join(json.dumps(x) for x in xs) + "]"
 
+# ソースの場所（詳細の画面にリンクで出す）。
+REPOSITORY = "https://github.com/sofia-gros/nucleus/tree/master/extensions-src"
 NUCLEUS = ">=1.2.0"
 L["zig"] = dict(
     name="Zig", desc="Zig support via ZLS (errors, completion, hover, go to definition, formatting), plus snippets.",
@@ -659,6 +661,7 @@ for key, d in L.items():
         "version: 1.0.0",
         "publisher: nucleus",
         f"description: {json.dumps(d['desc'])}",
+        f"repository: {REPOSITORY}/lang-{key}",
         "api: { core: 1 }",
         f"nucleus: \"{NUCLEUS}\"",
         "permissions:",

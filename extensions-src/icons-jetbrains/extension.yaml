@@ -5,6 +5,7 @@ name: JetBrains Icons
 version: 1.0.0
 publisher: nucleus
 description: "File and folder icons from IntelliJ IDEA Community Edition's new UI (Apache 2.0). Not affiliated with JetBrains."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/icons-jetbrains
 api: { core: 1 }
 permissions:
   theme: [icons]

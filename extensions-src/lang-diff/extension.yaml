@@ -6,6 +6,7 @@ name: Diff
 version: 1.0.0
 publisher: nucleus
 description: "Highlighting for diff and patch files."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-diff
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

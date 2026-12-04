@@ -209,6 +209,24 @@ core-status-extension-updates = 更新 { $count } 件
 core-extensions-updated-notify = { $name } を { $version } に更新しました。
 core-extensions-number-invalid = 数を入れてください（{ $range }）
 core-extensions-color-invalid = #rrggbb か #rrggbbaa の形で色を入れてください
+core-extensions-view-list = リスト表示
+core-extensions-view-grid = グリッド表示
+core-extensions-group-all = すべて
+core-extensions-group-language = 言語
+core-extensions-group-language-server = 言語サーバー
+core-extensions-group-snippets = スニペット
+core-extensions-group-debugger = デバッガー
+core-extensions-group-testing = テスト
+core-extensions-group-theme = テーマ
+core-extensions-group-icons = アイコン
+core-extensions-group-locale = 言語パック
+core-extensions-details-open-repository = { $site } で見る
+core-extensions-details-id = 識別子
+core-extensions-details-version = 版
+core-extensions-details-publisher = 作者
+core-extensions-details-installed = インストール済みの版
+core-extensions-details-size = 大きさ
+core-extensions-details-categories = 種類
 
 # Menus
 core-menu-item-new-file = 新しいファイル

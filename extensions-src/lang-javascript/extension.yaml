@@ -6,6 +6,7 @@ name: JavaScript / TypeScript
 version: 1.0.0
 publisher: nucleus
 description: "JavaScript, TypeScript, JSX and TSX (React): errors, completion, hover, go to definition, rename and formatting via typescript-language-server, plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-javascript
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

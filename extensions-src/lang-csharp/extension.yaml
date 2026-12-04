@@ -6,6 +6,7 @@ name: C#
 version: 1.0.0
 publisher: nucleus
 description: "C# support via csharp-ls (errors, completion, hover, go to definition), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-csharp
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

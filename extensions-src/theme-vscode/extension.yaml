@@ -5,6 +5,7 @@ name: VS Code Theme
 version: 1.1.0
 publisher: nucleus
 description: "Colours of Visual Studio Code's default themes: VS Code Dark (Dark Modern) and VS Code Light (Light Modern). Includes matching syntax themes (code colors). Not affiliated with the product's maker."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/theme-vscode
 api: { core: 1 }
 permissions:
   theme: [colors, syntax]

@@ -6,6 +6,7 @@ name: INI / Config
 version: 1.0.0
 publisher: nucleus
 description: "Syntax colours and snippets for INI-style config files (.ini, .cfg, .conf, .cnf, .properties, .editorconfig, my.cnf, php.ini, .gitconfig)."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-ini
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

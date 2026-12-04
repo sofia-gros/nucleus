@@ -21,6 +21,8 @@ icon_assets!(pub NucleusIcons, [
     BugPlay, RotateCw, Redo, ArrowDownToDot, ArrowUpFromDot, CircleStop,
     // テスト。
     FlaskConical, LoaderCircle, CircleCheck, CircleSlash, CircleQuestionMark,
+    // 拡張機能ストアのリスト表記。
+    LayoutList, ExternalLink, Github,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

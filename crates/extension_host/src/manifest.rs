@@ -20,6 +20,9 @@ pub struct Manifest {
     pub publisher: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// ソースのリポジトリ（例: GitHub の URL）。詳細のタブにリンクで出す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     #[serde(default)]
     pub api: Api,
     #[serde(default)]

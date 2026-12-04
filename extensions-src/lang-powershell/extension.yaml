@@ -6,6 +6,7 @@ name: PowerShell
 version: 1.0.0
 publisher: nucleus
 description: "PowerShell syntax colours and snippets (functions, parameters, pipelines, try/catch, classes)."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-powershell
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

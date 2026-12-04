@@ -5,6 +5,7 @@ name: Rainbow Brackets
 version: 1.0.0
 publisher: nucleus
 description: Colors matching brackets — ( ), [ ] and { } — by how deeply they are nested, in every language with syntax highlighting. Every color can be changed in the settings.
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/rainbow-brackets
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

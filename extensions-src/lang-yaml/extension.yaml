@@ -6,6 +6,7 @@ name: YAML
 version: 1.0.0
 publisher: nucleus
 description: "YAML support: completion, validation and hover from JSON Schemas (GitHub Actions, Kubernetes, docker-compose\u2026) via yaml-language-server, plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-yaml
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

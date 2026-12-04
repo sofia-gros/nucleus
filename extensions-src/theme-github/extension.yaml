@@ -5,6 +5,7 @@ name: GitHub Theme
 version: 1.1.0
 publisher: nucleus
 description: "Colours of GitHub's Primer themes: GitHub Dark and GitHub Light. Includes matching syntax themes (code colors). Not affiliated with the product's maker."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/theme-github
 api: { core: 1 }
 permissions:
   theme: [colors, syntax]

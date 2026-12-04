@@ -6,6 +6,7 @@ name: C / C++
 version: 1.0.0
 publisher: nucleus
 description: "C and C++ support via clangd (errors, completion, hover, go to definition, formatting; reads compile_commands.json), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-c
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

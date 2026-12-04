@@ -107,6 +107,7 @@ id: anthropic.claude
 name: "%name%"                 # i18n キー（後述）。直接文字列も可
 version: 1.2.0
 publisher: anthropic
+repository: https://github.com/<作者>/<リポジトリ>   # ソースの場所。詳細の画面に「GitHub で見る」として出る
 api: { core: 1, ui: 3 }        # ui 権限を使う場合だけ ui の版が必要
 depends: [nucleus.git]         # 他の Extension の Token やコマンドを使う場合
 

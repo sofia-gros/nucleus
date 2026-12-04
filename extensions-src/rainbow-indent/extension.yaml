@@ -5,6 +5,7 @@ name: Rainbow Indent
 version: 1.0.0
 publisher: nucleus
 description: Colors each indentation level differently — just the guide lines, or the whole indentation. Every color can be changed in the settings.
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/rainbow-indent
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

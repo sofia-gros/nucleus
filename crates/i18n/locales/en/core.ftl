@@ -244,6 +244,24 @@ core-status-extension-updates = { $count ->
 core-extensions-updated-notify = { $name } was updated to { $version }.
 core-extensions-number-invalid = Enter a number ({ $range })
 core-extensions-color-invalid = Enter a color like #rrggbb or #rrggbbaa
+core-extensions-view-list = List view
+core-extensions-view-grid = Grid view
+core-extensions-group-all = All
+core-extensions-group-language = Languages
+core-extensions-group-language-server = Language servers
+core-extensions-group-snippets = Snippets
+core-extensions-group-debugger = Debuggers
+core-extensions-group-testing = Testing
+core-extensions-group-theme = Themes
+core-extensions-group-icons = Icons
+core-extensions-group-locale = Language packs
+core-extensions-details-open-repository = View on { $site }
+core-extensions-details-id = Identifier
+core-extensions-details-version = Version
+core-extensions-details-publisher = Publisher
+core-extensions-details-installed = Installed version
+core-extensions-details-size = Size
+core-extensions-details-categories = Categories
 
 # Menus
 core-menu-item-new-file = New File

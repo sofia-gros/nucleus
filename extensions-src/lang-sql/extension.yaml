@@ -6,6 +6,7 @@ name: SQL
 version: 1.0.0
 publisher: nucleus
 description: "SQL support: completion and formatting via sqls, plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-sql
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

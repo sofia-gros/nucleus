@@ -5,6 +5,7 @@ name: Material Icons
 version: 1.0.0
 publisher: nucleus
 description: "File and folder icons from the Material Icon Theme project (MIT). Not affiliated with its authors."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/icons-material
 api: { core: 1 }
 permissions:
   theme: [icons]

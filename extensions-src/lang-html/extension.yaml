@@ -6,6 +6,7 @@ name: HTML
 version: 1.0.0
 publisher: nucleus
 description: "HTML support via the VS Code HTML language server (tag and attribute completion, hover, formatting, embedded CSS and JS), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-html
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

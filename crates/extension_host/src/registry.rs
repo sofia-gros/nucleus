@@ -359,6 +359,8 @@ mod net {
             })
             .collect();
         let categories = m.categories().into_iter().map(str::to_string).collect();
+        // 渡されなければマニフェストの `repository` を使う。
+        let repository = repository.or(m.repository);
         Ok(IndexEntry {
             id: m.id,
             name: m.name,

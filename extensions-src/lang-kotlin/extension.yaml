@@ -6,6 +6,7 @@ name: Kotlin
 version: 1.0.0
 publisher: nucleus
 description: "Kotlin support via kotlin-language-server (errors, completion, hover, go to definition), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-kotlin
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

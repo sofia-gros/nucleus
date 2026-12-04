@@ -6,6 +6,7 @@ name: Python
 version: 1.0.0
 publisher: nucleus
 description: "Python support via Pyright (type checking, completion, hover, go to definition, rename), debugging via debugpy, plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-python
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

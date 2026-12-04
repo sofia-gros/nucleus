@@ -6,6 +6,7 @@ name: Java
 version: 1.0.0
 publisher: nucleus
 description: "Java support via Eclipse JDT Language Server (errors, completion, hover, go to definition, refactoring for Maven and Gradle projects), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-java
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

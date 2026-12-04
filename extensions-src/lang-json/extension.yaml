@@ -6,6 +6,7 @@ name: JSON
 version: 1.0.0
 publisher: nucleus
 description: "JSON support via the VS Code JSON language server (schema validation and completion for package.json, tsconfig.json and more, formatting), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-json
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

@@ -6,6 +6,7 @@ name: CSS / SCSS
 version: 1.0.0
 publisher: nucleus
 description: "CSS and SCSS support via the VS Code CSS language server (property and value completion, colour info, errors, hover), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-css
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

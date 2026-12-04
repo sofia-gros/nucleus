@@ -6,6 +6,7 @@ name: TOML
 version: 1.0.0
 publisher: nucleus
 description: "TOML support: validation, completion and formatting via Taplo (with schemas for Cargo.toml, pyproject.toml\u2026), plus snippets."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-toml
 api: { core: 1 }
 nucleus: ">=1.2.0"
 permissions:

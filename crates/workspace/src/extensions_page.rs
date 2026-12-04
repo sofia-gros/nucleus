@@ -35,6 +35,30 @@ enum Tab {
     Browse,
 }
 
+/// 並べ方。リストは縦に1つずつ、グリッドは横2列の小さなカード。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    List,
+    Grid,
+}
+
+/// 絞り込みのグループ（`Manifest::categories` と一覧の `categories` の名前）と、その題の鍵。
+const GROUPS: &[(&str, &str)] = &[
+    ("language", "core.extensions.group-language"),
+    ("language-server", "core.extensions.group-language-server"),
+    ("snippets", "core.extensions.group-snippets"),
+    ("debugger", "core.extensions.group-debugger"),
+    ("testing", "core.extensions.group-testing"),
+    ("theme", "core.extensions.group-theme"),
+    ("icons", "core.extensions.group-icons"),
+    ("locale", "core.extensions.group-locale"),
+];
+
+/// 選んだグループに入るか（`None` は「すべて」）。
+fn in_group<S: AsRef<str>>(categories: &[S], group: Option<&str>) -> bool {
+    group.is_none_or(|g| categories.iter().any(|c| c.as_ref() == g))
+}
+
 enum IndexState {
     NotLoaded,
     Loading,
@@ -52,6 +76,9 @@ pub enum ExtensionsPageEvent {
 pub struct ExtensionsPage {
     focus: FocusHandle,
     tab: Tab,
+    view: View,
+    /// 絞り込みのグループ（`None` は「すべて」）。
+    group: Option<&'static str>,
     query: Entity<InputState>,
     index: IndexState,
     installing: HashSet<String>,
@@ -99,6 +126,8 @@ impl ExtensionsPage {
         ExtensionsPage {
             focus: cx.focus_handle(),
             tab: Tab::Installed,
+            view: View::List,
+            group: None,
             query,
             index,
             expanded: HashSet::new(),
@@ -156,105 +185,33 @@ impl ExtensionsPage {
         }
     }
 
-    /// 詳しい説明（名前・作者・説明・権限・リポジトリ・版の履歴）。
+    /// 詳しい説明（名前・作者・説明・権限・リポジトリ・版の履歴）。窓のほぼ全体を使う大きなポップアップ。
     fn show_details(&mut self, m: Manifest, window: &mut Window, cx: &mut Context<Self>) {
         let entry = match &self.index {
             IndexState::Loaded(index) => index.extensions.iter().find(|e| e.id == m.id).cloned(),
             _ => None,
         };
         let index_loaded = matches!(self.index, IndexState::Loaded(_));
-        let title: SharedString = format!("{}  {}", m.name, m.version).into();
+        let page = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, window, cx| {
-            let muted = cx.token(Token::MutedForeground);
-            let fg = cx.token(Token::Foreground);
-            let heading = |t: SharedString| {
-                div()
-                    .pt_2()
-                    .text_sm()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .child(t)
-            };
-            let perms: Vec<_> = m.permission_list();
-            let latest = entry.as_ref().map(|e| e.version.clone());
-            let history = entry.as_ref().map(|e| e.history.clone()).unwrap_or_default();
-            let repository = entry.as_ref().and_then(|e| e.repository.clone());
-            dialog.title(title.clone()).w(px(560.)).child(
-                // 版が増えても見切れないよう、窓の高さの 6 割までにして、それより長ければ中を動かす。
-                div()
-                    .id("ext-details")
-                    .max_h((window.viewport_size().height * 0.6).min(px(560.)))
-                    .overflow_y_scroll()
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .text_sm()
-                            .child(div().text_color(muted).child(cx.t_args(
-                                "core.extensions.details-by",
-                                &[("publisher", m.publisher.clone().into()), ("id", m.id.clone().into())],
-                            )))
-                            .children(m.description.clone().map(|d| div().pt_1().text_color(fg).child(d)))
-                            .children(latest.filter(|v| *v != m.version).map(|v| {
-                                div()
-                                    .pt_1()
-                                    .text_color(cx.token(Token::HighlightModified))
-                                    .child(cx.t_args("core.extensions.details-newer", &[("version", v.into())]))
-                            }))
-                            .child(heading(cx.t("core.extensions.permissions")))
-                            .when(perms.is_empty(), |d| {
-                                d.child(div().text_color(muted).child(cx.t("core.extensions.no-permissions")))
-                            })
-                            .children(perms.into_iter().map(|p| {
-                                let color = if p.strong {
-                                    Token::HighlightModified
-                                } else {
-                                    Token::SidebarForeground
-                                };
-                                div().text_color(cx.token(color)).child(format!(
-                                    "• {}: {}{}",
-                                    p.category,
-                                    p.value,
-                                    if p.strong { " ⚠" } else { "" }
-                                ))
-                            }))
-                            .children(repository.map(|url| {
-                                let open = url.clone();
-                                v_flex()
-                                    .child(heading(cx.t("core.extensions.details-repository")))
-                                    .child(
-                                        Button::new("ext-repo")
-                                            .small()
-                                            .ghost()
-                                            .label(url)
-                                            .on_click(move |_, _, cx| cx.open_url(&open)),
-                                    )
-                            }))
-                            .child(heading(cx.t("core.extensions.details-history")))
-                            .when(history.is_empty(), |d| {
-                                d.child(div().text_color(muted).child(if index_loaded {
-                                    cx.t("core.extensions.details-no-history")
-                                } else {
-                                    cx.t("core.extensions.details-load-index")
-                                }))
-                            })
-                            .children(history.into_iter().map(|h| {
-                                v_flex()
-                                    .pt_1()
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_color(fg)
-                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                                    .child(h.version),
-                                            )
-                                            .children(h.date.map(|d| div().text_xs().text_color(muted).child(d))),
-                                    )
-                                    .child(div().text_color(muted).child(h.notes))
-                            })),
-                    ),
-            )
+            let size = window.viewport_size();
+            let installed = ExtensionStore::get(cx).and_then(|s| {
+                s.extensions
+                    .iter()
+                    .find(|e| e.manifest.id == m.id)
+                    .map(|e| (e.manifest.version.clone(), e.builtin))
+            });
+            let busy = page.upgrade().is_some_and(|p| p.read(cx).installing.contains(&m.id));
+            dialog.w((size.width * 0.86).min(px(1180.))).child(details_view(
+                &m,
+                entry.as_ref(),
+                installed,
+                busy,
+                index_loaded,
+                page.clone(),
+                (size.height * 0.78).max(px(320.)),
+                cx,
+            ))
         });
     }
 
@@ -397,9 +354,12 @@ impl ExtensionsPage {
         let mut out = Vec::new();
         for (ix, e) in list.into_iter().enumerate() {
             let m = &e.manifest;
-            if !self.matches(&[&m.id, &m.name, m.description.as_deref().unwrap_or("")], cx) {
+            if !self.matches(&[&m.id, &m.name, m.description.as_deref().unwrap_or("")], cx)
+                || !in_group(&m.categories(), self.group)
+            {
                 continue;
             }
+            let grid = self.view == View::Grid;
             let id = m.id.clone();
             let is_disabled = disabled.contains(&id);
             let removed = self.removed.contains(&id);
@@ -443,13 +403,21 @@ impl ExtensionsPage {
                         .tooltip(cx.t("core.extensions.settings"))
                         .map(|b| if open { b.primary() } else { b })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.expanded.remove(&sid) {
+                            // グリッドではカードの中に設定を開けないので、リストに切り替えて開く。
+                            if this.view == View::Grid {
+                                this.view = View::List;
+                                this.expanded.insert(sid.clone());
+                            } else if !this.expanded.remove(&sid) {
                                 this.expanded.insert(sid.clone());
                             }
                             cx.notify();
                         }))
                         .into_any_element(),
                 );
+            }
+            if grid {
+                out.push(grid_card(m, badges, actions, self.opener(m.clone(), cx), cx));
+                continue;
             }
             if !removed {
                 let toggle_id = id.clone();
@@ -494,7 +462,14 @@ impl ExtensionsPage {
                     .into_any_element(),
             );
         }
-        for f in failed {
+        if self.view == View::Grid {
+            out = grid_rows(out);
+        }
+        if out.is_empty() {
+            out.push(message(cx.t("core.extensions.empty"), None, cx));
+        }
+        // 読めなかったものは種類が分からないので、「すべて」のときだけ出す。
+        for f in failed.into_iter().filter(|_| self.group.is_none()) {
             out.push(
                 v_flex()
                     .p_3()
@@ -756,7 +731,8 @@ impl ExtensionsPage {
             if !self.matches(
                 &[&entry.id, &entry.name, entry.description.as_deref().unwrap_or("")],
                 cx,
-            ) {
+            ) || !in_group(&entry.categories, self.group)
+            {
                 continue;
             }
             let have = installed.iter().find(|(id, _)| *id == entry.id).map(|(_, v)| v.clone());
@@ -796,6 +772,16 @@ impl ExtensionsPage {
                     ]
                 })
                 .unwrap_or_default();
+            if self.view == View::Grid {
+                out.push(grid_card(
+                    &manifest_like(entry),
+                    badges,
+                    actions,
+                    self.opener(manifest_like(entry), cx),
+                    cx,
+                ));
+                continue;
+            }
             out.push(
                 div()
                     .border_b_1()
@@ -810,11 +796,564 @@ impl ExtensionsPage {
                     .into_any_element(),
             );
         }
+        if self.view == View::Grid {
+            out = grid_rows(out);
+        }
         if out.is_empty() {
             out.push(message(cx.t("core.extensions.empty"), None, cx));
         }
         out
     }
+
+    /// 並べ方の切り替え（リスト・グリッド）。
+    fn view_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let button = |id: &'static str, v: View, icon: IconName, key: &str, current: View, cx: &mut Context<Self>| {
+            Button::new(id)
+                .small()
+                .icon(icon)
+                .tooltip(cx.t(key))
+                .map(|b| if v == current { b.primary() } else { b.ghost() })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.view = v;
+                    cx.notify();
+                }))
+        };
+        h_flex()
+            .gap_0p5()
+            .child(button(
+                "view-list",
+                View::List,
+                IconName::LayoutList,
+                "core.extensions.view-list",
+                self.view,
+                cx,
+            ))
+            .child(button(
+                "view-grid",
+                View::Grid,
+                IconName::LayoutGrid,
+                "core.extensions.view-grid",
+                self.view,
+                cx,
+            ))
+    }
+
+    /// 種類のグループ（すべて・言語・言語サーバー…）。押すと一覧を絞り込む。
+    fn group_chips(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = self.group;
+        let chip = |ix: usize, group: Option<&'static str>, label: SharedString, cx: &mut Context<Self>| {
+            let selected = current == group;
+            div()
+                .id(("ext-group", ix))
+                .px_2p5()
+                .py_0p5()
+                .rounded_full()
+                .border_1()
+                .text_xs()
+                .cursor_pointer()
+                .map(|d| {
+                    if selected {
+                        d.bg(cx.token(Token::AccentBackground))
+                            .border_color(cx.token(Token::ListHighlightForeground))
+                            .text_color(cx.token(Token::AccentForeground))
+                    } else {
+                        d.border_color(cx.token(Token::Border))
+                            .text_color(cx.token(Token::SidebarForeground))
+                            .hover(|d| d.bg(cx.token(Token::ListHoverBackground)))
+                    }
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.group = group;
+                    cx.notify();
+                }))
+                .child(label)
+        };
+        let mut chips = vec![chip(0, None, cx.t("core.extensions.group-all"), cx)];
+        for (ix, (g, key)) in GROUPS.iter().enumerate() {
+            chips.push(chip(ix + 1, Some(*g), cx.t(key), cx));
+        }
+        h_flex().flex_wrap().gap_1p5().children(chips)
+    }
+}
+
+/// 種類の名前を画面の言葉にする。
+fn group_label(category: &str, cx: &App) -> SharedString {
+    GROUPS
+        .iter()
+        .find(|(g, _)| *g == category)
+        .map_or_else(|| category.to_string().into(), |(_, key)| cx.t(key))
+}
+
+/// リポジトリのボタンの文字（GitHub なら「GitHub」、ほかは場所の名前）。
+fn repository_label(url: &str) -> String {
+    let host = url
+        .split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or(url)
+        .trim_start_matches("www.");
+    match host {
+        "github.com" => "GitHub".to_string(),
+        "gitlab.com" => "GitLab".to_string(),
+        "codeberg.org" => "Codeberg".to_string(),
+        _ => host.to_string(),
+    }
+}
+
+/// 詳細のポップアップの中身。上に名前とボタン、左に説明・権限・版の履歴、右に情報の欄。
+#[allow(clippy::too_many_arguments)]
+fn details_view(
+    m: &Manifest,
+    entry: Option<&IndexEntry>,
+    installed: Option<(String, bool)>,
+    busy: bool,
+    index_loaded: bool,
+    page: gpui_kit::WeakEntity<ExtensionsPage>,
+    max_h: gpui_kit::Pixels,
+    cx: &App,
+) -> AnyElement {
+    let muted = cx.token(Token::MutedForeground);
+    let fg = cx.token(Token::Foreground);
+    let border = cx.token(Token::Border);
+    let heading = |t: SharedString| {
+        div()
+            .pb_1()
+            .mb_1()
+            .border_b_1()
+            .border_color(border)
+            .text_sm()
+            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+            .text_color(fg)
+            .child(t)
+    };
+    let repository = m
+        .repository
+        .clone()
+        .or_else(|| entry.and_then(|e| e.repository.clone()));
+    let latest = entry.map(|e| e.version.clone());
+    let history = entry.map(|e| e.history.clone()).unwrap_or_default();
+    let perms = m.permission_list();
+    let categories: Vec<String> = if installed.is_some() || entry.is_none() {
+        let c = ExtensionStore::get(cx)
+            .and_then(|s| s.extensions.iter().find(|e| e.manifest.id == m.id))
+            .map(|e| {
+                e.manifest
+                    .categories()
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if c.is_empty() {
+            entry.map(|e| e.categories.clone()).unwrap_or_default()
+        } else {
+            c
+        }
+    } else {
+        entry.map(|e| e.categories.clone()).unwrap_or_default()
+    };
+
+    // 上のボタン: インストール・更新、リポジトリを開く。
+    let mut buttons: Vec<AnyElement> = Vec::new();
+    if let Some(e) = entry.cloned() {
+        let label = match (&installed, busy) {
+            (_, true) => Some(cx.t("core.extensions.installing")),
+            (None, false) => Some(cx.t("core.extensions.install")),
+            (Some((v, _)), false) if *v != e.version => {
+                Some(cx.t_args("core.extensions.update", &[("version", e.version.clone().into())]))
+            }
+            _ => None,
+        };
+        if let Some(label) = label {
+            let page = page.clone();
+            buttons.push(
+                Button::new("details-install")
+                    .primary()
+                    .label(label)
+                    .disabled(busy)
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let e = e.clone();
+                        page.update(cx, |p, cx| p.confirm_install(e, window, cx)).ok();
+                    })
+                    .into_any_element(),
+            );
+        }
+    }
+    if let Some(url) = repository.clone() {
+        let icon = if repository_label(&url) == "GitHub" {
+            IconName::Github
+        } else {
+            IconName::ExternalLink
+        };
+        buttons.push(
+            Button::new("details-repo")
+                .outline()
+                .icon(icon)
+                .label(cx.t_args(
+                    "core.extensions.details-open-repository",
+                    &[("site", repository_label(&url).into())],
+                ))
+                .on_click(move |_, _, cx| cx.open_url(&url))
+                .into_any_element(),
+        );
+    }
+
+    let header = h_flex()
+        .gap_4()
+        .items_start()
+        .pb_4()
+        .border_b_1()
+        .border_color(border)
+        .child(
+            div()
+                .size(px(72.))
+                .flex_shrink_0()
+                .rounded_xl()
+                .bg(cx.token(Token::MutedBackground))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Icon::new(IconName::Puzzle)
+                        .size(px(36.))
+                        .text_color(cx.token(Token::ListHighlightForeground)),
+                ),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_baseline()
+                        .child(
+                            div()
+                                .text_xl()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(fg)
+                                .child(m.name.clone()),
+                        )
+                        .child(div().text_sm().text_color(muted).child(m.version.clone())),
+                )
+                .child(div().text_sm().text_color(muted).child(cx.t_args(
+                    "core.extensions.details-by",
+                    &[("publisher", m.publisher.clone().into()), ("id", m.id.clone().into())],
+                )))
+                .children(m.description.clone().map(|d| {
+                    div()
+                        .pt_1()
+                        .text_sm()
+                        .text_color(cx.token(Token::SidebarForeground))
+                        .child(d)
+                }))
+                .children(
+                    latest
+                        .clone()
+                        .filter(|v| installed.is_some() && *v != m.version)
+                        .map(|v| {
+                            div()
+                                .text_sm()
+                                .text_color(cx.token(Token::HighlightModified))
+                                .child(cx.t_args("core.extensions.details-newer", &[("version", v.into())]))
+                        }),
+                )
+                .when(!buttons.is_empty(), |d| {
+                    d.child(h_flex().pt_2().gap_2().children(buttons))
+                }),
+        );
+
+    // 左: 権限と版の履歴。
+    let main = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_5()
+        .text_sm()
+        .child(
+            v_flex()
+                .gap_1()
+                .child(heading(cx.t("core.extensions.permissions")))
+                .when(perms.is_empty(), |d| {
+                    d.child(div().text_color(muted).child(cx.t("core.extensions.no-permissions")))
+                })
+                .children(perms.into_iter().map(|p| {
+                    let color = if p.strong {
+                        Token::HighlightModified
+                    } else {
+                        Token::SidebarForeground
+                    };
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .px_1p5()
+                                .rounded_sm()
+                                .bg(cx.token(Token::MutedBackground))
+                                .text_xs()
+                                .text_color(cx.token(color))
+                                .child(p.category.to_string()),
+                        )
+                        .child(div().text_color(cx.token(color)).child(format!(
+                            "{}{}",
+                            p.value,
+                            if p.strong { " ⚠" } else { "" }
+                        )))
+                }))
+                .child(
+                    div()
+                        .pt_1()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(cx.t("core.extensions.strong-note")),
+                ),
+        )
+        .child(
+            v_flex()
+                .gap_2()
+                .child(heading(cx.t("core.extensions.details-history")))
+                .when(history.is_empty(), |d| {
+                    d.child(div().text_color(muted).child(if index_loaded {
+                        cx.t("core.extensions.details-no-history")
+                    } else {
+                        cx.t("core.extensions.details-load-index")
+                    }))
+                })
+                .children(history.into_iter().map(|h| {
+                    v_flex()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_color(fg)
+                                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                        .child(h.version),
+                                )
+                                .children(h.date.map(|d| div().text_xs().text_color(muted).child(d))),
+                        )
+                        .child(div().text_color(cx.token(Token::SidebarForeground)).child(h.notes))
+                })),
+        );
+
+    // 右: 情報の欄。
+    let info_row = |label: SharedString, value: AnyElement| {
+        v_flex()
+            .gap_0p5()
+            .child(div().text_xs().text_color(muted).child(label))
+            .child(div().text_sm().text_color(fg).child(value))
+    };
+    let mut info: Vec<AnyElement> = vec![
+        info_row(cx.t("core.extensions.details-id"), m.id.clone().into_any_element()).into_any_element(),
+        info_row(
+            cx.t("core.extensions.details-version"),
+            m.version.clone().into_any_element(),
+        )
+        .into_any_element(),
+        info_row(
+            cx.t("core.extensions.details-publisher"),
+            m.publisher.clone().into_any_element(),
+        )
+        .into_any_element(),
+    ];
+    if let Some((v, builtin)) = &installed {
+        let text = if *builtin {
+            cx.t("core.extensions.builtin").to_string()
+        } else {
+            v.clone()
+        };
+        info.push(info_row(cx.t("core.extensions.details-installed"), text.into_any_element()).into_any_element());
+    }
+    if let Some(size) = entry.map(|e| e.size).filter(|s| *s > 0) {
+        info.push(
+            info_row(
+                cx.t("core.extensions.details-size"),
+                format!("{:.1} KB", size as f64 / 1024.0).into_any_element(),
+            )
+            .into_any_element(),
+        );
+    }
+    if !categories.is_empty() {
+        info.push(
+            info_row(
+                cx.t("core.extensions.details-categories"),
+                h_flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .pt_0p5()
+                    .children(categories.iter().map(|c| {
+                        div()
+                            .px_2()
+                            .rounded_full()
+                            .border_1()
+                            .border_color(border)
+                            .text_xs()
+                            .text_color(cx.token(Token::SidebarForeground))
+                            .child(group_label(c, cx))
+                    }))
+                    .into_any_element(),
+            )
+            .into_any_element(),
+        );
+    }
+    if let Some(url) = repository {
+        let open = url.clone();
+        info.push(
+            info_row(
+                cx.t("core.extensions.details-repository"),
+                div()
+                    .id("details-repo-link")
+                    .text_color(cx.token(Token::ListHighlightForeground))
+                    .cursor_pointer()
+                    .hover(|d| d.underline())
+                    .on_click(move |_, _, cx| cx.open_url(&open))
+                    .child(url)
+                    .into_any_element(),
+            )
+            .into_any_element(),
+        );
+    }
+    let side = v_flex()
+        .w(px(250.))
+        .flex_shrink_0()
+        .gap_3()
+        .p_4()
+        .rounded_lg()
+        .bg(cx.token(Token::SidebarBackground))
+        .border_1()
+        .border_color(border)
+        .children(info);
+
+    div()
+        .id("ext-details")
+        .h(max_h)
+        .overflow_y_scroll()
+        .child(
+            v_flex()
+                .gap_4()
+                .pr_2()
+                .child(header)
+                .child(h_flex().items_start().gap_6().child(main).child(side)),
+        )
+        .into_any_element()
+}
+
+/// カードを横2列に並べる（数が奇数のときは右を空ける）。
+fn grid_rows(cards: Vec<AnyElement>) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    let mut it = cards.into_iter();
+    while let Some(a) = it.next() {
+        let b = it.next();
+        out.push(
+            h_flex()
+                .items_stretch()
+                .gap_3()
+                .pt_3()
+                .child(div().flex_1().min_w_0().flex().child(a))
+                .child(div().flex_1().min_w_0().flex().children(b))
+                .into_any_element(),
+        );
+    }
+    out
+}
+
+/// グリッドの1枚（アイコン・名前・1行の説明・作者・小さなボタン）。押すと詳しい説明を開く。
+fn grid_card(
+    m: &Manifest,
+    badges: Vec<(SharedString, Token)>,
+    actions: Vec<AnyElement>,
+    open: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let one_line = || div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis();
+    h_flex()
+        .id(SharedString::from(format!("ext-grid-{}", m.id)))
+        .flex_1()
+        .min_w_0()
+        .items_start()
+        .gap_3()
+        .p_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(cx.token(Token::Border))
+        .bg(cx.token(Token::SidebarBackground))
+        .cursor_pointer()
+        .hover(|d| d.border_color(cx.token(Token::ListHighlightForeground)))
+        .on_click(move |_, window, cx| open(window, cx))
+        .child(
+            div()
+                .size(px(36.))
+                .flex_shrink_0()
+                .rounded_md()
+                .bg(cx.token(Token::MutedBackground))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Icon::new(IconName::Puzzle)
+                        .size(px(18.))
+                        .text_color(cx.token(Token::ListHighlightForeground)),
+                ),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .min_w_0()
+                        .child(
+                            one_line()
+                                .text_sm()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(cx.token(Token::Foreground))
+                                .child(m.name.clone()),
+                        )
+                        .children(badges.into_iter().map(|(t, color)| {
+                            div()
+                                .flex_none()
+                                .px_1()
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(cx.token(color))
+                                .text_xs()
+                                .text_color(cx.token(color))
+                                .child(t)
+                        })),
+                )
+                .child(
+                    one_line()
+                        .text_xs()
+                        .text_color(cx.token(Token::SidebarForeground))
+                        .child(m.description.clone().unwrap_or_default()),
+                )
+                .child(
+                    h_flex()
+                        .pt_1()
+                        .gap_2()
+                        .child(
+                            one_line()
+                                .flex_1()
+                                .text_xs()
+                                .text_color(cx.token(Token::MutedForeground))
+                                .child(m.publisher.clone()),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .flex_shrink_0()
+                                // ボタンを押したときにカードの「開く」が動かないように止める。
+                                .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .children(actions),
+                        ),
+                ),
+        )
+        .into_any_element()
 }
 
 /// 設定の1行（題・説明と、右側の入力）。
@@ -860,6 +1399,7 @@ fn manifest_like(e: &IndexEntry) -> Manifest {
         description: e.description.clone(),
         api: e.api.clone(),
         permissions: e.permissions.clone(),
+        repository: e.repository.clone(),
         ..Default::default()
     }
 }
@@ -1072,6 +1612,13 @@ impl Render for ExtensionsPage {
                                 .small()
                                 .text_color(cx.token(Token::MutedForeground)),
                         ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_start()
+                            .child(div().flex_1().min_w_0().child(self.group_chips(cx)))
+                            .child(self.view_toggle(cx)),
                     ),
             )
             .child(
@@ -1169,7 +1716,23 @@ pub fn recompute_updates(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{in_group, is_newer, repository_label};
+
+    #[test]
+    fn groups_filter_by_category() {
+        let cats = ["language", "language-server"];
+        assert!(in_group(&cats, None));
+        assert!(in_group(&cats, Some("language-server")));
+        assert!(!in_group(&cats, Some("theme")));
+        assert!(!in_group::<&str>(&[], Some("language")));
+    }
+
+    #[test]
+    fn repository_buttons_name_the_site() {
+        assert_eq!(repository_label("https://github.com/sofia-gros/nucleus"), "GitHub");
+        assert_eq!(repository_label("https://www.gitlab.com/a/b"), "GitLab");
+        assert_eq!(repository_label("https://example.org/x"), "example.org");
+    }
 
     #[test]
     fn versions_compare_numerically() {
