@@ -606,3 +606,18 @@ core-test-no-runner = テストの拡張機能が入っていません。言語�
 core-test-no-tests = テストが見つかりません。
 core-test-no-tests-in-file = このファイルにはテストがありません。
 core-test-output-title = テスト
+
+# 「…」メニュー（タブの並びの右）
+core-panel-menu-save-all = すべて保存
+core-panel-menu-reopen-closed = 閉じたタブを開き直す
+core-panel-menu-word-wrap = 折り返しの切り替え
+core-panel-menu-new-terminal = 新しいターミナル
+core-panel-menu-close-terminal = ターミナルを閉じる
+core-panel-menu-close-panel = パネルを閉じる
+core-panel-menu-close-sidebar = サイドバーを閉じる
+core-panel-menu-collapse-all = すべて折りたたむ
+core-panel-menu-refresh = 最新の情報に更新
+core-panel-menu-search-again = もう一度検索
+core-panel-menu-maximize-editor = エディタを最大化
+core-panel-menu-maximize-panel = パネルを最大化
+core-panel-menu-restore = 元の大きさに戻す

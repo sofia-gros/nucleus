@@ -226,6 +226,28 @@ pub struct TabMenu(
 
 impl gpui::Global for TabMenu {}
 
+/// Nucleus: what a tab bar's ellipsis (…) menu is about.
+#[derive(Clone)]
+pub struct PanelMenuTarget {
+    /// The group whose bar was clicked.
+    pub group: TabGroupContext,
+    /// The panel the group displays.
+    pub panel: Option<Arc<dyn gpui_base::dock::PanelView>>,
+    /// Whether the group is zoomed now, and whether it may be zoomed at all.
+    pub zoomed: bool,
+    pub can_zoom: bool,
+}
+
+/// Nucleus: builds the ellipsis (…) menu of every tab bar. The app sets it as a
+/// global; it then replaces the default menu (the panel's own entries, zoom
+/// and close), so the app decides the whole list.
+#[derive(Clone)]
+pub struct PanelMenu(
+    pub Rc<dyn Fn(PopupMenu, PanelMenuTarget, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>,
+);
+
+impl gpui::Global for PanelMenu {}
+
 impl TabGroupSkin {
     pub(crate) fn new(shared: Rc<SkinShared>) -> Self {
         Self {
@@ -234,6 +256,19 @@ impl TabGroupSkin {
             last_active_ix: Rc::new(Cell::new(None)),
             menu_target: Rc::new(Cell::new(None)),
         }
+    }
+
+    /// Nucleus: whether this group sits in the editor area or the bottom dock,
+    /// where a lone panel still gets a tab.
+    fn always_tabs(&self, group: &TabGroupContext, cx: &App) -> bool {
+        let Some(area) = self.shared.area().upgrade() else {
+            return false;
+        };
+        let area = area.read(cx);
+        [DockPlacement::Center, DockPlacement::Bottom].into_iter().any(|p| {
+            area.layout(p)
+                .is_some_and(|tree| tree.find_node(group.node()).is_some())
+        })
     }
 
     /// Whether a dock's collapse affordance belongs in *this* group's tab bar,
@@ -327,6 +362,7 @@ impl TabGroupSkin {
         let closable = group.is_closable();
         let buttons = handle.and_then(|handle| handle.toolbar_buttons(window, cx));
         let panel = handle.map(|handle| handle.panel());
+        let menu_group = group.clone();
 
         h_flex()
             .gap_1()
@@ -372,6 +408,15 @@ impl TabGroupSkin {
                     .ghost()
                     .tab_stop(false)
                     .dropdown_menu(move |menu, window, cx| {
+                        if let Some(build) = cx.try_global::<PanelMenu>().cloned() {
+                            let target = PanelMenuTarget {
+                                group: menu_group.clone(),
+                                panel: menu_group.active_panel().cloned(),
+                                zoomed,
+                                can_zoom: zoomed || menu_zoom,
+                            };
+                            return (build.0)(menu, target, window, cx);
+                        }
                         menu.when_some(panel.clone(), |menu, panel| {
                             panel.dropdown_menu(menu, window, cx)
                         })
@@ -854,7 +899,12 @@ impl TabGroupRenderer for TabGroupSkin {
 
         match visible.as_slice() {
             [] => Empty.into_any_element(),
-            [ix] if self.shared.panel_style() == PanelStyle::Auto => {
+            // Nucleus: the editor area and the bottom panel keep their tab even
+            // with one panel (its close button and right-click menu live on it);
+            // only the side docks fold a lone panel into a title bar.
+            [ix] if self.shared.panel_style() == PanelStyle::Auto
+                && !self.always_tabs(group, cx) =>
+            {
                 // A panel that draws its own chrome declines the title bar.
                 let panel = &group.panels()[*ix];
                 if PanelHandle::of(panel).is_some_and(|handle| !handle.title_bar(cx)) {

@@ -641,3 +641,18 @@ core-test-no-runner = No testing extension is installed. Install a language exte
 core-test-no-tests = No tests found.
 core-test-no-tests-in-file = This file has no tests.
 core-test-output-title = Tests
+
+# 「…」メニュー（タブの並びの右）
+core-panel-menu-save-all = Save All
+core-panel-menu-reopen-closed = Reopen Closed Tab
+core-panel-menu-word-wrap = Toggle Word Wrap
+core-panel-menu-new-terminal = New Terminal
+core-panel-menu-close-terminal = Close Terminal
+core-panel-menu-close-panel = Close Panel
+core-panel-menu-close-sidebar = Close Side Bar
+core-panel-menu-collapse-all = Collapse All
+core-panel-menu-refresh = Refresh
+core-panel-menu-search-again = Search Again
+core-panel-menu-maximize-editor = Maximize Editor
+core-panel-menu-maximize-panel = Maximize Panel
+core-panel-menu-restore = Restore Size

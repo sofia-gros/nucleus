@@ -36,6 +36,12 @@ pub(crate) fn register(window: &Window, workspace: WeakEntity<Workspace>, cx: &m
     list.insert(id, workspace);
 }
 
+/// このウィンドウのワークスペース。
+pub(crate) fn workspace_of(window: &Window, cx: &App) -> Option<WeakEntity<Workspace>> {
+    let id = window.window_handle().window_id();
+    cx.global::<Workspaces>().0.get(&id).cloned()
+}
+
 #[derive(Clone, Copy)]
 enum Close {
     This,

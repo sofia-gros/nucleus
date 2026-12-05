@@ -121,6 +121,14 @@ impl ExtensionPanel {
     }
 
     /// 描き始める前の形（`render` に渡す名前を決めてから描く）。
+    /// メニューに出す名前（タブの見出しと同じ）。
+    pub(crate) fn label(&self, cx: &App) -> String {
+        match &self.tab {
+            Some(t) if !t.title.is_empty() => t.title.to_string(),
+            _ => crate::extension_bridge::command_title(&self.extension, &self.view.title, cx),
+        }
+    }
+
     fn base(extension: String, view: ViewContribution, cx: &mut Context<Self>) -> Self {
         let mut this = ExtensionPanel {
             extension,

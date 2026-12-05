@@ -354,6 +354,14 @@ impl ProjectPanel {
         )
     }
 
+    /// 開いているフォルダをすべて閉じる。
+    pub(crate) fn collapse_all(&mut self, cx: &mut Context<Self>) {
+        let Some(tree) = self.tree.as_mut() else { return };
+        tree.collapse_all();
+        self.rows = tree.rows();
+        cx.notify();
+    }
+
     /// フォルダを開く（閉じていれば。読み込みが要れば読む）。
     pub(crate) fn expand(&mut self, dir: &std::path::Path, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.as_mut() else { return };

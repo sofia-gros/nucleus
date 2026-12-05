@@ -20,7 +20,7 @@
 | ファイルを探して開く | Ctrl+P |
 | プロジェクト全体を検索 | Ctrl+Shift+F |
 | 保存 / 名前を付けて保存 / すべて保存 / タブを閉じる | Ctrl+S / Ctrl+Shift+S / Ctrl+K S / Ctrl+W |
-| ターミナルの表示・非表示 / 新しいターミナル | Ctrl+` / Ctrl+Shift+` |
+| ターミナルの表示・非表示 / 新しいターミナル | Ctrl+`（日本語キーボードでは Ctrl+@ も）/ Ctrl+Shift+` |
 | 左・下・右のパネル | Ctrl+B / Ctrl+J / Ctrl+Alt+B |
 | 設定 | Ctrl+, |
 | 拡張機能 | Ctrl+Shift+X |

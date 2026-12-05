@@ -83,6 +83,13 @@ impl ProjectTree {
         self.expanded.contains(dir)
     }
 
+    /// 開いているフォルダをすべて閉じる（ルートだけ開いたまま）。
+    pub fn collapse_all(&mut self) {
+        let root = self.root.clone();
+        self.expanded.retain(|d| *d == root);
+        self.rebuild();
+    }
+
     /// 展開・折りたたみを切り替える。新たに読み込みが必要なら、そのフォルダを返す。
     pub fn toggle(&mut self, dir: &Path) -> Option<PathBuf> {
         if self.expanded.remove(dir) {
@@ -200,5 +207,18 @@ mod tests {
         tree.set_children(&root, Err(io::Error::other("denied")));
         assert!(matches!(tree.dirs.get(&root), Some(DirState::Error(_))));
         assert_eq!(tree.rows().len(), 1);
+    }
+
+    #[test]
+    fn collapse_all_keeps_only_the_root_open() {
+        let root = PathBuf::from("/r");
+        let (mut tree, _) = ProjectTree::new(root.clone());
+        tree.toggle(&root.join("a"));
+        tree.toggle(&root.join("a/b"));
+        assert!(tree.is_expanded(&root.join("a/b")));
+        tree.collapse_all();
+        assert!(tree.is_expanded(&root));
+        assert!(!tree.is_expanded(&root.join("a")));
+        assert!(!tree.is_expanded(&root.join("a/b")));
     }
 }

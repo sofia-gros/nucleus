@@ -266,6 +266,8 @@ impl EditorPanel {
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
+        // 変更の印の帯を先に用意する（印が届いたときに行番号の欄が広がって、文が右へずれないように）。
+        this.reserve_quick_diff(cx);
         this
     }
 

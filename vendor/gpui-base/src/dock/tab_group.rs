@@ -222,7 +222,9 @@ impl TabGroup {
     /// closable.
     pub fn is_closable(&self, cx: &App) -> bool {
         self.constraints.is_closable()
-            && self.draggable(cx)
+            // Nucleus: the last panel may be closed too (the dock is then empty,
+            // as VS Code's editor area is); only a locked group refuses.
+            && !self.is_locked()
             && self
                 .active_panel(cx)
                 .is_some_and(|panel| panel.closable(cx))
@@ -247,8 +249,8 @@ impl TabGroup {
         if !self.constraints.is_closable() {
             return;
         }
-        // A dock's last group has nowhere to go and must stay.
-        if !self.draggable(cx) {
+        // Nucleus: a locked group keeps its panels; the last one may close.
+        if self.is_locked() {
             return;
         }
 
@@ -827,7 +829,7 @@ impl TabGroupContext {
     /// as [`TabGroup::close_panel`], including the panel's own `closable` flag.
     pub fn is_panel_closable(&self, panel: PanelId, cx: &App) -> bool {
         self.constraints.is_closable()
-            && self.draggable
+            && !self.is_locked()
             && self
                 .panels
                 .iter()

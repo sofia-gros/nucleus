@@ -29,6 +29,21 @@ pub(crate) struct QuickDiff {
 }
 
 impl EditorPanel {
+    /// 印の無い帯を作っておく。帯の幅はいつも同じになる。
+    pub(crate) fn reserve_quick_diff(&mut self, cx: &mut Context<Self>) {
+        if self.quick_diff.gutter.is_some() {
+            return;
+        }
+        let (g, r) = self.state.update(cx, |s, cx| {
+            (
+                s.create_gutter_decorations_collection(Vec::new(), cx),
+                s.create_overview_ruler_decorations_collection(Vec::new(), cx),
+            )
+        });
+        self.quick_diff.gutter = Some(g);
+        self.quick_diff.ruler = Some(r);
+    }
+
     /// 比べる元を設定する（`None` なら印を消す）。
     pub fn set_diff_base(&mut self, base: Option<String>, cx: &mut Context<Self>) {
         let base = base.map(Arc::new);

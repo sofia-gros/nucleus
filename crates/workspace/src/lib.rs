@@ -41,6 +41,7 @@ mod menus;
 mod outline;
 mod output;
 mod palette;
+mod panel_menu;
 mod panels;
 mod preview;
 mod problems;
@@ -187,6 +188,7 @@ pub(crate) fn is_guest(cx: &App) -> bool {
 pub fn init(cx: &mut App) {
     app_update::init(cx);
     tab_menu::init(cx);
+    panel_menu::init(cx);
     editor::init(cx);
     // 文法を借りる言語（`jsx`）。拡張機能の文法は読み込みが終わってから登録する。
     #[cfg(not(target_family = "wasm"))]
@@ -228,6 +230,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-s", SaveActiveEditor, Some(CONTEXT)),
         KeyBinding::new("ctrl-,", OpenSettings, Some(CONTEXT)),
         KeyBinding::new("ctrl-`", ToggleTerminal, Some(CONTEXT)),
+        // 日本語キーボードの VS Code と同じ（` は Shift+@ の位置にあるので Ctrl+@）。
+        KeyBinding::new("ctrl-@", ToggleTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-`", NewTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-~", NewTerminal, Some(CONTEXT)),
         // VS Code と同じく、Ctrl+Shift+T は閉じたタブを開き直す（新しいターミナルは Ctrl+Shift+`）。
@@ -1056,7 +1060,12 @@ impl Workspace {
 
     /// 下ドックを開いてターミナルにフォーカスする。開いていてターミナルにフォーカスがあれば閉じる。
     fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.terminals.retain(|t| t.upgrade().is_some());
+        // 閉じたターミナルは dock から外れても、まだどこかに残っていることがある。dock にあるものだけを使う。
+        let area = self.dock_area.read(cx);
+        self.terminals.retain(|t| {
+            t.upgrade()
+                .is_some_and(|v| area.panel(PanelId::from(v.entity_id())).is_some())
+        });
         let Some(view) = self.terminals.first().and_then(WeakEntity::upgrade) else {
             self.new_terminal(window, cx);
             return;
