@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-sql
 name: SQL
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "SQL support: completion and formatting via sqls, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-sql
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [sqls]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "--"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: sql, command: sqls }
+    - { language: sql, command: sqls, install: "go install github.com/sqls-server/sqls@latest" }
   snippets:
     - { language: sql, path: snippets/sql.json }

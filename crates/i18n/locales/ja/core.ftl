@@ -138,6 +138,9 @@ core-palette-current = 使用中
 
 ## 言語サーバー
 core-notify-lsp-failed = 言語サーバー { $server } を起動できませんでした: { $error }
+core-notify-lsp-missing-install = { $server }が見つかりませんでした。次のものを入れてから、ファイルを開き直してください: { $install }
+core-notify-lsp-missing = { $server }が見つかりませんでした。入れてから、ファイルを開き直してください。
+core-lsp-server-name = { $language } 言語サーバー
 core-problems-none = 問題は見つかっていません。
 core-output-none = 拡張機能が動かしたコマンドの出力が、ここに出ます。
 core-output-running = 実行中…

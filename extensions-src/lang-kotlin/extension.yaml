@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-kotlin
 name: Kotlin
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Kotlin support via kotlin-language-server (errors, completion, hover, go to definition), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-kotlin
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [kotlin-language-server]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: kotlin, command: kotlin-language-server }
+    - { language: kotlin, command: kotlin-language-server, install: "https://github.com/fwcd/kotlin-language-server/releases" }
   snippets:
     - { language: kotlin, path: snippets/kotlin.json }

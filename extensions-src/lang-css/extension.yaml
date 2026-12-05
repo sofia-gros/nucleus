@@ -1,14 +1,14 @@
-# CSS / SCSS のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-css-language-server を PATH から使う。
+# CSS / SCSS のサポート（公式）。言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。
 # 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-css
 name: CSS / SCSS
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: "CSS and SCSS support via the VS Code CSS language server (property and value completion, colour info, errors, hover), plus snippets."
+description: "CSS and SCSS support: property and value completion, colour info, errors, hover, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-css
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [vscode-css-language-server]
@@ -19,6 +19,6 @@ contributes:
       extensions: ["css", "scss"]
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: css, command: vscode-css-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
+    - { language: css, command: vscode-css-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true}, install: "npm i -g vscode-langservers-extracted" }
   snippets:
     - { language: css, path: snippets/css.json }

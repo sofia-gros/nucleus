@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-lua
 name: Lua
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Lua support via lua-language-server (errors, completion, hover, go to definition), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-lua
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [lua-language-server]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "--"
       block_comment: ["--[[", "]]"]
   language_servers:
-    - { language: lua, command: lua-language-server }
+    - { language: lua, command: lua-language-server, install: "https://luals.github.io/#install" }
   snippets:
     - { language: lua, path: snippets/lua.json }

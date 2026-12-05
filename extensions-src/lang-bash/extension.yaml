@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-bash
 name: Shell Script
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Bash / sh support via bash-language-server (errors with ShellCheck, completion, hover, go to definition), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-bash
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [bash-language-server]
@@ -21,6 +21,6 @@ contributes:
       lsp_id: shellscript
       line_comment: "#"
   language_servers:
-    - { language: bash, command: bash-language-server, args: ["start"] }
+    - { language: bash, command: bash-language-server, args: ["start"], install: "npm i -g bash-language-server" }
   snippets:
     - { language: bash, path: snippets/bash.json }

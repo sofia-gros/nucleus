@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-markdown
 name: Markdown
-version: 1.1.0
+version: 1.2.0
 publisher: nucleus
 description: "Markdown support: preview (Ctrl+Shift+V), headings in the outline, Marksman (links and headings: completion, go to definition, rename, broken-link errors) and snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-markdown
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [marksman]
@@ -23,7 +23,7 @@ contributes:
       title: "Markdown (inline)"
       extensions: []
   language_servers:
-    - { language: markdown, command: marksman, args: ["server"] }
+    - { language: markdown, command: marksman, args: ["server"], install: "https://github.com/artempyanykh/marksman/releases" }
   previews:
     - {"languages": ["markdown"], "format": "markdown"}
   outlines:

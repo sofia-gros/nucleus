@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-csharp
 name: C#
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "C# support via csharp-ls (errors, completion, hover, go to definition), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-csharp
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [csharp-ls]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: csharp, command: csharp-ls }
+    - { language: csharp, command: csharp-ls, install: "dotnet tool install --global csharp-ls" }
   snippets:
     - { language: csharp, path: snippets/csharp.json }

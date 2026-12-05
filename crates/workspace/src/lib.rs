@@ -1389,7 +1389,7 @@ fn display_name(path: &Path) -> String {
 }
 
 /// 言語の名前（言語の拡張機能の `title`）。
-fn language_label(name: &str, cx: &App) -> String {
+pub(crate) fn language_label(name: &str, cx: &App) -> String {
     editor::language_info(name, cx).map_or_else(|| name.to_string(), |l| l.title)
 }
 

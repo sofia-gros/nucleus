@@ -398,13 +398,18 @@ impl Connection {
                         self.0.servers.lock().unwrap().insert(n, server);
                         self.reply(id, Ok(Response::Server(n)))
                     }
-                    Err(e) => self.reply(
-                        id,
-                        Err(RemoteError::new(
-                            remote::ErrorKind::NotFound,
-                            format!("`{command}` を起動できない: {e}"),
-                        )),
-                    ),
+                    Err(e) => {
+                        // 見つからない（PATH に無い）ときだけ NotFound。画面はこれで入れ方を案内する。
+                        let kind = if e.kind() == std::io::ErrorKind::NotFound {
+                            remote::ErrorKind::NotFound
+                        } else {
+                            remote::ErrorKind::Other
+                        };
+                        self.reply(
+                            id,
+                            Err(RemoteError::new(kind, format!("`{command}` を起動できない: {e}"))),
+                        )
+                    }
                 };
             }
             Request::Extension(bytes) => {

@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-toml
 name: TOML
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "TOML support: validation, completion and formatting via Taplo (with schemas for Cargo.toml, pyproject.toml\u2026), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-toml
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [taplo]
@@ -20,6 +20,6 @@ contributes:
       file_names: ["Cargo.lock"]
       line_comment: "#"
   language_servers:
-    - { language: toml, command: taplo, args: ["lsp", "stdio"] }
+    - { language: toml, command: taplo, args: ["lsp", "stdio"], install: "npm i -g @taplo/cli" }
   snippets:
     - { language: toml, path: snippets/toml.json }

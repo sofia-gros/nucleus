@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-yaml
 name: YAML
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "YAML support: completion, validation and hover from JSON Schemas (GitHub Actions, Kubernetes, docker-compose\u2026) via yaml-language-server, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-yaml
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [yaml-language-server]
@@ -19,6 +19,6 @@ contributes:
       extensions: ["yml", "yaml"]
       line_comment: "#"
   language_servers:
-    - { language: yaml, command: yaml-language-server, args: ["--stdio"] }
+    - { language: yaml, command: yaml-language-server, args: ["--stdio"], install: "npm i -g yaml-language-server" }
   snippets:
     - { language: yaml, path: snippets/yaml.json }

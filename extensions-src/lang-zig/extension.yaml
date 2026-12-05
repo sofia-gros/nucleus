@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-zig
 name: Zig
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Zig support via ZLS (errors, completion, hover, go to definition, formatting), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-zig
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [zls]
@@ -19,6 +19,6 @@ contributes:
       extensions: ["zig", "zon"]
       line_comment: "//"
   language_servers:
-    - { language: zig, command: zls }
+    - { language: zig, command: zls, install: "https://github.com/zigtools/zls/releases" }
   snippets:
     - { language: zig, path: snippets/zig.json }

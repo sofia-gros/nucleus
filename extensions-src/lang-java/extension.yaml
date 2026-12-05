@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-java
 name: Java
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Java support via Eclipse JDT Language Server (errors, completion, hover, go to definition, refactoring for Maven and Gradle projects), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-java
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [jdtls]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: java, command: jdtls }
+    - { language: java, command: jdtls, install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls" }
   snippets:
     - { language: java, path: snippets/java.json }

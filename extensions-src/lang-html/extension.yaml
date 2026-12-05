@@ -1,14 +1,14 @@
-# HTML のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-html-language-server を PATH から使う。
+# HTML のサポート（公式）。言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。
 # 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-html
 name: HTML
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: "HTML support via the VS Code HTML language server (tag and attribute completion, hover, formatting, embedded CSS and JS), plus snippets."
+description: "HTML support: tag and attribute completion, hover, formatting, embedded CSS and JS, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-html
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [vscode-html-language-server]
@@ -19,6 +19,6 @@ contributes:
       extensions: ["html", "htm"]
       block_comment: ["<!--", "-->"]
   language_servers:
-    - { language: html, command: vscode-html-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true, "embeddedLanguages": {"css": true, "javascript": true}} }
+    - { language: html, command: vscode-html-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true, "embeddedLanguages": {"css": true, "javascript": true}}, install: "npm i -g vscode-langservers-extracted" }
   snippets:
     - { language: html, path: snippets/html.json }

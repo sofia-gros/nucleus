@@ -143,6 +143,9 @@ core-palette-current = current
 
 ## Language servers
 core-notify-lsp-failed = Could not start the language server { $server }: { $error }
+core-notify-lsp-missing-install = { $server } was not found. Install it, then open the file again: { $install }
+core-notify-lsp-missing = { $server } was not found. Install it, then open the file again.
+core-lsp-server-name = { $language } language server
 core-problems-none = No problems have been detected.
 core-output-none = Output from tasks started by extensions appears here.
 core-output-running = Running…

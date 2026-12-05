@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-vue
 name: Vue
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Vue single-file components (.vue): errors, completion, hover and go to definition via the Vue language server (@vue/language-server 2.x), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-vue
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [vue-language-server]
@@ -22,6 +22,6 @@ contributes:
       queries: queries/vue
       injection_languages: ["javascript", "css"]
   language_servers:
-    - { language: vue, command: vue-language-server, args: ["--stdio"], initialization_options: {"vue": {"hybridMode": false}, "typescript": {"tsdk": "node_modules/typescript/lib"}} }
+    - { language: vue, command: vue-language-server, args: ["--stdio"], initialization_options: {"vue": {"hybridMode": false}, "typescript": {"tsdk": "node_modules/typescript/lib"}}, install: "npm i -g @vue/language-server@2 typescript" }
   snippets:
     - { language: vue, path: snippets/vue.json }

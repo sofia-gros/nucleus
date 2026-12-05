@@ -13,6 +13,30 @@ def S(prefix, body, desc):
 
 L = {}
 
+# 言語サーバーが見つからないときに利用者に見せる入れ方（コマンド名ごと）。
+INSTALL = {
+    "yaml-language-server": "npm i -g yaml-language-server",
+    "taplo": "npm i -g @taplo/cli",
+    "typescript-language-server": "npm i -g typescript-language-server typescript",
+    "jdtls": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
+    "vscode-html-language-server": "npm i -g vscode-langservers-extracted",
+    "vscode-css-language-server": "npm i -g vscode-langservers-extracted",
+    "vscode-json-language-server": "npm i -g vscode-langservers-extracted",
+    "pyright-langserver": "npm i -g pyright",
+    "gopls": "go install golang.org/x/tools/gopls@latest",
+    "clangd": "https://clangd.llvm.org/installation",
+    "bash-language-server": "npm i -g bash-language-server",
+    "lua-language-server": "https://luals.github.io/#install",
+    "marksman": "https://github.com/artempyanykh/marksman/releases",
+    "zls": "https://github.com/zigtools/zls/releases",
+    "vue-language-server": "npm i -g @vue/language-server@2 typescript",
+    "csharp-ls": "dotnet tool install --global csharp-ls",
+    "kotlin-language-server": "https://github.com/fwcd/kotlin-language-server/releases",
+    "intelephense": "npm i -g intelephense",
+    "ruby-lsp": "gem install ruby-lsp",
+    "sqls": "go install github.com/sqls-server/sqls@latest",
+}
+
 L["yaml"] = dict(
     name="YAML", desc="YAML support: completion, validation and hover from JSON Schemas (GitHub Actions, Kubernetes, docker-compose…) via yaml-language-server, plus snippets.",
     note="yaml-language-server（npm i -g yaml-language-server）を PATH から使う。",
@@ -200,8 +224,8 @@ L["java"] = dict(
 )
 
 L["html"] = dict(
-    name="HTML", desc="HTML support via the VS Code HTML language server (tag and attribute completion, hover, formatting, embedded CSS and JS), plus snippets.",
-    note="vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-html-language-server を PATH から使う。",
+    name="HTML", desc="HTML support: tag and attribute completion, hover, formatting, embedded CSS and JS, plus snippets.",
+    note="言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。",
     languages=[("html", ["html", "htm"], [])],
     servers=[("html", "vscode-html-language-server", ["--stdio"])],
     init={"provideFormatter": True, "embeddedLanguages": {"css": True, "javascript": True}},
@@ -224,8 +248,8 @@ L["html"] = dict(
 )
 
 L["css"] = dict(
-    name="CSS / SCSS", desc="CSS and SCSS support via the VS Code CSS language server (property and value completion, colour info, errors, hover), plus snippets.",
-    note="vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-css-language-server を PATH から使う。",
+    name="CSS / SCSS", desc="CSS and SCSS support: property and value completion, colour info, errors, hover, plus snippets.",
+    note="言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。",
     languages=[("css", ["css", "scss"], [])],
     servers=[("css", "vscode-css-language-server", ["--stdio"])],
     init={"provideFormatter": True},
@@ -246,8 +270,8 @@ L["css"] = dict(
 )
 
 L["json"] = dict(
-    name="JSON", desc="JSON support via the VS Code JSON language server (schema validation and completion for package.json, tsconfig.json and more, formatting), plus snippets.",
-    note="vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-json-language-server を PATH から使う。",
+    name="JSON", desc="JSON support: schema validation and completion for package.json, tsconfig.json and more, formatting, plus snippets.",
+    note="言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。",
     languages=[("json", ["json", "jsonc", "json5"], [])],
     servers=[("json", "vscode-json-language-server", ["--stdio"])],
     init={"provideFormatter": True},
@@ -408,7 +432,7 @@ L["lua"] = dict(
 )
 
 L["markdown"] = dict(
-    name="Markdown", version="1.1.0", desc="Markdown support: preview (Ctrl+Shift+V), headings in the outline, Marksman (links and headings: completion, go to definition, rename, broken-link errors) and snippets.",
+    name="Markdown", version="1.2.0", desc="Markdown support: preview (Ctrl+Shift+V), headings in the outline, Marksman (links and headings: completion, go to definition, rename, broken-link errors) and snippets.",
     note="プレビューと見出しのアウトラインは宣言だけ（描くのは Core）。Marksman（brew install marksman、GitHub のリリースなど）を PATH から使う。",
     languages=[("markdown", ["md", "markdown", "mdx"], []), ("markdown_inline", [], [])],
     servers=[("markdown", "marksman", ["server"])],
@@ -436,6 +460,8 @@ def yaml_list(xs):
 # ソースの場所（詳細の画面にリンクで出す）。
 REPOSITORY = "https://github.com/sofia-gros/nucleus/tree/master/extensions-src"
 NUCLEUS = ">=1.2.0"
+# 言語サーバーの `install` を読める Nucleus。
+NUCLEUS_INSTALL = ">=1.2.1"
 L["zig"] = dict(
     name="Zig", desc="Zig support via ZLS (errors, completion, hover, go to definition, formatting), plus snippets.",
     note="ZLS の `zls` コマンド（https://github.com/zigtools/zls、Zig 本体と同じ版のもの）を PATH から使う。",
@@ -667,12 +693,13 @@ for key, d in L.items():
         "# スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。",
         f"id: {ext_id}",
         f"name: {d['name']}",
-        f"version: {d.get('version', '1.0.0')}",
+        # 言語サーバーのあるものは、入れ方（install）を足した 1.1.0（Nucleus 1.2.1 から読める）。
+        f"version: {d.get('version', '1.1.0' if d['servers'] else '1.0.0')}",
         "publisher: nucleus",
         f"description: {json.dumps(d['desc'])}",
         f"repository: {REPOSITORY}/lang-{key}",
         "api: { core: 1 }",
-        f"nucleus: \"{NUCLEUS}\"",
+        f"nucleus: \"{NUCLEUS_INSTALL if d['servers'] else NUCLEUS}\"",
         "permissions:",
         f"  language: [{', '.join(perms_lang)}]",
     ]
@@ -710,6 +737,7 @@ for key, d in L.items():
             lines.append(f"      injection_languages: {yaml_list(m['inject'])}")
     if d["servers"]:
         lines.append("  language_servers:")
+        install = INSTALL.get(d["servers"][0][1])
         for lang, cmd, args in d["servers"]:
             item = f"    - {{ language: {lang}, command: {cmd}"
             if args:
@@ -718,6 +746,8 @@ for key, d in L.items():
                 item += f", initialization_options: {json.dumps(d['init'])}"
             if d.get("server_extra"):
                 item += ", " + d["server_extra"]
+            if install:
+                item += f", install: {json.dumps(install, ensure_ascii=False)}"
             lines.append(item + " }")
     if debuggers:
         # JSON は YAML としても読める（`${file}` などをそのまま書ける）。

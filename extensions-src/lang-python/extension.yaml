@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-python
 name: Python
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Python support via Pyright (type checking, completion, hover, go to definition, rename), debugging via debugpy, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-python
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [pyright-langserver, python3]
@@ -21,7 +21,7 @@ contributes:
       extensions: ["py", "pyi"]
       line_comment: "#"
   language_servers:
-    - { language: python, command: pyright-langserver, args: ["--stdio"] }
+    - { language: python, command: pyright-langserver, args: ["--stdio"], install: "npm i -g pyright" }
   debuggers:
     - {"type": "debugpy", "label": "Python (debugpy)", "languages": ["python"], "command": "python3", "args": ["-m", "debugpy.adapter"], "configurations": [{"name": "Python: Current File", "request": "launch", "program": "${file}", "cwd": "${workspaceFolder}", "console": "internalConsole", "justMyCode": true}]}
   test_runners:

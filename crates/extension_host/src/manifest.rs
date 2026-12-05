@@ -640,6 +640,9 @@ pub struct LanguageServerContribution {
     /// どれかがプロジェクトのフォルダの頭にあれば使わない（例: Deno のプロジェクトでは Node の言語サーバーを使わない）。
     #[serde(default)]
     pub unless_root_has: Vec<String>,
+    /// サーバーが見つからないときに利用者に見せる入れ方（コマンドか URL。1.2.1 から）。
+    #[serde(default)]
+    pub install: Option<String>,
 }
 
 impl LanguageServerContribution {

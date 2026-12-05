@@ -191,21 +191,52 @@ fn lsp_language_id(language: &str, cx: &App) -> String {
 }
 
 /// 言語に対応するサーバーの設定（有効な Extension の宣言から、`root` のプロジェクトに合うものを探す）。
-fn server_for(language: &str, root: &Path, cx: &App) -> Option<ServerConfig> {
+/// `name` は画面に出す名前（「JSON 言語サーバー」。外のプログラムのコマンド名は出さない）。
+/// 2 つめは、見つからないときに見せる入れ方。
+fn server_for(language: &str, root: &Path, cx: &App) -> Option<(ServerConfig, Option<String>)> {
     let store = extension_host::ExtensionStore::get(cx)?;
-    store.enabled().find_map(|e| {
+    let s = store.enabled().find_map(|e| {
         e.manifest
             .contributes
             .language_servers
             .iter()
             .find(|s| s.language == language && s.applies(|f| root.join(f).exists()))
-            .map(|s| ServerConfig {
-                name: s.command.clone(),
-                command: s.command.clone(),
-                args: s.args.clone(),
-                initialization_options: s.initialization_options.clone(),
-            })
-    })
+            .cloned()
+    })?;
+    let title = crate::language_label(language, cx);
+    let config = ServerConfig {
+        name: cx
+            .t_args("core.lsp.server-name", &[("language", title.into())])
+            .to_string(),
+        command: s.command,
+        args: s.args,
+        initialization_options: s.initialization_options,
+    };
+    Some((config, s.install))
+}
+
+/// 起動できなかったときのお知らせ。見つからないときは、外のプログラムの名前ではなく入れ方を見せる。
+fn failure_message(name: &str, missing: bool, install: Option<&str>, e: &anyhow::Error, cx: &App) -> String {
+    match (missing, install) {
+        (true, Some(install)) => cx
+            .t_args(
+                "core.notify.lsp-missing-install",
+                &[
+                    ("server", name.to_string().into()),
+                    ("install", install.to_string().into()),
+                ],
+            )
+            .to_string(),
+        (true, None) => cx
+            .t_args("core.notify.lsp-missing", &[("server", name.to_string().into())])
+            .to_string(),
+        (false, _) => cx
+            .t_args(
+                "core.notify.lsp-failed",
+                &[("server", name.to_string().into()), ("error", format!("{e:#}").into())],
+            )
+            .to_string(),
+    }
 }
 
 impl Workspace {
@@ -218,10 +249,11 @@ impl Workspace {
             .read(cx)
             .root()
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-        let Some(config) = server_for(&language, &root, cx) else {
+        let Some((config, install)) = server_for(&language, &root, cx) else {
             return;
         };
-        let key = (config.name.clone(), root.clone());
+        // 同じコマンドのサーバーは 1 つ（JavaScript と TypeScript など）。
+        let key = (config.command.clone(), root.clone());
         match self.lsp.servers.get_mut(&key) {
             Some(Slot::Running(server)) => {
                 let server = server.clone();
@@ -270,13 +302,16 @@ impl Workspace {
                             }
                             Err(e) => {
                                 log::error!("言語サーバー `{name}` を起動できなかった: {e:#}");
-                                this.lsp.servers.insert(key, Slot::Failed);
+                                let missing = e
+                                    .downcast_ref::<remote::RemoteError>()
+                                    .is_some_and(|e| e.kind == remote::ErrorKind::NotFound);
+                                // 見つからないときは、入れたあとファイルを開き直せば、もう一度起動する。
+                                if !missing {
+                                    this.lsp.servers.insert(key, Slot::Failed);
+                                }
                                 this.lsp.status.insert(name.clone(), ServerStatus::Failed);
                                 if this.lsp.reported_failures.insert(name.clone()) {
-                                    let msg = cx.t_args(
-                                        "core.notify.lsp-failed",
-                                        &[("server", name.into()), ("error", format!("{e:#}").into())],
-                                    );
+                                    let msg = failure_message(&name, missing, install.as_deref(), &e, cx);
                                     window.push_notification(Notification::warning(msg), cx);
                                 }
                             }

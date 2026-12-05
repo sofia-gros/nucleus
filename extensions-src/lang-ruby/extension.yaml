@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-ruby
 name: Ruby
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Ruby support via Ruby LSP (errors, completion, hover, go to definition, formatting), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-ruby
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [ruby-lsp]
@@ -20,6 +20,6 @@ contributes:
       file_names: ["Gemfile", "Rakefile"]
       line_comment: "#"
   language_servers:
-    - { language: ruby, command: ruby-lsp }
+    - { language: ruby, command: ruby-lsp, install: "gem install ruby-lsp" }
   snippets:
     - { language: ruby, path: snippets/ruby.json }

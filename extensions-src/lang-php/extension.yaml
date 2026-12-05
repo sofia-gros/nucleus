@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-php
 name: PHP
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "PHP support via Intelephense (errors, completion, hover, go to definition, formatting), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-php
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [intelephense]
@@ -20,6 +20,6 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: php, command: intelephense, args: ["--stdio"] }
+    - { language: php, command: intelephense, args: ["--stdio"], install: "npm i -g intelephense" }
   snippets:
     - { language: php, path: snippets/php.json }

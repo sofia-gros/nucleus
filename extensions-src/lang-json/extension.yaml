@@ -1,14 +1,14 @@
-# JSON のサポート（公式）。vscode-langservers-extracted（npm i -g vscode-langservers-extracted）の vscode-json-language-server を PATH から使う。
+# JSON のサポート（公式）。言語サーバーは npm の vscode-langservers-extracted に入っているもの（npm i -g vscode-langservers-extracted）を PATH から使う。
 # 色分けは grammars/ の文法（tree-sitter を WASM にしたもの）と queries/ の問い合わせ（build_grammars.py が作る）、
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-json
 name: JSON
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
-description: "JSON support via the VS Code JSON language server (schema validation and completion for package.json, tsconfig.json and more, formatting), plus snippets."
+description: "JSON support: schema validation and completion for package.json, tsconfig.json and more, formatting, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-json
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [vscode-json-language-server]
@@ -19,6 +19,6 @@ contributes:
       extensions: ["json", "jsonc", "json5"]
       line_comment: "//"
   language_servers:
-    - { language: json, command: vscode-json-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true} }
+    - { language: json, command: vscode-json-language-server, args: ["--stdio"], initialization_options: {"provideFormatter": true}, install: "npm i -g vscode-langservers-extracted" }
   snippets:
     - { language: json, path: snippets/json.json }

@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-javascript
 name: JavaScript / TypeScript
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "JavaScript, TypeScript, JSX and TSX (React): errors, completion, hover, go to definition, rename and formatting via typescript-language-server, plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-javascript
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [node, typescript-language-server]
@@ -38,10 +38,10 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: javascript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
-    - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
-    - { language: typescript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
-    - { language: tsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc] }
+    - { language: javascript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc], install: "npm i -g typescript-language-server typescript" }
+    - { language: jsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc], install: "npm i -g typescript-language-server typescript" }
+    - { language: typescript, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc], install: "npm i -g typescript-language-server typescript" }
+    - { language: tsx, command: typescript-language-server, args: ["--stdio"], unless_root_has: [deno.json, deno.jsonc], install: "npm i -g typescript-language-server typescript" }
   test_runners:
     - {"id": "node-test", "label": "node --test", "patterns": ["*.test.js", "*.test.mjs", "*.test.cjs", "*.spec.js", "*.spec.mjs", "*.spec.cjs"], "tests": ["(?m)^[ \\t]*(?:it|test)(?:\\.only)?\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"], "suites": ["(?m)^[ \\t]*(?:describe|suite)\\([ \\t]*[\"'`](?P<name>[^\"'`]+)"], "command": "node", "run_all": ["--test", "--test-reporter=spec"], "run_file": ["--test", "--test-reporter=spec", "${file}"], "run_test": ["--test", "--test-reporter=spec", "--test-name-pattern", "^${name}$", "${file}"], "results": {"passed": "^\\s*✔ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$", "failed": "^\\s*✖ (?P<name>.+?)(?: \\([\\d.]+m?s\\))?$", "skipped": "^\\s*﹣ (?P<name>.+?)(?: \\([\\d.]+m?s\\))? # SKIP"}}
   snippets:

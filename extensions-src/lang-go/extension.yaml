@@ -3,12 +3,12 @@
 # スニペットは snippets/ の VS Code と同じ形の JSON（gen_langs.py が作る）。
 id: nucleus.lang-go
 name: Go
-version: 1.0.0
+version: 1.1.0
 publisher: nucleus
 description: "Go support via gopls (errors, completion, hover, go to definition, formatting, imports), plus snippets."
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-go
 api: { core: 1 }
-nucleus: ">=1.2.0"
+nucleus: ">=1.2.1"
 permissions:
   language: [grammars, snippets, servers]
   process: [go, gopls]
@@ -21,7 +21,7 @@ contributes:
       line_comment: "//"
       block_comment: ["/*", "*/"]
   language_servers:
-    - { language: go, command: gopls }
+    - { language: go, command: gopls, install: "go install golang.org/x/tools/gopls@latest" }
   test_runners:
     - {"id": "go-test", "label": "go test", "patterns": ["*_test.go"], "tests": ["(?m)^func[ \\t]+(?P<name>Test\\w*)\\("], "command": "go", "run_all": ["test", "-v", "./..."], "run_file": ["test", "-v", "./${dir}"], "run_test": ["test", "-v", "./${dir}", "-run", "^${name}$"], "results": {"passed": "^\\s*--- PASS: (?P<name>\\S+)", "failed": "^\\s*--- FAIL: (?P<name>\\S+)", "skipped": "^\\s*--- SKIP: (?P<name>\\S+)"}}
   snippets:
