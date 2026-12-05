@@ -649,8 +649,13 @@ impl RenderOnce for TabBar {
             rendered_tabs.reverse();
         }
         let last_empty_space = has_suffix_or_menu.then(|| {
+            // Grow into the rest of the bar so the whole free width takes
+            // drops, not just the space's own minimum.
             div()
+                .flex()
+                .flex_grow_1()
                 .flex_shrink_0()
+                .h_full()
                 .when(rtl, |this| this.ml_auto())
                 .child(self.last_empty_space)
         });

@@ -264,16 +264,23 @@ impl DropPlaceholderBounds {
     }
 }
 
+/// How far in from each edge a drop splits the group (a fraction of its size).
+const SPLIT_EDGE: f32 = 0.25;
+
 /// Which split zone `position` falls into within `bounds`, or `None` for the
 /// centre zone (merge into the tab group rather than split).
+///
+/// Nucleus: each edge zone is a quarter of the group, so the centre (moving the
+/// tab into this group) is half of it each way; at 35% a tab dragged just under
+/// the tab bar split the editor when the user meant to move it.
 pub fn split_placement_at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> Option<Placement> {
-    if position.x < bounds.left() + bounds.size.width * 0.35 {
+    if position.x < bounds.left() + bounds.size.width * SPLIT_EDGE {
         Some(Placement::Left)
-    } else if position.x > bounds.left() + bounds.size.width * 0.65 {
+    } else if position.x > bounds.left() + bounds.size.width * (1. - SPLIT_EDGE) {
         Some(Placement::Right)
-    } else if position.y < bounds.top() + bounds.size.height * 0.35 {
+    } else if position.y < bounds.top() + bounds.size.height * SPLIT_EDGE {
         Some(Placement::Top)
-    } else if position.y > bounds.top() + bounds.size.height * 0.65 {
+    } else if position.y > bounds.top() + bounds.size.height * (1. - SPLIT_EDGE) {
         Some(Placement::Bottom)
     } else {
         None
@@ -336,7 +343,7 @@ mod tests {
             origin: point(px(120.), px(80.)),
             size: gpui::size(px(400.), px(300.)),
         };
-        // 35% / 65% of 400x300 from origin (120, 80).
+        // 25% / 75% of 400x300 from origin (120, 80).
         let at = |x: f32, y: f32| split_placement_at(bounds, point(px(x), px(y)));
 
         assert_eq!(at(130., 230.), Some(Placement::Left));
@@ -372,9 +379,9 @@ mod tests {
         };
 
         // Comparisons are strict, so the threshold itself is the centre zone.
-        assert_eq!(split_placement_at(bounds, point(px(140.), px(150.))), None);
-        assert_eq!(split_placement_at(bounds, point(px(260.), px(150.))), None);
-        assert_eq!(split_placement_at(bounds, point(px(200.), px(105.))), None);
-        assert_eq!(split_placement_at(bounds, point(px(200.), px(195.))), None);
+        assert_eq!(split_placement_at(bounds, point(px(100.), px(150.))), None);
+        assert_eq!(split_placement_at(bounds, point(px(300.), px(150.))), None);
+        assert_eq!(split_placement_at(bounds, point(px(200.), px(75.))), None);
+        assert_eq!(split_placement_at(bounds, point(px(200.), px(225.))), None);
     }
 }

@@ -56,7 +56,7 @@ const DOCK_TOGGLE_SELECTOR: &str = "dock-toggle";
 
 /// The size the styled drag preview occupies, reported to base so a drop
 /// placeholder knows where to fly in from.
-const DRAG_PREVIEW_SIZE: gpui::Size<gpui::Pixels> = gpui::size(px(96.), px(30.));
+const DRAG_PREVIEW_SIZE: gpui::Size<gpui::Pixels> = gpui::size(px(160.), px(30.));
 
 /// The preview that follows the cursor while a panel is dragged.
 ///
@@ -73,15 +73,19 @@ impl Render for DragPanelPreview {
             .cursor_grab()
             .py_1()
             .px_3()
-            .w_24()
+            // Nucleus: the whole name (a 96px box cut "CHANGELOG.md" to "CHANG"),
+            // solid enough to read over the editor.
+            .min_w_24()
+            .max_w(px(240.))
             .overflow_hidden()
             .whitespace_nowrap()
             .border_1()
             .border_color(cx.theme().border)
             .rounded(cx.theme().radius)
+            .shadow_md()
             .text_color(cx.theme().tab_foreground)
             .bg(cx.theme().tokens.tab_active)
-            .opacity(0.75)
+            .opacity(0.92)
             .child(panel_title(&self.panel, window, cx))
     }
 }
@@ -783,9 +787,10 @@ impl TabGroupSkin {
                             let node = group.node();
                             move |drag: &DragPanel, window, cx| {
                                 // A panel dropped past its own last tab lands
-                                // in the final slot; one from elsewhere is
-                                // appended in the background.
-                                let ix = (drag.source() == node).then(|| tabs_count - 1);
+                                // in the final slot (the tree counts the slot
+                                // it leaves); one from elsewhere is appended
+                                // in the background.
+                                let ix = (drag.source() == node).then_some(tabs_count);
                                 group.drop_panel(drag.clone(), ix, false, window, cx);
                             }
                         })

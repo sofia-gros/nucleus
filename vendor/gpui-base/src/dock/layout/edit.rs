@@ -53,7 +53,33 @@ impl PaneTree {
 
     /// Move a panel to a new home without ever removing it from the tree's
     /// perspective, so the caller never fires `on_removed` for a drag.
+    ///
+    /// A `Tabs` index means "before the tab now at `ix`", counted with the
+    /// panel still in place. Moving right inside the same group, the panel's
+    /// own slot disappears first, so the index shifts down by one.
     pub fn move_panel(&mut self, panel: PanelId, target: InsertTarget) -> EditResult {
+        let target = match target {
+            InsertTarget::Tabs {
+                node,
+                ix: Some(ix),
+                activate,
+            } if self.find_panel_node(panel) == Some(node) => {
+                let from = match self.find_node(node).map(PaneNode::kind) {
+                    Some(super::node::PaneRef::Tabs { panels, .. }) => panels.iter().position(|p| *p == panel),
+                    _ => None,
+                };
+                let ix = match from {
+                    Some(from) if from < ix => ix - 1,
+                    _ => ix,
+                };
+                InsertTarget::Tabs {
+                    node,
+                    ix: Some(ix),
+                    activate,
+                }
+            }
+            target => target,
+        };
         self.edit(|tree| {
             let detached = tree.detach_panel(panel);
             let inserted = tree.apply_insert(panel, target);
@@ -563,6 +589,32 @@ mod tests {
             tree.find_node(tabs).is_none(),
             "the emptied group collapses"
         );
+    }
+
+    #[test]
+    fn moving_right_within_a_group_lands_before_the_drop_tab() {
+        let mut tree = PaneTree::new(RootKind::Split);
+        let tabs = tree.push_tabs_for_test(tree.root().id(), vec![panel(1), panel(2), panel(3)]);
+        tree.normalize();
+        let order = |tree: &PaneTree| tree.panels().collect::<Vec<_>>();
+        let to = |ix| InsertTarget::Tabs {
+            node: tabs,
+            ix: Some(ix),
+            activate: true,
+        };
+
+        // 1 を 3 のタブの上に落とす → 3 の前。
+        tree.move_panel(panel(1), to(2));
+        assert_eq!(order(&tree), vec![panel(2), panel(1), panel(3)]);
+        // 末尾（タブの数）に落とす → いちばん後ろ。
+        tree.move_panel(panel(2), to(3));
+        assert_eq!(order(&tree), vec![panel(1), panel(3), panel(2)]);
+        // 左へは数え直しが要らない。
+        tree.move_panel(panel(2), to(0));
+        assert_eq!(order(&tree), vec![panel(2), panel(1), panel(3)]);
+        // 自分の上に落としても動かない。
+        tree.move_panel(panel(1), to(1));
+        assert_eq!(order(&tree), vec![panel(2), panel(1), panel(3)]);
     }
 
     #[test]
