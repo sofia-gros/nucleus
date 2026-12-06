@@ -266,6 +266,38 @@ impl Connection {
         self.send(&Frame::Response { id, result });
     }
 
+    /// 言語サーバー・デバッグアダプター・AI のエージェントを起動して、番号で覚える。
+    fn start_server(
+        &self,
+        id: u64,
+        command: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: String,
+        framing: lsp::Framing,
+    ) {
+        let n = self.0.host.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let this = self.clone();
+        match lsp::HostServer::start(n, &command, &args, &env, &cwd, framing, move |e| this.event(e)) {
+            Ok(server) => {
+                self.0.servers.lock().unwrap().insert(n, server);
+                self.reply(id, Ok(Response::Server(n)))
+            }
+            Err(e) => {
+                // 見つからない（PATH に無い）ときだけ NotFound。画面はこれで入れ方を案内する。
+                let kind = if e.kind() == std::io::ErrorKind::NotFound {
+                    remote::ErrorKind::NotFound
+                } else {
+                    remote::ErrorKind::Other
+                };
+                self.reply(
+                    id,
+                    Err(RemoteError::new(kind, format!("`{command}` を起動できない: {e}"))),
+                )
+            }
+        }
+    }
+
     fn event(&self, event: Event) {
         self.send(&Frame::Event(event));
     }
@@ -391,26 +423,15 @@ impl Connection {
                 return self.reply(id, Ok(Response::Done));
             }
             Request::LspStart { command, args, cwd } => {
-                let n = self.0.host.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-                let this = self.clone();
-                return match lsp::HostServer::start(n, &command, &args, &cwd, move |e| this.event(e)) {
-                    Ok(server) => {
-                        self.0.servers.lock().unwrap().insert(n, server);
-                        self.reply(id, Ok(Response::Server(n)))
-                    }
-                    Err(e) => {
-                        // 見つからない（PATH に無い）ときだけ NotFound。画面はこれで入れ方を案内する。
-                        let kind = if e.kind() == std::io::ErrorKind::NotFound {
-                            remote::ErrorKind::NotFound
-                        } else {
-                            remote::ErrorKind::Other
-                        };
-                        self.reply(
-                            id,
-                            Err(RemoteError::new(kind, format!("`{command}` を起動できない: {e}"))),
-                        )
-                    }
-                };
+                return self.start_server(id, command, args, Vec::new(), cwd, lsp::Framing::ContentLength);
+            }
+            Request::AgentStart {
+                command,
+                args,
+                env,
+                cwd,
+            } => {
+                return self.start_server(id, command, args, env, cwd, lsp::Framing::Lines);
             }
             Request::Extension(bytes) => {
                 let call = match extension_host::wire::decode(&bytes) {
@@ -508,7 +529,7 @@ fn paths_of(request: &Request) -> Vec<&str> {
         Request::Rename { from, to } => vec![from, to],
         Request::Watch { dir } | Request::Unwatch { dir } => vec![dir],
         Request::ListFiles { root } | Request::Search { root, .. } => vec![root],
-        Request::LspStart { cwd, .. } => vec![cwd],
+        Request::LspStart { cwd, .. } | Request::AgentStart { cwd, .. } => vec![cwd],
         Request::RunProcess(spec) => spec.cwd.as_deref().into_iter().collect(),
         Request::TerminalOpen(spec) => spec.cwd.as_deref().into_iter().collect(),
         _ => Vec::new(),
@@ -579,7 +600,9 @@ fn allowed(role: remote::Role, request: &Request) -> bool {
             ) => View,
             _ => All,
         },
+        // AI はコマンドを動かせるので、ターミナルと同じ。
         Request::RunProcess(_)
+        | Request::AgentStart { .. }
         | Request::TerminalOpen(_)
         | Request::TerminalInput { .. }
         | Request::TerminalResize { .. }
@@ -661,6 +684,7 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
         | Request::LspStart { .. }
         | Request::LspSend { .. }
         | Request::LspStop { .. }
+        | Request::AgentStart { .. }
         | Request::Extension(_)
         | Request::Join { .. } => Response::Done,
     })

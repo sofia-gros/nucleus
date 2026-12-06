@@ -212,6 +212,8 @@ fn panel_label(workspace: &Entity<Workspace>, panel: &Arc<dyn BasePanelView>, cx
         "core.panel.output"
     } else if id == w.debug_panel.entity_id() {
         "core.panel.debug"
+    } else if id == w.agent_panel.entity_id() {
+        "core.panel.agent"
     } else {
         return None;
     };

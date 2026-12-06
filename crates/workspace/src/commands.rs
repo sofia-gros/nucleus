@@ -142,6 +142,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.new-terminal", IconName::Terminal, || {
             Box::new(NewTerminal)
         }),
+        c("core.command.toggle-agent", IconName::Sparkles, || {
+            Box::new(crate::ToggleAgentPanel)
+        }),
         c("core.command.toggle-left-dock", IconName::PanelLeft, || {
             Box::new(ToggleLeftDock)
         }),

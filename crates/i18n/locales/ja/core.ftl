@@ -117,6 +117,7 @@ core-terminal-exited = プロセスが終了しました。Enter で再起動し
 core-terminal-spawn-failed = ターミナルを起動できませんでした: { $error }
 core-command-new-terminal = ターミナル: 新しいターミナル
 core-command-toggle-terminal = ターミナル: 表示の切り替え
+core-command-toggle-agent = AI: AI パネルの切り替え
 
 ## 拡張機能・テーマ・表示言語
 core-status-extensions-starting = 拡張機能を読み込み中…
@@ -219,6 +220,7 @@ core-extensions-group-language = 言語
 core-extensions-group-language-server = 言語サーバー
 core-extensions-group-snippets = スニペット
 core-extensions-group-debugger = デバッガー
+core-extensions-group-ai = AI
 core-extensions-group-testing = テスト
 core-extensions-group-theme = テーマ
 core-extensions-group-icons = アイコン
@@ -559,6 +561,7 @@ core-recommend-install = インストール
 core-recommend-never = 今後表示しない
 
 core-panel-debug = デバッグ
+core-panel-agent = AI
 core-command-debug-start = デバッグ: 始める・続ける
 core-command-debug-stop = デバッグ: 止める
 core-command-debug-restart = デバッグ: やり直す
@@ -621,3 +624,30 @@ core-panel-menu-search-again = もう一度検索
 core-panel-menu-maximize-editor = エディタを最大化
 core-panel-menu-maximize-panel = パネルを最大化
 core-panel-menu-restore = 元の大きさに戻す
+
+# AI パネル（ACP のエージェント）
+core-agent-placeholder = AI に頼む（Enter で送る）
+core-agent-hint = Shift+Enter で改行
+core-agent-send = 送る
+core-agent-stop = 止める
+core-agent-new-thread = 新しい会話
+core-agent-mode = モード
+core-agent-none = AI なし
+core-agent-no-agents = AI の拡張機能が入っていません。拡張機能の画面の「AI」から、Claude Code・Gemini CLI・Codex などを入れてください。
+core-agent-find-extensions = AI の拡張機能を探す
+core-agent-empty = { $name } に、このプロジェクトのことを何でも頼めます。
+core-agent-no-folder = フォルダを開いてから使ってください（AI はプロジェクトのフォルダで動きます）。
+core-agent-needs-login = ログインが必要です。下のボタンでログインしてから、もう一度送ってください。
+core-agent-missing = { $name } のプログラムが見つかりません。入れてから、もう一度送ってください。
+core-agent-cancelled = 止めました。
+core-agent-refused = AI が続けるのを断りました。
+core-agent-limit = AI の使える量の上限に達したので、途中で止まりました。
+core-agent-exited = AI のプログラムが終わりました。もう一度送ると、つなぎ直します。
+core-agent-thinking = 考えていること
+core-agent-plan = 計画
+core-agent-tool = ツール
+core-agent-permission = 動かしてよいですか？
+core-agent-login-command = ほかのやり方: ターミナルで次を実行してログインし、「つなぎ直す」を押してください。
+core-agent-retry = つなぎ直す
+core-agent-connecting = つないでいます…
+core-agent-working = AI が作業しています…

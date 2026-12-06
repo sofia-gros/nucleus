@@ -1,0 +1,22 @@
+# Gemini CLI（Google）を Nucleus の AI パネルで使う（公式）。
+# Gemini CLI は ACP を話せる（`gemini --acp`）。npx で動かす（Node.js が要る）。
+# ログインは AI パネルのボタン（Google アカウント）か、GEMINI_API_KEY。
+id: nucleus.ai-gemini
+name: Gemini CLI
+version: 1.0.0
+publisher: nucleus
+description: "Gemini CLI in the AI panel, through the Agent Client Protocol (same as Zed). Needs Node.js and a Google login or GEMINI_API_KEY."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/ai-gemini
+api: { core: 1 }
+nucleus: ">=1.3.0"
+permissions:
+  ai: [agents]
+  process: [npx]
+contributes:
+  agent_servers:
+    - id: gemini
+      label: Gemini CLI
+      command: npx
+      args: ["-y", "@google/gemini-cli", "--acp"]
+      install: "https://nodejs.org"
+      login: "npx -y @google/gemini-cli"

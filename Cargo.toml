@@ -48,6 +48,7 @@ terminal = { path = "crates/terminal" }
 extension_host = { path = "crates/extension_host" }
 lsp = { path = "crates/lsp" }
 dap = { path = "crates/dap" }
+acp = { path = "crates/acp" }
 remote = { path = "crates/remote" }
 background = { path = "crates/background" }
 updater = { path = "crates/updater" }

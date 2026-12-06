@@ -1,5 +1,5 @@
-//! 言語サーバーを動かす。標準入出力の読み書きは専用のスレッドで行い、メッセージ（JSON）をそのまま中継する。
-//! 要求と応答の対応付けは画面側（lsp クレート）が行う。
+//! 言語サーバー・デバッグアダプター・AI のエージェントを動かす。標準入出力の読み書きは専用のスレッドで行い、
+//! メッセージ（JSON）をそのまま中継する。要求と応答の対応付けは画面側（lsp・dap・acp クレート）が行う。
 
 use std::{
     io::BufReader,
@@ -10,6 +10,15 @@ use std::{
 use remote::Event;
 
 use crate::lsp_transport as transport;
+
+/// メッセージの区切り方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Framing {
+    /// `Content-Length: N` の見出しの後に本文（LSP・DAP）。
+    ContentLength,
+    /// 1 行に 1 つの JSON（ACP）。
+    Lines,
+}
 
 pub struct HostServer {
     writer: mpsc::Sender<Vec<u8>>,
@@ -22,11 +31,14 @@ impl HostServer {
         id: u64,
         command: &str,
         args: &[String],
+        env: &[(String, String)],
         cwd: &str,
+        framing: Framing,
         emit: impl Fn(Event) + Send + 'static,
     ) -> std::io::Result<HostServer> {
         let mut cmd = background::command(command);
         cmd.args(args)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .current_dir(cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -42,7 +54,11 @@ impl HostServer {
             .name(format!("lsp-write {command}"))
             .spawn(move || {
                 while let Ok(body) = rx.recv() {
-                    if transport::write_message(&mut stdin, &body).is_err() {
+                    let written = match framing {
+                        Framing::ContentLength => transport::write_message(&mut stdin, &body),
+                        Framing::Lines => transport::write_line(&mut stdin, &body),
+                    };
+                    if written.is_err() {
                         break;
                     }
                 }
@@ -52,7 +68,11 @@ impl HostServer {
             .name(format!("lsp-read {command}"))
             .spawn(move || {
                 let mut reader = BufReader::new(stdout);
-                while let Ok(Some(body)) = transport::read_message(&mut reader) {
+                let read = match framing {
+                    Framing::ContentLength => transport::read_message,
+                    Framing::Lines => transport::read_line,
+                };
+                while let Ok(Some(body)) = read(&mut reader) {
                     emit(Event::LspMessage { id, body });
                 }
                 log::info!("言語サーバー `{name}` の出力が終わった");

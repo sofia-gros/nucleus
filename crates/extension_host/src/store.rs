@@ -286,6 +286,17 @@ impl ExtensionStore {
         self.enabled().flat_map(|e| e.manifest.contributes.debuggers.iter())
     }
 
+    /// 有効な Extension が宣言した AI のエージェント（拡張機能の id と一緒に）。
+    pub fn agent_servers(&self) -> impl Iterator<Item = (&str, &crate::manifest::AgentServerContribution)> {
+        self.enabled().flat_map(|e| {
+            e.manifest
+                .contributes
+                .agent_servers
+                .iter()
+                .map(move |a| (e.manifest.id.as_str(), a))
+        })
+    }
+
     /// 有効な Extension が提供する syntax テーマ。
     pub fn syntax_themes(&self) -> impl Iterator<Item = &theme::SyntaxTheme> {
         self.enabled().flat_map(|e| e.syntax_themes.iter())

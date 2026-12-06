@@ -48,6 +48,7 @@ const GROUPS: &[(&str, &str)] = &[
     ("language-server", "core.extensions.group-language-server"),
     ("snippets", "core.extensions.group-snippets"),
     ("debugger", "core.extensions.group-debugger"),
+    ("ai", "core.extensions.group-ai"),
     ("testing", "core.extensions.group-testing"),
     ("theme", "core.extensions.group-theme"),
     ("icons", "core.extensions.group-icons"),

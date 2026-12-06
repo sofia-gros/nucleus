@@ -394,10 +394,12 @@ impl Workspace {
             return;
         }
         self.right_ext_panels.extend(right);
+        // AI パネル → 拡張機能のビュー（Git など）→ アウトライン → デバッグ。
         let all: Vec<_> = self
-            .right_ext_panels
-            .iter()
-            .cloned()
+            .agent_panel_view
+            .clone()
+            .into_iter()
+            .chain(self.right_ext_panels.iter().cloned())
             .chain(self.outline_panel.clone())
             .chain(self.debug_panel_view.clone())
             .collect();

@@ -1,4 +1,5 @@
-//! 言語サーバーとの JSON-RPC のフレーム（`Content-Length: N\r\n\r\n<body>`）。
+//! JSON-RPC のフレーム。言語サーバーとデバッグアダプターは `Content-Length: N\r\n\r\n<body>`、
+//! AI のエージェント（ACP）は 1 行に 1 つの JSON。
 
 use std::io::{self, BufRead, Write};
 
@@ -35,9 +36,44 @@ pub fn read_message(r: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(body))
 }
 
+/// 1 行に 1 つの JSON を書く（本文に改行は無い前提: serde_json は改行を入れない）。
+pub fn write_line(w: &mut impl Write, body: &[u8]) -> io::Result<()> {
+    w.write_all(body)?;
+    w.write_all(b"\n")?;
+    w.flush()
+}
+
+/// 1 行を読む（空の行は飛ばす）。ストリームが終わったら `Ok(None)`。
+pub fn read_line(r: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+    loop {
+        let mut line = Vec::new();
+        if r.read_until(b'\n', &mut line)? == 0 {
+            return Ok(None);
+        }
+        while line.last().is_some_and(|b| matches!(b, b'\n' | b'\r')) {
+            line.pop();
+        }
+        if line.iter().any(|b| !b.is_ascii_whitespace()) {
+            return Ok(Some(line));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_round_trip_and_skip_blank_lines() {
+        let mut buf = Vec::new();
+        write_line(&mut buf, br#"{"a":1}"#).unwrap();
+        buf.extend_from_slice(b"\r\n\n");
+        write_line(&mut buf, br#"{"b":2}"#).unwrap();
+        let mut r = io::Cursor::new(buf);
+        assert_eq!(read_line(&mut r).unwrap().unwrap(), br#"{"a":1}"#);
+        assert_eq!(read_line(&mut r).unwrap().unwrap(), br#"{"b":2}"#);
+        assert!(read_line(&mut r).unwrap().is_none());
+    }
 
     #[test]
     fn round_trips_frames() {

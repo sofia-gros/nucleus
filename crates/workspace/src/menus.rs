@@ -176,6 +176,7 @@ impl Workspace {
                 .separator()
                 .menu(t("core.command.toggle-terminal", cx), Box::new(ToggleTerminal))
                 .menu(t("core.command.new-terminal", cx), Box::new(NewTerminal))
+                .menu(t("core.command.toggle-agent", cx), Box::new(crate::ToggleAgentPanel))
                 .separator()
                 .menu(t("core.command.select-theme", cx), Box::new(SelectTheme))
                 .menu(t("core.command.toggle-theme", cx), Box::new(ToggleTheme))

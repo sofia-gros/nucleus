@@ -286,6 +286,28 @@ impl Client {
         }
     }
 
+    /// AI（ACP のエージェント）を起動する。返事はつながりの番号（言語サーバーと同じ番号の並び）。
+    pub fn agent_start(
+        &self,
+        command: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: &Path,
+    ) -> impl Future<Output = Result<u64, RemoteError>> + use<> {
+        let p = self.request(Request::AgentStart {
+            command,
+            args,
+            env,
+            cwd: wire(cwd),
+        });
+        async move {
+            match p.await? {
+                Response::Server(id) => Ok(id),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
     /// 拡張機能への頼みごと（中身は extension_host::wire）。返事もバイト列。
     pub fn extension(&self, call: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, RemoteError>> + use<> {
         let p = self.request(Request::Extension(call));

@@ -92,6 +92,9 @@ pub struct Contributes {
     /// デバッグアダプターの起動方法と、最初の起動構成（`debug: [adapters]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub debuggers: Vec<DebuggerContribution>,
+    /// AI のエージェントの起動方法（ACP。`ai: [agents]` と `process: [<コマンド>]`）。Zed の agent_servers と同じ。
+    #[serde(default)]
+    pub agent_servers: Vec<AgentServerContribution>,
     /// テストの探し方・動かし方・結果の読み方（`test: [runners]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub test_runners: Vec<TestRunnerContribution>,
@@ -391,6 +394,9 @@ impl Manifest {
         if !c.debuggers.is_empty() {
             out.push("debugger");
         }
+        if !c.agent_servers.is_empty() {
+            out.push("ai");
+        }
         if !c.test_runners.is_empty() {
             out.push("testing");
         }
@@ -461,6 +467,29 @@ pub struct DebuggerContribution {
     /// `${file}`・`${workspaceFolder}` などは Nucleus が置き換える。
     #[serde(default)]
     pub configurations: Vec<serde_json::Value>,
+}
+
+/// AI のエージェント（ACP: Agent Client Protocol で話すプログラム。例: Claude Code・Gemini CLI・Codex）。
+/// 画面（AI パネル）と ACP のクライアントは Core。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentServerContribution {
+    /// 拡張機能の中で一意の名前（例: `claude`）。
+    pub id: String,
+    /// 画面に出す名前（例: `Claude Code`）。
+    pub label: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// エージェントに足す環境変数。
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
+    /// 見つからないときに利用者に見せる入れ方（コマンドか URL）。
+    #[serde(default)]
+    pub install: Option<String>,
+    /// ログインが要るときに見せる、ターミナルで動かすログインのコマンド（例: `claude /login`）。
+    #[serde(default)]
+    pub login: Option<String>,
 }
 
 /// プレビュー（画面は Core）。言語のファイルを、隣のタブに描いて見せる。編集すると描き直す。
@@ -688,6 +717,7 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "formatters", false),
     ("language", "snippets", false),
     ("debug", "adapters", true),
+    ("ai", "agents", true),
     ("test", "runners", false),
     ("editor", "preview", false),
     ("editor", "outline", false),
@@ -1021,6 +1051,27 @@ impl Manifest {
             &mut errors,
         );
         need(
+            !self.contributes.agent_servers.is_empty(),
+            "ai",
+            "agents",
+            "contributes.agent_servers",
+            &mut errors,
+        );
+        if self.has("ai", "agents") {
+            let mut seen = std::collections::HashSet::new();
+            for a in &self.contributes.agent_servers {
+                if !self.has("process", &a.command) {
+                    errors.push(format!(
+                        "AI `{}` を起動するには `process: [{}]` の権限が必要",
+                        a.id, a.command
+                    ));
+                }
+                if a.id.is_empty() || !seen.insert(a.id.as_str()) {
+                    errors.push(format!("AI の id `{}` が空か、重なっている", a.id));
+                }
+            }
+        }
+        need(
             !self.contributes.test_runners.is_empty(),
             "test",
             "runners",
@@ -1117,6 +1168,22 @@ contributes:
     - { id: claude.ask, title: "%cmd.ask%", key: "ctrl-alt-c" }
 main: claude.wasm
 "##;
+
+    #[test]
+    fn agent_servers_need_the_ai_and_process_permissions() {
+        let yaml = "id: a.claude\nname: Claude\nversion: 1.0.0\npublisher: a\n\
+                    contributes:\n  agent_servers:\n    - id: claude\n      label: Claude Code\n\
+                    \x20     command: npx\n      args: [-y, x]\n      env: { A: b }\n";
+        let m = Manifest::from_yaml(yaml).unwrap();
+        let errors = m.validate();
+        assert!(errors.iter().any(|e| e.contains("ai")), "{errors:?}");
+        let ok = format!("{yaml}permissions:\n  ai: [agents]\n  process: [npx]\n");
+        let m = Manifest::from_yaml(&ok).unwrap();
+        assert!(m.validate().is_empty(), "{:?}", m.validate());
+        let a = &m.contributes.agent_servers[0];
+        assert_eq!((a.label.as_str(), a.env["A"].as_str()), ("Claude Code", "b"));
+        assert!(m.categories().contains(&"ai"));
+    }
 
     #[test]
     fn debuggers_need_the_debug_and_process_permissions() {

@@ -122,6 +122,7 @@ core-terminal-exited = Process exited. Press Enter to restart.
 core-terminal-spawn-failed = Could not start the terminal: { $error }
 core-command-new-terminal = Terminal: New Terminal
 core-command-toggle-terminal = Terminal: Toggle Terminal
+core-command-toggle-agent = AI: Toggle AI Panel
 
 ## Extensions, themes and languages
 core-status-extensions-starting = Loading extensions…
@@ -254,6 +255,7 @@ core-extensions-group-language = Languages
 core-extensions-group-language-server = Language servers
 core-extensions-group-snippets = Snippets
 core-extensions-group-debugger = Debuggers
+core-extensions-group-ai = AI agents
 core-extensions-group-testing = Testing
 core-extensions-group-theme = Themes
 core-extensions-group-icons = Icons
@@ -594,6 +596,7 @@ core-recommend-install = Install
 core-recommend-never = Don't show again
 
 core-panel-debug = Debug
+core-panel-agent = AI
 core-command-debug-start = Debug: Start / Continue
 core-command-debug-stop = Debug: Stop
 core-command-debug-restart = Debug: Restart
@@ -656,3 +659,30 @@ core-panel-menu-search-again = Search Again
 core-panel-menu-maximize-editor = Maximize Editor
 core-panel-menu-maximize-panel = Maximize Panel
 core-panel-menu-restore = Restore Size
+
+# AI パネル（ACP のエージェント）
+core-agent-placeholder = Ask the AI (Enter to send)
+core-agent-hint = Shift+Enter for a new line
+core-agent-send = Send
+core-agent-stop = Stop
+core-agent-new-thread = New conversation
+core-agent-mode = Mode
+core-agent-none = No AI
+core-agent-no-agents = No AI extension is installed. Install Claude Code, Gemini CLI, Codex or another one from the "AI agents" group in Extensions.
+core-agent-find-extensions = Find AI extensions
+core-agent-empty = Ask { $name } anything about this project.
+core-agent-no-folder = Open a folder first (the AI works in the project folder).
+core-agent-needs-login = You need to log in. Use a button below, then send your message again.
+core-agent-missing = The { $name } program was not found. Install it, then send your message again.
+core-agent-cancelled = Stopped.
+core-agent-refused = The AI declined to continue.
+core-agent-limit = The AI stopped because it reached its usage limit.
+core-agent-exited = The AI program exited. Send again to reconnect.
+core-agent-thinking = Thinking
+core-agent-plan = Plan
+core-agent-tool = Tool
+core-agent-permission = Allow this?
+core-agent-login-command = Or log in from a terminal with the command below, then press Reconnect.
+core-agent-retry = Reconnect
+core-agent-connecting = Connecting…
+core-agent-working = The AI is working…

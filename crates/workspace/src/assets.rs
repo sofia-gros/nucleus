@@ -23,6 +23,8 @@ icon_assets!(pub NucleusIcons, [
     FlaskConical, LoaderCircle, CircleCheck, CircleSlash, CircleQuestionMark,
     // 拡張機能ストアのリスト表記。
     LayoutList, ExternalLink, Github,
+    // AI パネル。
+    Brain, Wrench, Pencil, ListTodo, SquareTerminal, LogIn, MessageSquarePlus, Globe,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。

@@ -1,6 +1,7 @@
 //! ワークスペース（メインウィンドウ）: TitleBar / DockArea / StatusBar と、ファイルを開く流れ。
 
 #[cfg(not(target_family = "wasm"))]
+mod agent;
 mod app_update;
 /// ブラウザ版には本体の更新はない（サーバーを入れ替える）。
 #[cfg(target_family = "wasm")]
@@ -116,6 +117,7 @@ actions!(
         OpenWorkspaceSettings,
         NewTerminal,
         ToggleTerminal,
+        ToggleAgentPanel,
         ProjectSearch,
         OpenExtensions,
         OpenSettingsJson,
@@ -232,6 +234,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-`", ToggleTerminal, Some(CONTEXT)),
         // 日本語キーボードの VS Code と同じ（` は Shift+@ の位置にあるので Ctrl+@）。
         KeyBinding::new("ctrl-@", ToggleTerminal, Some(CONTEXT)),
+        // AI パネル（VS Code のチャットと同じキー）。
+        KeyBinding::new("ctrl-alt-i", ToggleAgentPanel, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-`", NewTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-~", NewTerminal, Some(CONTEXT)),
         // VS Code と同じく、Ctrl+Shift+T は閉じたタブを開き直す（新しいターミナルは Ctrl+Shift+`）。
@@ -353,6 +357,8 @@ pub struct Workspace {
     outline_panel: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
     /// 右ドックのデバッグのパネル（並べ直すときに使う）。
     debug_panel_view: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
+    /// 右ドックの AI パネル（並べ直すときに使う）。
+    agent_panel_view: Option<std::sync::Arc<dyn gpui_kit::base::dock::PanelView>>,
     terminals: Vec<WeakEntity<terminal::TerminalView>>,
     /// 開いているファイル（タブを開いた順。セッションの保存用）。
     open_order: Vec<PathBuf>,
@@ -384,6 +390,8 @@ pub struct Workspace {
     /// デバッグ（DAP）の状態とパネル。
     debug: debug::Debug,
     debug_panel: Entity<debug::panel::DebugPanel>,
+    /// AI パネル（ACP のエージェントとの会話）。
+    agent_panel: Entity<agent::AgentPanel>,
     testing: testing::Testing,
     test_panel: Entity<testing::panel::TestPanel>,
     search: Entity<search_panel::SearchPanel>,
@@ -411,6 +419,9 @@ impl Workspace {
         let debug_panel = cx.new(|cx| debug::panel::DebugPanel::new(window, cx));
         let debug_view = panel_handle(debug_panel.clone());
         let debug_handle = Some(debug_view.clone());
+        let agent_panel = cx.new(|cx| agent::AgentPanel::new(window, cx));
+        let agent_view = panel_handle(agent_panel.clone());
+        let agent_handle = Some(agent_view.clone());
         let test_panel = cx.new(testing::panel::TestPanel::new);
         let test_view = panel_handle(test_panel.clone());
         let dock_area = cx.new(|cx| {
@@ -455,7 +466,10 @@ impl Workspace {
             );
             area.set_dock(
                 secondary,
-                DockLayout::tabs().panel_view(outline, cx).panel_view(debug_view, cx),
+                DockLayout::tabs()
+                    .panel_view(agent_view, cx)
+                    .panel_view(outline, cx)
+                    .panel_view(debug_view, cx),
                 window,
                 cx,
             );
@@ -510,6 +524,11 @@ impl Workspace {
             &debug_panel,
             window,
             |this, _, e: &debug::panel::DebugPanelEvent, window, cx| this.on_debug_panel_event(e, window, cx),
+        ));
+        subs.push(cx.subscribe_in(
+            &agent_panel,
+            window,
+            |this, _, e: &agent::AgentPanelEvent, window, cx| this.on_agent_event(e, window, cx),
         ));
         subs.push(cx.subscribe_in(
             &test_panel,
@@ -589,6 +608,7 @@ impl Workspace {
             next_editor_slot: 1,
             outline_panel: outline_handle,
             debug_panel_view: debug_handle,
+            agent_panel_view: agent_handle,
             terminals: first_terminal.into_iter().collect(),
             open_order: Vec::new(),
             loading: HashSet::new(),
@@ -607,6 +627,7 @@ impl Workspace {
             outline_task: None,
             debug: Default::default(),
             debug_panel,
+            agent_panel,
             testing: Default::default(),
             test_panel,
             search: search_panel,
@@ -648,6 +669,7 @@ impl Workspace {
             );
             self.watch_settings(window, cx);
             self.discover_tests(cx);
+            self.sync_agent_panel(cx);
             self.save_session(cx);
         } else {
             if self.project.read(cx).root().is_none()
@@ -932,6 +954,8 @@ impl Workspace {
             self.refresh_breakpoint_marks(cx);
             // テストの拡張機能が入ったら、テストを探す。
             self.discover_tests(cx);
+            // AI の拡張機能が入ったら、AI パネルで選べるようにする。
+            self.sync_agent_panel(cx);
             for path in std::mem::take(&mut self.pending_custom) {
                 self.open_file(path, window, cx);
             }
@@ -1059,6 +1083,28 @@ impl Workspace {
     }
 
     /// 下ドックを開いてターミナルにフォーカスする。開いていてターミナルにフォーカスがあれば閉じる。
+    /// AI パネルを出して入力欄へ。出ていて入力中なら閉じる。
+    fn toggle_agent_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (_, secondary) = side_bars(cx);
+        let focus = self.agent_panel.read(cx).focus_handle(cx);
+        let open = self.dock_area.read(cx).is_dock_open(secondary);
+        if open && focus.contains_focused(window, cx) {
+            self.toggle(secondary, window, cx);
+            if let Some(e) = self.active_editor(cx) {
+                let f = e.read(cx).focus_handle(cx);
+                f.focus(window, cx);
+            }
+            return;
+        }
+        if !open {
+            self.toggle(secondary, window, cx);
+        }
+        let id = PanelId::from(self.agent_panel.entity_id());
+        self.dock_area.update(cx, |a, cx| a.select_panel(id, window, cx));
+        let input = self.agent_panel.read(cx).input_focus(cx);
+        input.focus(window, cx);
+    }
+
     fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // 閉じたターミナルは dock から外れても、まだどこかに残っていることがある。dock にあるものだけを使う。
         let area = self.dock_area.read(cx);
@@ -1468,6 +1514,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenSettingsJson, window, cx| this.open_user_settings(window, cx)))
             .on_action(cx.listener(|this, _: &NewTerminal, window, cx| this.new_terminal(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| this.toggle_terminal(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleAgentPanel, window, cx| this.toggle_agent_panel(window, cx)))
             .on_action(cx.listener(|this, _: &ProjectSearch, window, cx| this.open_project_search(window, cx)))
             .on_action(cx.listener(|this, _: &OpenExtensions, window, cx| this.open_extensions(window, cx)))
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))

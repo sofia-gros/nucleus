@@ -158,6 +158,15 @@ pub enum Request {
         path: String,
         hash: u64,
     },
+    /// AI（ACP のエージェント）を起動する。返事は [`Response::Server`]。メッセージは 1 行に 1 つの JSON。
+    /// 送るのは [`Request::LspSend`]、止めるのは [`Request::LspStop`]、届くのは [`Event::LspMessage`]
+    /// （言語サーバーと同じ）。`env` はエージェントへ足す環境変数。
+    AgentStart {
+        command: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: String,
+    },
 }
 
 /// 共同開発で、入った人に許すこと。

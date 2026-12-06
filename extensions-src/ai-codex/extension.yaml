@@ -1,0 +1,22 @@
+# Codex（OpenAI）を Nucleus の AI パネルで使う（公式）。
+# ACP のアダプター @agentclientprotocol/codex-acp を npx で動かす（Node.js が要る）。
+# ログインは AI パネルのボタン（ChatGPT）か、OPENAI_API_KEY。
+id: nucleus.ai-codex
+name: Codex
+version: 1.0.0
+publisher: nucleus
+description: "OpenAI Codex in the AI panel, through the Agent Client Protocol (same as Zed). Needs Node.js and a ChatGPT login or OPENAI_API_KEY."
+repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/ai-codex
+api: { core: 1 }
+nucleus: ">=1.3.0"
+permissions:
+  ai: [agents]
+  process: [npx]
+contributes:
+  agent_servers:
+    - id: codex
+      label: Codex
+      command: npx
+      args: ["-y", "@agentclientprotocol/codex-acp"]
+      install: "https://nodejs.org"
+      login: "npx -y @openai/codex login"

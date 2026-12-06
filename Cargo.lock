@@ -83,6 +83,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp"
+version = "1.2.2"
+dependencies = [
+ "anyhow",
+ "futures",
+ "log",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "addr2line"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11288,6 +11299,7 @@ dependencies = [
 name = "workspace"
 version = "1.2.2"
 dependencies = [
+ "acp",
  "anyhow",
  "dap",
  "dirs 6.0.0",
