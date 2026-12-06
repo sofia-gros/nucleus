@@ -1,7 +1,7 @@
 //! ワークスペース（メインウィンドウ）: TitleBar / DockArea / StatusBar と、ファイルを開く流れ。
 
-#[cfg(not(target_family = "wasm"))]
 mod agent;
+#[cfg(not(target_family = "wasm"))]
 mod app_update;
 /// ブラウザ版には本体の更新はない（サーバーを入れ替える）。
 #[cfg(target_family = "wasm")]
