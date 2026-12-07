@@ -87,6 +87,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
+        c("core.command.show-local-history", IconName::Inbox, || {
+            Box::new(crate::ShowLocalHistory)
+        }),
         c("core.command.toggle-zen-mode", IconName::Maximize, || {
             Box::new(crate::ToggleZenMode)
         }),

@@ -208,6 +208,8 @@ const ITEMS: &[Item] = &[
     item(C::Files, "files.trim_final_newlines", SW),
     item(C::Files, "files.eol", Control::Enum(&["auto", "lf", "crlf"])),
     item(C::Files, "files.exclude", List),
+    item(C::Files, "files.local_history", SW),
+    item(C::Files, "files.local_history_max_entries", int(1.0, 1000.0)),
     // ワークベンチ
     item(
         C::Workbench,

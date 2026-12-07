@@ -727,3 +727,19 @@ core-agent-login-command = Or log in from a terminal with the command below, the
 core-agent-retry = Reconnect
 core-agent-connecting = Connecting…
 core-agent-working = The AI is working…
+
+# ローカルの履歴
+core-settings-item-files-local-history = Local History
+core-settings-item-files-local-history-description = Keep a copy of the file each time you save it. Use "Show Local History" in the command palette to compare with or restore an earlier version.
+core-settings-item-files-local-history-max-entries = Local History Entries
+core-settings-item-files-local-history-max-entries-description = How many versions to keep per file. The oldest go first.
+core-command-show-local-history = Show Local History
+core-local-history-title = Local History of { $file }
+core-local-history-empty = No local history for this file yet (it is recorded when you save).
+core-local-history-label = Local History ({ $when })
+core-local-history-just-now = just now
+core-local-history-seconds = { $count } s ago
+core-local-history-minutes = { $count } min ago
+core-local-history-hours = { $count } h ago
+core-local-history-days = { $count } days ago
+core-diff-restore-version = Restore This Version

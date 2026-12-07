@@ -113,7 +113,7 @@ impl Workspace {
         .detach();
     }
 
-    fn on_diff_event(&mut self, e: &DiffViewEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_diff_event(&mut self, e: &DiffViewEvent, window: &mut Window, cx: &mut Context<Self>) {
         match e {
             DiffViewEvent::Open { path, line } => {
                 let pos = lsp_types::Position::new(*line, 0);

@@ -137,6 +137,8 @@ pub struct DiffView {
     selected: usize,
     /// ステージを任せる Extension があるか。
     can_stage: bool,
+    /// ファイル全体を左側（元）に戻すボタンを出す（ローカルの履歴）。
+    can_restore: bool,
     scroll: UniformListScrollHandle,
     /// 左右に並べる（オフなら 1 列）。
     split: bool,
@@ -171,6 +173,7 @@ impl DiffView {
             rows: Arc::new(Vec::new()),
             selected: 0,
             can_stage,
+            can_restore: false,
             scroll: UniformListScrollHandle::new(),
             split: true,
         };
@@ -235,6 +238,20 @@ impl DiffView {
         cx.emit(DiffViewEvent::Revert {
             path: self.path.clone(),
             text,
+        });
+    }
+
+    /// 「この版に戻す」ボタンを出す。
+    pub fn restorable(mut self) -> Self {
+        self.can_restore = true;
+        self
+    }
+
+    /// ファイル全体を左側（元）の中身にする。
+    fn restore(&mut self, cx: &mut Context<Self>) {
+        cx.emit(DiffViewEvent::Revert {
+            path: self.path.clone(),
+            text: self.old.text.to_string(),
         });
     }
 
@@ -557,7 +574,17 @@ impl Render for DiffView {
                             .label(cx.t("core.diff.revert-hunk"))
                             .disabled(!has_hunks)
                             .on_click(cx.listener(|this, _, _, cx| this.revert(cx))),
-                    ),
+                    )
+                    .when(self.can_restore, |d| {
+                        d.child(
+                            Button::new("restore-all")
+                                .small()
+                                .outline()
+                                .label(cx.t("core.diff.restore-version"))
+                                .disabled(!has_hunks)
+                                .on_click(cx.listener(|this, _, _, cx| this.restore(cx))),
+                        )
+                    }),
             )
     }
 }

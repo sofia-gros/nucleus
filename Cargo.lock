@@ -2048,6 +2048,7 @@ dependencies = [
  "coedit",
  "encoding_rs",
  "futures",
+ "globset",
  "gpui-kit",
  "i18n",
  "log",

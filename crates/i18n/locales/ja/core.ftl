@@ -692,3 +692,19 @@ core-agent-login-command = ほかのやり方: ターミナルで次を実行し
 core-agent-retry = つなぎ直す
 core-agent-connecting = つないでいます…
 core-agent-working = AI が作業しています…
+
+# ローカルの履歴
+core-settings-item-files-local-history = ローカルの履歴
+core-settings-item-files-local-history-description = 保存のたびに中身を控えます。コマンドパレットの「ローカルの履歴を表示」で、前の版と比べたり戻したりできます。
+core-settings-item-files-local-history-max-entries = ローカルの履歴の数
+core-settings-item-files-local-history-max-entries-description = 1 つのファイルにつき残す版の数。超えたら古いものから消えます。
+core-command-show-local-history = ローカルの履歴を表示
+core-local-history-title = { $file } のローカルの履歴
+core-local-history-empty = このファイルのローカルの履歴はまだありません（保存すると残ります）。
+core-local-history-label = ローカルの履歴（{ $when }）
+core-local-history-just-now = たった今
+core-local-history-seconds = { $count } 秒前
+core-local-history-minutes = { $count } 分前
+core-local-history-hours = { $count } 時間前
+core-local-history-days = { $count } 日前
+core-diff-restore-version = この版に戻す

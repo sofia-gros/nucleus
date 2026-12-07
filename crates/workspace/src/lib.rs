@@ -37,11 +37,13 @@ mod finder;
 mod grammars;
 mod keymap;
 mod language_support;
+mod local_history;
 mod lsp_actions;
 mod lsp_extra;
 mod lsp_hierarchy;
 mod lsp_lens;
 mod zen;
+pub use local_history::ShowLocalHistory;
 pub use lsp_hierarchy::{ShowIncomingCalls, ShowOutgoingCalls, ShowSubtypes, ShowSupertypes};
 pub use lsp_lens::RunCodeLens;
 pub use zen::ToggleZenMode;
@@ -849,6 +851,7 @@ impl Workspace {
                     this.lsp_saved(&path);
                     this.refresh_diff_base(panel, cx);
                     let text = panel.read(cx).text(cx);
+                    this.record_local_history(&path, &text, cx);
                     this.test_file_saved(&path, &text, cx);
                     this.extension_file_saved(&path, cx);
                     cx.notify();
@@ -1633,6 +1636,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
             .on_action(cx.listener(|this, _: &RunCodeLens, window, cx| this.run_code_lens(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleZenMode, window, cx| this.toggle_zen_mode(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| this.show_local_history(window, cx)))
             .on_action(cx.listener(|this, _: &ShowIncomingCalls, window, cx| {
                 this.show_hierarchy(lsp_hierarchy::Hierarchy::Incoming, window, cx)
             }))

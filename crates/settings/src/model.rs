@@ -266,6 +266,10 @@ pub struct FilesSettings {
     pub eol: Eol,
     /// ファイルツリーと Ctrl+P に出さないもの（glob。例: `**/node_modules`）。
     pub exclude: Vec<String>,
+    /// 保存のたびに中身を控え、あとで比べたり戻したりできるようにする（ローカルの履歴）。
+    pub local_history: bool,
+    /// ローカルの履歴に、1 つのファイルにつき残す数。
+    pub local_history_max_entries: usize,
 }
 
 impl Default for FilesSettings {
@@ -280,6 +284,8 @@ impl Default for FilesSettings {
             exclude: ["**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db"]
                 .map(String::from)
                 .to_vec(),
+            local_history: true,
+            local_history_max_entries: 50,
         }
     }
 }

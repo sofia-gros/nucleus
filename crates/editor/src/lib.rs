@@ -6,6 +6,8 @@ mod annotations;
 mod structure;
 pub use structure::{OutlineSymbol, ProjectRoot};
 mod brackets;
+pub mod editorconfig;
+pub use editorconfig::EditorConfig;
 mod signature;
 pub use annotations::Annotation;
 pub use brackets::{ExpandSelection, JumpToBracket, SelectToBracket, SelectionRanges, ShrinkSelection};
@@ -199,6 +201,8 @@ pub struct EditorPanel {
     annotations: annotations::Annotations,
     /// パンくずとスティッキースクロールの記号。
     structure: structure::Structure,
+    /// `.editorconfig` の値（設定より優先する）。
+    editorconfig: EditorConfig,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -320,9 +324,11 @@ impl EditorPanel {
             signature: Default::default(),
             annotations: Default::default(),
             structure: Default::default(),
+            editorconfig: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
+        this.load_editorconfig(cx);
         // 変更の印の帯を先に用意する（印が届いたときに行番号の欄が広がって、文が右へずれないように）。
         this.reserve_quick_diff(cx);
         this
@@ -420,9 +426,10 @@ impl EditorPanel {
             .then(|| cx.try_global::<FormatOnSave>().cloned())
             .flatten()
             .and_then(|f| (f.0)(&self.path, cx));
+        let ec = &self.editorconfig;
         let fixes = file::SaveFixes {
-            trim_trailing_whitespace: files_s.trim_trailing_whitespace,
-            insert_final_newline: files_s.insert_final_newline,
+            trim_trailing_whitespace: ec.trim_trailing_whitespace.unwrap_or(files_s.trim_trailing_whitespace),
+            insert_final_newline: ec.insert_final_newline.unwrap_or(files_s.insert_final_newline),
             trim_final_newlines: files_s.trim_final_newlines,
         };
         self.saving = true;
@@ -532,6 +539,34 @@ impl EditorPanel {
         });
     }
 
+    /// `.editorconfig` を探して読み、インデントと保存のしかたに当てる。
+    fn load_editorconfig(&mut self, cx: &mut Context<Self>) {
+        let task = editorconfig::load(cx.remote(), self.path.clone());
+        let window = self.window;
+        cx.spawn(async move |this, cx| {
+            let config = task.await;
+            if config.is_empty() {
+                return;
+            }
+            cx.update_window(window, |_, window, cx| {
+                this.update(cx, |this, cx| this.set_editorconfig(config, window, cx))
+                    .ok();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// `.editorconfig` の値を当てる（改行コードは次の保存から）。
+    pub fn set_editorconfig(&mut self, config: EditorConfig, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(eol) = config.end_of_line {
+            self.line_ending = eol;
+        }
+        self.editorconfig = config;
+        self.apply_settings(window, cx);
+        cx.emit(EditorEvent::Changed);
+    }
+
     /// この言語で使うエディタの設定（`"[言語]"` の上書きを重ねたもの）。
     fn editor_settings(&self, cx: &App) -> settings::EditorSettings {
         settings::ActiveSettings::get(cx).editor_for(&self.language)
@@ -589,13 +624,20 @@ impl EditorPanel {
 
     fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let s = self.editor_settings(cx);
-        let tab = match self.detected_indent {
+        let mut tab = match self.detected_indent {
             Some(t) if s.detect_indentation => t,
             _ => TabSize {
                 tab_size: s.tab_size,
                 hard_tabs: s.hard_tabs,
             },
         };
+        // `.editorconfig` に書かれていれば、それを使う。
+        if let Some(hard_tabs) = self.editorconfig.hard_tabs {
+            tab.hard_tabs = hard_tabs;
+        }
+        if let Some(size) = self.editorconfig.indent_size {
+            tab.tab_size = size;
+        }
         self.state.update(cx, |state, cx| {
             state.set_tab_size(tab, cx);
             state.set_soft_wrap(s.soft_wrap, window, cx);
