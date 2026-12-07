@@ -261,6 +261,13 @@ impl AgentPanel {
     /// AI を起動して、会話を始める。
     fn connect(&mut self, cx: &mut Context<Self>) {
         let Some(choice) = self.choice().cloned() else { return };
+        // 制限モード（ワークスペースを信頼していない）では、AI をフォルダで動かさない。
+        if extension_host::is_restricted() {
+            self.notice(cx.t("core.trust.blocked").to_string(), true);
+            self.queued = None;
+            cx.notify();
+            return;
+        }
         let Some(root) = self.root.clone() else {
             self.notice(cx.t("core.agent.no-folder").to_string(), true);
             self.queued = None;

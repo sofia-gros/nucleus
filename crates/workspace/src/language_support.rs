@@ -242,6 +242,10 @@ fn failure_message(name: &str, missing: bool, install: Option<&str>, e: &anyhow:
 impl Workspace {
     /// エディタを開いたとき: 言語サーバーがあれば起動（または既存のものに接続）する。
     pub(crate) fn lsp_attach(&mut self, editor: Entity<EditorPanel>, window: &mut Window, cx: &mut Context<Self>) {
+        // 制限モードでは起動しない（信頼したら、開いているエディタをつなぎ直す）。
+        if !self.trusted() {
+            return;
+        }
         let language = editor.read(cx).language().to_string();
         let path = editor.read(cx).path().to_path_buf();
         let root = self

@@ -743,3 +743,15 @@ core-local-history-minutes = { $count } min ago
 core-local-history-hours = { $count } h ago
 core-local-history-days = { $count } days ago
 core-diff-restore-version = Restore This Version
+
+# ワークスペースの信頼
+core-settings-item-workbench-workspace-trust = Workspace Trust
+core-settings-item-workbench-workspace-trust-description = Ask whether you trust the authors when opening an unknown folder. Until you do, it opens in Restricted Mode (no language servers, extension commands, debugging, AI or folder settings).
+core-command-manage-workspace-trust = Manage Workspace Trust
+core-trust-title = Do you trust the authors of the files in this folder?
+core-trust-body = If you trust it, language servers, extension commands (such as Git), debugging, AI and the folder's settings (.nucleus/settings.json) run in this folder. They can run programs depending on what the folder contains. If you got this folder from someone you don't know, browse it in Restricted Mode.
+core-trust-trust = Trust
+core-trust-trust-parent = Trust the Parent Folder { $folder }
+core-trust-restricted = Browse in Restricted Mode
+core-trust-status = Restricted Mode
+core-trust-blocked = Not available in Restricted Mode. Click "Restricted Mode" in the status bar to trust this folder.

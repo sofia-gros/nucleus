@@ -708,3 +708,15 @@ core-local-history-minutes = { $count } 分前
 core-local-history-hours = { $count } 時間前
 core-local-history-days = { $count } 日前
 core-diff-restore-version = この版に戻す
+
+# ワークスペースの信頼
+core-settings-item-workbench-workspace-trust = ワークスペースの信頼
+core-settings-item-workbench-workspace-trust-description = 知らないフォルダを開いたとき、作者を信頼するかを聞きます。信頼するまでは制限モード（言語サーバー・拡張機能のコマンド・デバッグ・AI・フォルダの設定を止める）で開きます。
+core-command-manage-workspace-trust = ワークスペースの信頼を管理
+core-trust-title = このフォルダのファイルの作者を信頼しますか？
+core-trust-body = 信頼すると、言語サーバー・拡張機能のコマンド（Git など）・デバッグ・AI・フォルダの設定（.nucleus/settings.json）が、このフォルダの中で動きます。これらはフォルダの中身しだいでプログラムを動かせます。知らない人から受け取ったフォルダなら、制限モードで見てください。
+core-trust-trust = 信頼する
+core-trust-trust-parent = 親フォルダ { $folder } ごと信頼する
+core-trust-restricted = 制限モードで見る
+core-trust-status = 制限モード
+core-trust-blocked = 制限モードのため使えません。ステータスバーの「制限モード」から、このフォルダを信頼できます。

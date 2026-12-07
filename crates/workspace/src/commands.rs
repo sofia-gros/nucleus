@@ -87,6 +87,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
+        c("core.command.manage-workspace-trust", IconName::Info, || {
+            Box::new(crate::ManageWorkspaceTrust)
+        }),
         c("core.command.show-local-history", IconName::Inbox, || {
             Box::new(crate::ShowLocalHistory)
         }),

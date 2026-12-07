@@ -20,6 +20,9 @@ impl Workspace {
 
     /// 1つのエディタの元の内容を取ってくる（開いたとき・保存したとき）。
     pub(crate) fn refresh_diff_base(&mut self, editor: &Entity<EditorPanel>, cx: &mut Context<Self>) {
+        if !self.trusted() {
+            return;
+        }
         let Some(store) = extension_host::ExtensionStore::get(cx) else {
             return;
         };

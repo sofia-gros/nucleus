@@ -225,6 +225,7 @@ const ITEMS: &[Item] = &[
     item(C::Workbench, "workbench.tree_indent", float(4.0, 40.0)),
     item(C::Workbench, "workbench.tree_indent_guides", SW),
     item(C::Workbench, "workbench.startup_welcome", SW),
+    item(C::Workbench, "workbench.workspace_trust", SW),
     // エクスプローラー
     item(C::Explorer, "explorer.confirm_delete", SW),
     item(

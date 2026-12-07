@@ -241,6 +241,8 @@ impl Workspace {
             .project
             .read(cx)
             .root()
+            // 制限モードでは、フォルダの設定（言語サーバーのコマンドなどを書ける）を読まない。
+            .filter(|_| self.trusted())
             .map(|r| settings::workspace_settings_path(&r));
         let client = cx.remote();
         let mut rx = client.subscribe_where(|e| matches!(e, remote::Event::DirChanged(_)));

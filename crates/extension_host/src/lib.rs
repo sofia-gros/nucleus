@@ -16,6 +16,18 @@ mod store;
 pub mod ui;
 pub mod wire;
 
+/// 制限モード（ワークスペースを信頼していない）。立っているあいだ、拡張機能はプロセスを動かせない
+/// （Git の設定や言語のツールなど、フォルダの中身がプログラムを動かす道を断つ）。Workspace が切り替える。
+static RESTRICTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_restricted(restricted: bool) {
+    RESTRICTED.store(restricted, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn is_restricted() -> bool {
+    RESTRICTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 pub use api::{ActiveDocument, EditorViewInfo, ExtensionSettings, FileState, NoticeLevel, UiRequest};
 pub use loader::{FailedExtension, LoadedExtension};
 #[cfg(feature = "native")]

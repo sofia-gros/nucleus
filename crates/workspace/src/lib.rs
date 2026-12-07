@@ -42,10 +42,12 @@ mod lsp_actions;
 mod lsp_extra;
 mod lsp_hierarchy;
 mod lsp_lens;
+mod trust;
 mod zen;
 pub use local_history::ShowLocalHistory;
 pub use lsp_hierarchy::{ShowIncomingCalls, ShowOutgoingCalls, ShowSubtypes, ShowSupertypes};
 pub use lsp_lens::RunCodeLens;
+pub use trust::ManageWorkspaceTrust;
 pub use zen::ToggleZenMode;
 mod menus;
 mod navigation;
@@ -328,6 +330,9 @@ pub fn open_main_window(paths: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()>
             if let Some(session) = session {
                 ws.restore_session(session, window, cx);
             }
+            if ws.project.read(cx).root().is_none() {
+                ws.evaluate_trust(window, cx);
+            }
             ws.watch_settings(window, cx);
             ws
         })
@@ -426,6 +431,8 @@ pub struct Workspace {
     code_lenses: HashMap<PathBuf, lsp_lens::Lenses>,
     /// 集中モードのあいだ、入る前の様子。
     zen: Option<zen::ZenState>,
+    /// ワークスペースの信頼（制限モードか）。
+    trust: trust::Trust,
     /// パネルの見た目の設定（集中モードで、閉じた下のパネルの帯を隠す）。
     dock_skin: Option<std::rc::Rc<DockSkin>>,
     _settings_task: Option<Task<()>>,
@@ -675,6 +682,7 @@ impl Workspace {
             nav: Default::default(),
             code_lenses: HashMap::new(),
             zen: None,
+            trust: Default::default(),
             dock_skin: skin_handle,
             _settings_task: None,
             _subscriptions: subs,
@@ -711,6 +719,7 @@ impl Workspace {
                 extension_host::WorkspaceEvent::RootChanged(Some(path.display().to_string())),
                 cx,
             );
+            self.evaluate_trust(window, cx);
             self.watch_settings(window, cx);
             self.discover_tests(cx);
             self.sync_agent_panel(cx);
@@ -1468,6 +1477,23 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.open_extensions(window, cx))),
             );
         }
+        if self.trust == trust::Trust::Restricted {
+            bar = bar.left(
+                div()
+                    .id("restricted-mode")
+                    .cursor_pointer()
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .px_2()
+                            .text_xs()
+                            .text_color(cx.token(Token::WarningBackground))
+                            .child(Icon::new(IconName::TriangleAlert).xsmall())
+                            .child(cx.t("core.trust.status")),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_trust(window, cx))),
+            );
+        }
         bar = self.ext_status_items(bar, cx);
         let (errors, warnings) = self.lsp.counts();
         bar.left(item(
@@ -1636,6 +1662,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
             .on_action(cx.listener(|this, _: &RunCodeLens, window, cx| this.run_code_lens(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleZenMode, window, cx| this.toggle_zen_mode(window, cx)))
+            .on_action(cx.listener(|this, _: &ManageWorkspaceTrust, window, cx| this.ask_trust(window, cx)))
             .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| this.show_local_history(window, cx)))
             .on_action(cx.listener(|this, _: &ShowIncomingCalls, window, cx| {
                 this.show_hierarchy(lsp_hierarchy::Hierarchy::Incoming, window, cx)

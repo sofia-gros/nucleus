@@ -325,6 +325,8 @@ pub struct WorkbenchSettings {
     pub startup_welcome: bool,
     /// ファイルツリーのアイコンテーマ（拡張機能のもの）の名前。null なら Nucleus のアイコン。
     pub icon_theme: Option<String>,
+    /// 知らないフォルダを開いたとき、信頼するかを聞き、信頼するまで制限モードで開く。
+    pub workspace_trust: bool,
 }
 
 impl Default for WorkbenchSettings {
@@ -336,6 +338,7 @@ impl Default for WorkbenchSettings {
             tree_indent_guides: true,
             startup_welcome: true,
             icon_theme: None,
+            workspace_trust: true,
         }
     }
 }

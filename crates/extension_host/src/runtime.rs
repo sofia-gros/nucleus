@@ -1591,6 +1591,9 @@ impl State {
             return Err("コマンドは名前で指定する（パス不可）".into());
         }
         self.require("process", &command)?;
+        if crate::is_restricted() {
+            return Err("制限モードのため、コマンドは動かせない（ワークスペースを信頼すると動く）".into());
+        }
         use std::process::Stdio;
         let mut cmd = background::command(&command);
         cmd.args(&args)

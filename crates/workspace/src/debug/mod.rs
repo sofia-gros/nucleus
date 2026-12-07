@@ -154,6 +154,9 @@ impl Workspace {
 
     /// 起動構成を集めて（launch.json か、開いているファイルの言語のデバッガーの構成）、1 つ選んで始める。
     pub(crate) fn start_debugging(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.require_trust(window, cx) {
+            return;
+        }
         if !has_debuggers(cx) {
             window.push_notification(Notification::info(cx.t("core.debug.no-debugger")), cx);
             return;
