@@ -166,6 +166,8 @@ pub struct EditorSettings {
     pub semantic_highlighting: bool,
     /// 言語サーバーのインレイヒント（変数の型など）を、行の終わりに薄く出す。
     pub inlay_hints: bool,
+    /// 言語サーバーの CodeLens（実装の数・使われている数など）を、行の終わりに出す。
+    pub code_lens: bool,
     /// クリックでカーソルを足すときに押すキー（もう一方は定義へ移動）。
     pub multi_cursor_modifier: MultiCursorModifier,
 }
@@ -205,6 +207,7 @@ impl Default for EditorSettings {
             hover: true,
             semantic_highlighting: true,
             inlay_hints: true,
+            code_lens: true,
             multi_cursor_modifier: MultiCursorModifier::Alt,
         }
     }

@@ -39,6 +39,10 @@ mod keymap;
 mod language_support;
 mod lsp_actions;
 mod lsp_extra;
+mod lsp_hierarchy;
+mod lsp_lens;
+pub use lsp_hierarchy::{ShowIncomingCalls, ShowOutgoingCalls, ShowSubtypes, ShowSupertypes};
+pub use lsp_lens::RunCodeLens;
 mod menus;
 mod navigation;
 pub use navigation::{NavigateBack, NavigateForward};
@@ -224,6 +228,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("f8", NextProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f8", PreviousProblem, Some(CONTEXT)),
         KeyBinding::new("shift-f12", FindReferences, Some(CONTEXT)),
+        // 呼び出し元（VS Code の「呼び出し階層を表示」と同じキー）。
+        KeyBinding::new("shift-alt-h", ShowIncomingCalls, Some(CONTEXT)),
         KeyBinding::new("ctrl-=", ZoomIn, Some(CONTEXT)),
         KeyBinding::new("ctrl-+", ZoomIn, Some(CONTEXT)),
         KeyBinding::new("ctrl--", ZoomOut, Some(CONTEXT)),
@@ -410,6 +416,8 @@ pub struct Workspace {
     last_saved_session: Option<session::Session>,
     /// カーソルの履歴（戻る・進む）。
     nav: navigation::NavHistory,
+    /// ファイルごとの、動かせる CodeLens。
+    code_lenses: HashMap<PathBuf, lsp_lens::Lenses>,
     _settings_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -655,6 +663,7 @@ impl Workspace {
             search: search_panel,
             last_saved_session: None,
             nav: Default::default(),
+            code_lenses: HashMap::new(),
             _settings_task: None,
             _subscriptions: subs,
         }
@@ -1612,6 +1621,19 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &PreviousProblem, window, cx| this.jump_to_problem(false, window, cx)))
             .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
+            .on_action(cx.listener(|this, _: &RunCodeLens, window, cx| this.run_code_lens(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowIncomingCalls, window, cx| {
+                this.show_hierarchy(lsp_hierarchy::Hierarchy::Incoming, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowOutgoingCalls, window, cx| {
+                this.show_hierarchy(lsp_hierarchy::Hierarchy::Outgoing, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowSupertypes, window, cx| {
+                this.show_hierarchy(lsp_hierarchy::Hierarchy::Supertypes, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowSubtypes, window, cx| {
+                this.show_hierarchy(lsp_hierarchy::Hierarchy::Subtypes, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &CloseAllEditors, window, cx| this.close_editors(false, window, cx)))
             .on_action(cx.listener(|this, _: &CloseOtherEditors, window, cx| this.close_editors(true, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenClosedEditor, window, cx| {

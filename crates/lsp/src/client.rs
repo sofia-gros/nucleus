@@ -117,7 +117,14 @@ impl LanguageServer {
                         (None, Some(id)) => {
                             let Some(id) = id.as_i64() else { continue };
                             let result = match msg.get("error") {
-                                Some(e) => Err(e.get("message").and_then(Value::as_str).unwrap_or("error").to_string()),
+                                Some(e) => {
+                                    let message = e.get("message").and_then(Value::as_str).unwrap_or("error");
+                                    // 番号も残す（-32601: その要求を知らない、など）。
+                                    Err(match e.get("code").and_then(Value::as_i64) {
+                                        Some(code) => format!("{message} ({code})"),
+                                        None => message.to_string(),
+                                    })
+                                }
                                 None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
                             };
                             if let Some(tx) = pending.lock().expect("pending").remove(&id) {
@@ -265,6 +272,9 @@ fn client_capabilities() -> ClientCapabilities {
             "formatting": {},
             "selectionRange": {},
             "inlayHint": {},
+            "codeLens": {},
+            "callHierarchy": {},
+            "typeHierarchy": {},
             "signatureHelp": {
                 "signatureInformation": {
                     "documentationFormat": ["plaintext", "markdown"],
@@ -297,6 +307,11 @@ fn client_capabilities() -> ClientCapabilities {
             "workspaceFolders": true,
             "symbol": {},
             "workspaceEdit": { "documentChanges": true }
+        },
+        // クライアントが受けられるコマンド（CodeLens で使う）。場所の一覧を出すものだけ。
+        // rust-analyzer はこれを見て、「実装の数」などの CodeLens を返す。
+        "experimental": {
+            "commands": { "commands": ["rust-analyzer.showReferences", "editor.action.showReferences"] }
         }
     }))
     .expect("valid capabilities")

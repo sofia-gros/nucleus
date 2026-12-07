@@ -436,12 +436,17 @@ impl Workspace {
         // すでに届いている診断を表示する。
         // すでに届いている診断を表示し、拡張機能の補完・ホバーを言語サーバーのものに重ねる。
         self.ext_lang_attach(editor, cx);
-        // インレイヒント。サーバーが読み込み中だと空のことがあるので、少しあとにもう一度。
+        // インレイヒントと CodeLens。サーバーが読み込み中だと空のことがあるので、少しあとにもう一度。
         self.lsp_inlay_hints(&path, cx);
+        self.lsp_code_lens(&path, cx);
         let later = path.clone();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(5)).await;
-            this.update(cx, |this, cx| this.lsp_inlay_hints(&later, cx)).ok();
+            this.update(cx, |this, cx| {
+                this.lsp_inlay_hints(&later, cx);
+                this.lsp_code_lens(&later, cx);
+            })
+            .ok();
         })
         .detach();
     }
@@ -462,6 +467,7 @@ impl Workspace {
                         doc.sync(&text);
                         if doc.synced.get() != before {
                             this.lsp_inlay_hints(&path, cx);
+                            this.lsp_code_lens(&path, cx);
                         }
                     }
                 }

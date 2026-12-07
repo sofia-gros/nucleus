@@ -365,7 +365,12 @@ impl Workspace {
         .detach();
     }
 
-    fn show_references(&mut self, locs: Vec<lsp_types::Location>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_references(
+        &mut self,
+        locs: Vec<lsp_types::Location>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.project.read(cx).root();
         let items: Vec<(PathBuf, Position, String)> = locs
             .into_iter()
@@ -382,6 +387,17 @@ impl Workspace {
             })
             .collect();
         let title = cx.t_args("core.lsp.references-title", &[("count", items.len().into())]);
+        self.show_location_list(title, items, window, cx);
+    }
+
+    /// 場所の一覧をダイアログに出す。選ぶとそこを開く（参照・呼び出しの階層など）。
+    pub(crate) fn show_location_list(
+        &mut self,
+        title: gpui_kit::SharedString,
+        items: Vec<(PathBuf, Position, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let this = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, _, cx| {
             let rows = items.iter().enumerate().map(|(i, (path, pos, label))| {

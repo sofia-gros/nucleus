@@ -87,6 +87,21 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.find-references", IconName::Search, || {
             Box::new(crate::FindReferences)
         }),
+        c("core.command.run-code-lens", IconName::Play, || {
+            Box::new(crate::RunCodeLens)
+        }),
+        c("core.command.show-incoming-calls", IconName::ArrowLeft, || {
+            Box::new(crate::ShowIncomingCalls)
+        }),
+        c("core.command.show-outgoing-calls", IconName::ArrowRight, || {
+            Box::new(crate::ShowOutgoingCalls)
+        }),
+        c("core.command.show-supertypes", IconName::ArrowUp, || {
+            Box::new(crate::ShowSupertypes)
+        }),
+        c("core.command.show-subtypes", IconName::ArrowDown, || {
+            Box::new(crate::ShowSubtypes)
+        }),
         c("core.command.preview", IconName::FileCode, || {
             Box::new(crate::OpenPreview)
         }),
