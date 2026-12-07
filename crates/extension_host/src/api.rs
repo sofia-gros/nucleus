@@ -136,6 +136,13 @@ pub enum UiRequest {
         path: PathBuf,
         items: Vec<crate::ui::Diagnostic>,
     },
+    /// 行の終わりの注釈（1.7.0、この Extension の分、絶対パス）。
+    SetAnnotations {
+        extension: String,
+        path: PathBuf,
+        items: Vec<(u32, String)>,
+        cursor_only: bool,
+    },
     /// 前のエディタのカーソルに入れる（1.6.0）。
     InsertText {
         text: String,

@@ -434,6 +434,8 @@ pub struct Workspace {
     zen: Option<zen::ZenState>,
     /// ワークスペースの信頼（制限モードか）。
     trust: trust::Trust,
+    /// 拡張機能に、前に出たと最後に知らせたファイル。
+    active_told: Option<PathBuf>,
     /// パネルの見た目の設定（集中モードで、閉じた下のパネルの帯を隠す）。
     dock_skin: Option<std::rc::Rc<DockSkin>>,
     _settings_task: Option<Task<()>>,
@@ -684,6 +686,7 @@ impl Workspace {
             code_lenses: HashMap::new(),
             zen: None,
             trust: Default::default(),
+            active_told: None,
             dock_skin: skin_handle,
             _settings_task: None,
             _subscriptions: subs,
@@ -833,6 +836,8 @@ impl Workspace {
                     this.active = Some(panel.downgrade());
                     this.record_navigation(cx);
                     this.schedule_outline(cx);
+                    let path = panel.read(cx).path().to_path_buf();
+                    this.tell_extensions_active_editor(&path, cx);
                     // explorer.auto_reveal: ツリーでもそのファイルを選ぶ。
                     if settings::ActiveSettings::get(cx).explorer.auto_reveal {
                         let path = panel.read(cx).path().to_path_buf();

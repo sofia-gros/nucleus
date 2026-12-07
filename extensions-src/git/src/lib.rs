@@ -11,6 +11,7 @@ use nucleus_extension_api::{
     },
 };
 
+mod blame;
 mod status;
 
 use status::{Entry, Status};
@@ -22,6 +23,10 @@ struct State {
     /// コミット後に入力欄を空にするために増やす。
     message_revision: u32,
     busy: bool,
+    /// 前に出ているエディタのファイル（ワークスペースからのパス）。
+    active: Option<String>,
+    /// 行ごとの Blame を出すか（コマンド「Git: Toggle Line Blame」で切り替える）。
+    blame_off: bool,
 }
 
 thread_local! {
@@ -142,6 +147,27 @@ fn show_diff(path: &str, staged: bool, code: &str) -> Result<(), String> {
     host::show_diff(path, &base, label)
 }
 
+/// 前に出ているファイルの Blame を、カーソルの行の終わりに出す。
+fn show_blame() {
+    let (active, off) = with(|s| (s.active.clone(), s.blame_off));
+    let Some(path) = active else { return };
+    if off {
+        host::set_annotations(&path, &[], true);
+        return;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    // まだ追跡していないファイルなどは失敗する。そのときは何も出さない。
+    let items: Vec<host::LineAnnotation> = git(&["blame", "--porcelain", "--", &path])
+        .map(|out| blame::annotations(&out, now))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(line, text)| host::LineAnnotation { line, text })
+        .collect();
+    host::set_annotations(&path, &items, true);
+}
+
 /// push / fetch。時間がかかることがあるので、終わったら通知する。
 fn remote(args: &[&str], done: &str) {
     with(|s| s.busy = true);
@@ -170,17 +196,35 @@ impl Extension for Git {
                 refresh();
             }
             "git.commit" => commit()?,
+            "git.toggle-blame" => {
+                with(|s| s.blame_off = !s.blame_off);
+                show_blame();
+            }
             other => return Err(format!("unknown command `{other}`")),
         }
         Ok(())
     }
 
-    fn on_event(_event: WorkspaceEvent) {
+    fn on_event(event: WorkspaceEvent) {
         refresh();
+        // 保存したら、行が変わっているので Blame を出し直す。フォルダが変わったときも。
+        let again = match &event {
+            WorkspaceEvent::FileSaved(path) => with(|s| s.active.as_deref() == Some(path.as_str())),
+            WorkspaceEvent::RootChanged(_) => true,
+            _ => false,
+        };
+        if again {
+            show_blame();
+        }
     }
 
     fn handle_ui_event(_view: String, key: String, event: UiEvent) -> Result<(), String> {
         match (key.as_str(), event) {
+            // エディタが前に出た（API 1.7.0）。
+            ("active", UiEvent::Submit(path)) if _view == "$editor" => {
+                with(|s| s.active = Some(path));
+                show_blame();
+            }
             ("message", UiEvent::Change(text)) => with(|s| s.message = text),
             ("stage-hunk", UiEvent::Submit(patch)) => {
                 let out = host::run_process_input("git", &["apply".into(), "--cached".into(), "-".into()], &patch)?;

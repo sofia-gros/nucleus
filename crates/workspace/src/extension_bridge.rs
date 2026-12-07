@@ -344,6 +344,30 @@ impl Workspace {
             UiRequest::SetDiagnostics { extension, path, items } => {
                 self.set_ext_diagnostics(extension, path, items, cx)
             }
+            UiRequest::SetAnnotations {
+                extension,
+                path,
+                items,
+                cursor_only,
+            } => {
+                if let Some(editor) = self.editors.get(&path).and_then(|e| e.upgrade()) {
+                    let items = items
+                        .into_iter()
+                        .map(|(line, text)| editor::Annotation {
+                            line: line as usize,
+                            text,
+                        })
+                        .collect();
+                    let source = format!("ext:{extension}");
+                    editor.update(cx, |e, cx| {
+                        if cursor_only {
+                            e.set_cursor_annotations(source, items, cx)
+                        } else {
+                            e.set_annotations(source, items, cx)
+                        }
+                    });
+                }
+            }
             UiRequest::InsertText { text, reply } => {
                 let _ = reply.send(self.insert_at_cursor(text, window, cx));
             }
@@ -656,4 +680,38 @@ fn hex(c: gpui_kit::Hsla) -> String {
     let rgb = c.to_rgb();
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}{:02x}", b(rgb.r), b(rgb.g), b(rgb.b), b(rgb.a))
+}
+
+impl Workspace {
+    /// エディタが前に出た: 行に飾りを付ける拡張機能（`editor: [decorate]`）に `$editor` の `active` で知らせる（1.7.0）。
+    pub(crate) fn tell_extensions_active_editor(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        if self.active_told.as_deref() == Some(path) {
+            return;
+        }
+        self.active_told = Some(path.to_path_buf());
+        let Some(store) = extension_host::ExtensionStore::get(cx) else {
+            return;
+        };
+        let shown = self
+            .project
+            .read(cx)
+            .root()
+            .and_then(|r| {
+                path.strip_prefix(r)
+                    .ok()
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+            })
+            .unwrap_or_else(|| path.display().to_string());
+        let ids: Vec<String> = store
+            .enabled()
+            .filter(|e| e.manifest.has("editor", "decorate"))
+            .map(|e| e.manifest.id.clone())
+            .collect();
+        for id in ids {
+            if let Some(running) = WasmHost::get(&id, cx) {
+                // 答えは待たない（送った時点で Extension の待ち行列に入っている）。
+                drop(running.ui_event("$editor", "active", extension_host::ui::UiEvent::Submit(shown.clone())));
+            }
+        }
+    }
 }

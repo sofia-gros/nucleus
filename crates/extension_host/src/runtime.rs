@@ -1479,6 +1479,24 @@ impl host::Host for State {
         });
     }
 
+    fn set_annotations(&mut self, path: String, items: Vec<host::LineAnnotation>, cursor_only: bool) {
+        if self.require("editor", "decorate").is_err() {
+            return;
+        }
+        let Ok(p) = self.resolve(&path) else { return };
+        let items = items
+            .into_iter()
+            .take(100_000)
+            .map(|a| (a.line, a.text.chars().take(300).collect()))
+            .collect();
+        let _ = self.host.ui.unbounded_send(UiRequest::SetAnnotations {
+            extension: self.manifest.id.clone(),
+            path: p,
+            items,
+            cursor_only,
+        });
+    }
+
     fn insert_text(&mut self, text: String) -> Result<(), String> {
         self.require("editor", "edit")?;
         let (tx, rx) = oneshot::channel();

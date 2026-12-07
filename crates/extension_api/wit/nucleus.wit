@@ -14,7 +14,8 @@
 //        タイトルバーの実行（host.set-run-configs）、ようこその画面（`contributes.welcome`）、host.open-folder、
 //        host.list-dir、ui.pane（決まった幅の欄）、host.granted-folders（選ばれたフォルダは次の起動でも覚えている）、
 //        host.fetch（HTTPS で取ってくる、`network` の権限）。
-package nucleus:extension@1.6.0;
+// 1.7.0: 行の終わりの注釈（host.set-annotations。Blame など）と、前に出たエディタの知らせ（`$editor`）。
+package nucleus:extension@1.7.0;
 
 /// Host（Nucleus）が Extension に提供する関数。呼ぶには extension.yaml で権限を宣言する。
 interface host {
@@ -226,6 +227,17 @@ interface host {
     /// タイトルバーの実行の選択（`ui: [titlebar]`、1.6.0）。空にすると消える。
     /// ▶ を押すと `handle-ui-event("$run", 選んでいる key, click)`、選び直すと `("$run", key, change(key))`。
     set-run-configs: func(items: list<choice>, selected: string);
+
+    /// 行の終わりの注釈の 1 つ（1.7.0）。行は 0 から。
+    record line-annotation {
+        line: u32,
+        text: string,
+    }
+
+    /// ファイルの行の終わりに薄い文字を出す。この Extension の分をまるごと置き換える（`editor: [decorate]`、1.7.0）。
+    /// `cursor-only` なら、カーソルのある行の分だけを出す（行ごとの Blame など）。空にすると消える。
+    /// 書き換えても行はずれないので、保存したとき（`file-saved`）などに出し直す。
+    set-annotations: func(path: string, items: list<line-annotation>, cursor-only: bool);
 }
 
 /// 宣言的な UI（ui@1）。Extension は要素の木を返すだけで、描画は Nucleus が gpui-kit の部品で行う。
@@ -474,6 +486,8 @@ interface ui {
     //   submit(json)。json は `{"line", "column", "text", "trigger"}`（`trigger` は打った文字か null）。中で `complete` を呼ぶ。
     // - ホバー: view が `$hover`、同じ形の submit(json)。中で `hover` を呼ぶ。
     // - `$quickpick`・`$task`・`$run` は host の説明を見る。
+    // - `$editor`（1.7.0、`editor: [decorate]` の Extension だけ）: エディタが前に出たら key `active` で
+    //   submit(ワークスペースからの相対パス。外のファイルは絶対パス)。
 
     variant ui-event {
         click,

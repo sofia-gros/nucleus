@@ -234,6 +234,17 @@ impl Extensions {
                 path: path.to_string_lossy().into_owned(),
                 items,
             },
+            UiRequest::SetAnnotations {
+                extension,
+                path,
+                items,
+                cursor_only,
+            } => Ask::SetAnnotations {
+                extension,
+                path: path.to_string_lossy().into_owned(),
+                items,
+                cursor_only,
+            },
             UiRequest::InsertText { text, reply } => {
                 wait(on(reply, |a| match a {
                     Answer::ReplaceActiveText(r) => Some(r),

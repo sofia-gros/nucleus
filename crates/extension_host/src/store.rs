@@ -631,6 +631,17 @@ fn forward(
             path: path.into(),
             items,
         },
+        Ask::SetAnnotations {
+            extension,
+            path,
+            items,
+            cursor_only,
+        } => UiRequest::SetAnnotations {
+            extension,
+            path: path.into(),
+            items,
+            cursor_only,
+        },
         Ask::InsertText { text } => UiRequest::InsertText {
             text,
             reply: answer(

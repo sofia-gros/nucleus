@@ -241,6 +241,13 @@ pub enum Ask {
         path: String,
         items: Vec<Diagnostic>,
     },
+    /// 1.7.0
+    SetAnnotations {
+        extension: String,
+        path: String,
+        items: Vec<(u32, String)>,
+        cursor_only: bool,
+    },
     /// 1.6.0: 答えは [`Answer::ReplaceActiveText`]。
     InsertText {
         text: String,

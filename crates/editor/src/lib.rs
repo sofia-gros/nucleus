@@ -285,6 +285,7 @@ impl EditorPanel {
                 this.send_cursor(cx);
                 this.update_bracket_match(cx);
                 this.structure_on_update(cx);
+                this.annotations_on_cursor(cx);
                 cx.emit(EditorEvent::Changed)
             }),
             // 設定が変わったら、開いているエディタにもすぐ反映する。

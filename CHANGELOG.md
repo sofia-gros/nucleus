@@ -41,6 +41,10 @@
 - 拡張機能が、言語サーバー以外の整形（Prettier・Black など）を `contributes.formatters` で宣言できるようにした。
   設定の「使う整形」（`editor.default_formatter`）で、言語サーバーか整形の名前を選べる（`"[javascript]"` のように言語ごとにも）。
   拡張機能の画面に「整形」の種類を足した。
+- 行ごとの Blame。Git の拡張機能が、カーソルのある行の終わりに「だれが・いつ・どのコミットで」を薄く出す。
+  コマンドパレットの「Git: Toggle Line Blame」で切り替える。
+- 拡張機能 API 1.7.0: 行の終わりに注釈を出す `host.set-annotations`（カーソルの行だけにもできる）と、
+  エディタが前に出た知らせ（`$editor` の `active`）。
 
 ### 変えたこと
 - Linux の Shift+Alt+←/→ は、単語単位の選択ではなく、選択を広げる/狭めるにした（VS Code と同じ）。
