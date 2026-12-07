@@ -264,6 +264,13 @@ fn client_capabilities() -> ClientCapabilities {
             "rename": { "prepareSupport": false },
             "formatting": {},
             "selectionRange": {},
+            "signatureHelp": {
+                "signatureInformation": {
+                    "documentationFormat": ["plaintext", "markdown"],
+                    "parameterInformation": { "labelOffsetSupport": true },
+                    "activeParameterSupport": true
+                }
+            },
             "colorProvider": {},
             "semanticTokens": {
                 "requests": { "full": true },

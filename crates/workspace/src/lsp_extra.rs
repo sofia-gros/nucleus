@@ -113,6 +113,87 @@ impl DocumentRangeSemanticTokensProvider for LspSemanticTokens {
     }
 }
 
+impl crate::Workspace {
+    /// 引数のヒント（`textDocument/signatureHelp`）。サーバーが答えられなければ None。
+    pub(crate) fn lsp_signature_help(
+        &self,
+        path: &std::path::Path,
+        rope: &Rope,
+        offset: usize,
+        cx: &App,
+    ) -> Option<Task<Option<editor::SignatureInfo>>> {
+        let doc = self.lsp.docs.get(path)?.clone();
+        doc.server.capabilities.signature_help_provider.as_ref()?;
+        doc.sync(rope);
+        let params = lsp_types::SignatureHelpParams {
+            context: None,
+            text_document_position_params: lsp_types::TextDocumentPositionParams {
+                text_document: TextDocumentIdentifier { uri: doc.uri.clone() },
+                position: doc.position(rope, offset),
+            },
+            work_done_progress_params: Default::default(),
+        };
+        let server = doc.server.clone();
+        Some(cx.background_spawn(async move {
+            let help = server
+                .request::<lsp_types::request::SignatureHelpRequest>(params)
+                .await
+                .ok()??;
+            signature_info(help)
+        }))
+    }
+}
+
+/// LSP の答えを、エディタが出す形にする。
+pub(crate) fn signature_info(help: lsp_types::SignatureHelp) -> Option<editor::SignatureInfo> {
+    let count = help.signatures.len();
+    let index = (help.active_signature.unwrap_or(0) as usize).min(count.checked_sub(1)?);
+    let sig = help.signatures.into_iter().nth(index)?;
+    let active_param = sig.active_parameter.or(help.active_parameter).unwrap_or(0) as usize;
+    let active = sig
+        .parameters
+        .as_ref()
+        .and_then(|ps| ps.get(active_param))
+        .and_then(|p| match &p.label {
+            lsp_types::ParameterLabel::Simple(name) => {
+                // 引数の名前は、`(` より後ろから探す（関数名と同じ名前の引数のため）。
+                let from = sig.label.find('(').unwrap_or(0);
+                sig.label[from..]
+                    .find(name.as_str())
+                    .map(|i| from + i..from + i + name.len())
+            }
+            lsp_types::ParameterLabel::LabelOffsets([a, b]) => {
+                Some(utf16_to_byte(&sig.label, *a)..utf16_to_byte(&sig.label, *b))
+            }
+        });
+    let doc = sig.documentation.map(|d| match d {
+        lsp_types::Documentation::String(s) => s,
+        lsp_types::Documentation::MarkupContent(m) => m.value,
+    });
+    let doc = doc
+        .and_then(|d| d.split("\n\n").next().map(|p| p.trim().to_string()))
+        .filter(|d| !d.is_empty());
+    Some(editor::SignatureInfo {
+        label: sig.label,
+        active,
+        doc,
+        index,
+        count,
+    })
+}
+
+/// 文字列の中の UTF-16 の位置を、バイトの位置にする。
+fn utf16_to_byte(s: &str, units: u32) -> usize {
+    let mut seen = 0u32;
+    for (i, c) in s.char_indices() {
+        if seen >= units {
+            return i;
+        }
+        seen += c.len_utf16() as u32;
+    }
+    s.len()
+}
+
 /// LSP の種類（`struct`・`parameter` など）を、色分けのテーマの名前にする。
 /// テーマに無い種類（括弧・区切りなど）は空にして、文法による色分けをそのまま残す。
 fn theme_name(lsp: &str) -> &'static str {
@@ -209,6 +290,24 @@ mod tests {
             token_type: 0,
             token_modifiers_bitset: 0,
         }
+    }
+
+    #[test]
+    fn picks_the_active_parameter() {
+        let help: lsp_types::SignatureHelp = serde_json::from_value(serde_json::json!({
+            "signatures": [{
+                "label": "fn add(a: i32, b: i32) -> i32",
+                "documentation": {"kind": "markdown", "value": "足す。\n\nくわしく。"},
+                "parameters": [{"label": "a: i32"}, {"label": [15, 21]}]
+            }],
+            "activeSignature": 0,
+            "activeParameter": 1
+        }))
+        .unwrap();
+        let info = signature_info(help).unwrap();
+        assert_eq!(&info.label[info.active.clone().unwrap()], "b: i32");
+        assert_eq!(info.doc.as_deref(), Some("足す。"));
+        assert_eq!(info.count, 1);
     }
 
     #[test]

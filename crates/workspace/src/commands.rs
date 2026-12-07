@@ -141,6 +141,9 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.navigate-forward", IconName::ArrowRight, || {
             Box::new(crate::NavigateForward)
         }),
+        c("core.command.show-signature-help", IconName::Info, || {
+            Box::new(editor::ShowSignatureHelp)
+        }),
         c("core.command.toggle-bookmark", IconName::Bookmark, || {
             Box::new(editor::ToggleBookmark)
         }),

@@ -589,6 +589,10 @@ impl Workspace {
             weak.upgrade()?.read(cx).lsp_format(path, cx)
         })));
         let weak = cx.entity().downgrade();
+        let weak_sig = cx.entity().downgrade();
+        cx.set_global(editor::SignatureHelp(std::rc::Rc::new(
+            move |path, text, offset, cx| weak_sig.upgrade()?.read(cx).lsp_signature_help(path, text, offset, cx),
+        )));
         cx.set_global(editor::SelectionRanges(std::rc::Rc::new(move |path, offset, cx| {
             weak.upgrade()?.read(cx).lsp_selection_ranges(path, offset, cx)
         })));

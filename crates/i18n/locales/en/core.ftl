@@ -544,6 +544,7 @@ core-command-delete-duplicate-lines = Delete duplicate lines
 core-command-join-lines = Join lines
 core-command-navigate-back = Go back
 core-command-navigate-forward = Go forward
+core-command-show-signature-help = Trigger parameter hints
 core-command-toggle-bookmark = Toggle bookmark
 core-command-next-bookmark = Next bookmark
 core-command-previous-bookmark = Previous bookmark

@@ -3,7 +3,9 @@
 mod bookmarks;
 pub use bookmarks::{ClearBookmarks, NextBookmark, PreviousBookmark, ToggleBookmark};
 mod brackets;
+mod signature;
 pub use brackets::{ExpandSelection, JumpToBracket, SelectToBracket, SelectionRanges, ShrinkSelection};
+pub use signature::{HideSignatureHelp, ShowSignatureHelp, SignatureHelp, SignatureInfo};
 mod coedit;
 mod debug_marks;
 mod decor;
@@ -113,6 +115,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-alt-k", ToggleBookmark, Some(CONTEXT)),
         KeyBinding::new("ctrl-alt-l", NextBookmark, Some(CONTEXT)),
         KeyBinding::new("ctrl-alt-j", PreviousBookmark, Some(CONTEXT)),
+        // 引数のヒント（VS Code と同じ）。
+        KeyBinding::new("ctrl-shift-space", ShowSignatureHelp, Some(CONTEXT)),
+        KeyBinding::new("escape", HideSignatureHelp, Some(CONTEXT)),
     ]);
     // macOS だけ Cmd でも。ほかの OS で足すと、メニューに「Win+/」と出てしまう。
     #[cfg(target_os = "macos")]
@@ -184,6 +189,8 @@ pub struct EditorPanel {
     /// 選択を広げた履歴（狭めるときに戻る）。
     selection_stack: Vec<Range<usize>>,
     bookmarks: bookmarks::Bookmarks,
+    /// 引数のヒント。
+    signature: signature::SignatureState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -238,6 +245,16 @@ impl EditorPanel {
                 }
                 _ => {}
             }),
+            // 引数のヒント: `(`・`,` で開き、`)` で閉じる。フォーカスが外れたら閉じる。
+            cx.subscribe(&state, |this, _, event: &InputEvent, cx| {
+                if let InputEvent::Blur = event {
+                    this.hide_signature(cx)
+                }
+            }),
+            // 文字が変わった知らせはカーソルが動く前に来るので、状態が落ち着いてから見る。
+            cx.observe_in(&state, window, |this: &mut Self, _, window, cx| {
+                this.signature_on_update(window, cx)
+            }),
             // 行番号の左（ブレークポイントの列）が押された。
             cx.subscribe(
                 &state,
@@ -291,6 +308,7 @@ impl EditorPanel {
             bracket_key: None,
             selection_stack: Vec::new(),
             bookmarks: Default::default(),
+            signature: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -798,6 +816,14 @@ impl Render for EditorPanel {
             .on_action(cx.listener(|this, _: &NextBookmark, window, cx| this.jump_to_bookmark(true, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousBookmark, window, cx| this.jump_to_bookmark(false, window, cx)))
             .on_action(cx.listener(|this, _: &ClearBookmarks, _, cx| this.clear_bookmarks(cx)))
+            .on_action(cx.listener(|this, _: &ShowSignatureHelp, window, cx| this.request_signature(window, cx)))
+            .on_action(cx.listener(|this, _: &HideSignatureHelp, _, cx| {
+                if this.signature_is_open() {
+                    this.hide_signature(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|this, _: &JoinLines, window, cx| this.join_lines(window, cx)))
             .on_action(
                 cx.listener(|this, _: &TransformToUppercase, window, cx| this.transform_case(Case::Upper, window, cx)),
@@ -843,5 +869,6 @@ impl Render for EditorPanel {
                     .children(self.side.iter().cloned()),
             )
             .children(self.find_panel.clone())
+            .children(self.render_signature(cx))
     }
 }

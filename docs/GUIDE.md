@@ -41,6 +41,7 @@
 | 選択を広げる / 狭める | Shift+Alt+→ / Shift+Alt+← |
 | 戻る / 進む（カーソルの履歴） | Alt+← / Alt+→ |
 | ブックマークの切り替え / 次 / 前 | Ctrl+Alt+K / Ctrl+Alt+L / Ctrl+Alt+J |
+| 引数のヒントを表示（`(` や `,` を打っても出る） | Ctrl+Shift+Space |
 | 矩形選択 | Shift+Alt+ドラッグ |
 
 キーの割り当ては、コマンドパレットの「キーの割り当てを開く」で開く `keybindings.json` で変えられます。

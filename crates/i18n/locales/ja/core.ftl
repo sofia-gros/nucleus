@@ -509,6 +509,7 @@ core-command-delete-duplicate-lines = 重複した行を削除
 core-command-join-lines = 行を結合
 core-command-navigate-back = 戻る
 core-command-navigate-forward = 進む
+core-command-show-signature-help = 引数のヒントを表示
 core-command-toggle-bookmark = ブックマークの切り替え
 core-command-next-bookmark = 次のブックマーク
 core-command-previous-bookmark = 前のブックマーク
