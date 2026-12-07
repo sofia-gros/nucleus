@@ -93,6 +93,21 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.show-local-history", IconName::Inbox, || {
             Box::new(crate::ShowLocalHistory)
         }),
+        c("core.command.accept-current-change", IconName::GitBranch, || {
+            Box::new(editor::AcceptCurrentChange)
+        }),
+        c("core.command.accept-incoming-change", IconName::GitBranch, || {
+            Box::new(editor::AcceptIncomingChange)
+        }),
+        c("core.command.accept-both-changes", IconName::GitBranch, || {
+            Box::new(editor::AcceptBothChanges)
+        }),
+        c("core.command.next-conflict", IconName::ArrowDown, || {
+            Box::new(editor::NextConflict)
+        }),
+        c("core.command.previous-conflict", IconName::ArrowUp, || {
+            Box::new(editor::PreviousConflict)
+        }),
         c("core.command.toggle-zen-mode", IconName::Maximize, || {
             Box::new(crate::ToggleZenMode)
         }),

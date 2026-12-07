@@ -726,3 +726,16 @@ core-trust-blocked = 制限モードのため使えません。ステータス�
 core-settings-item-editor-default-formatter = 使う整形
 core-settings-item-editor-default-formatter-description = 「lsp」なら言語サーバー、ほかは拡張機能の整形の名前（例: prettier）。空なら、言語サーバー、なければ拡張機能の整形を使います。言語ごとに変えるときは "[javascript]" のように書きます。
 core-format-not-available = このファイルを整形できるものがありません。言語サーバーか、整形の拡張機能を入れてください。
+
+# マージの衝突
+core-conflict-count = { $count } 件の衝突
+core-conflict-current = （現在の変更）
+core-conflict-incoming = （入ってくる変更）
+core-conflict-accept-current = 現在の変更を使う
+core-conflict-accept-incoming = 入ってくる変更を使う
+core-conflict-accept-both = 両方を使う
+core-command-accept-current-change = 衝突: 現在の変更を使う
+core-command-accept-incoming-change = 衝突: 入ってくる変更を使う
+core-command-accept-both-changes = 衝突: 両方を使う
+core-command-next-conflict = 次の衝突へ
+core-command-previous-conflict = 前の衝突へ

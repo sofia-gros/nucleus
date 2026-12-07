@@ -761,3 +761,19 @@ core-trust-blocked = Not available in Restricted Mode. Click "Restricted Mode" i
 core-settings-item-editor-default-formatter = Default Formatter
 core-settings-item-editor-default-formatter-description = "lsp" for the language server, or the name of a formatter from an extension (such as prettier). Empty: the language server, or else an extension's formatter. Use "[javascript]" and so on to choose per language.
 core-format-not-available = Nothing can format this file. Install a language server or a formatter extension.
+
+# マージの衝突
+core-conflict-count = { $count ->
+    [one] 1 conflict
+   *[other] { $count } conflicts
+}
+core-conflict-current = (Current Change)
+core-conflict-incoming = (Incoming Change)
+core-conflict-accept-current = Accept Current
+core-conflict-accept-incoming = Accept Incoming
+core-conflict-accept-both = Accept Both
+core-command-accept-current-change = Merge Conflict: Accept Current
+core-command-accept-incoming-change = Merge Conflict: Accept Incoming
+core-command-accept-both-changes = Merge Conflict: Accept Both
+core-command-next-conflict = Next Merge Conflict
+core-command-previous-conflict = Previous Merge Conflict

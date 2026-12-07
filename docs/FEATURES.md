@@ -79,7 +79,7 @@
 |---|---|---|
 | 変更の一覧・ステージ・コミット・Push・差分・変更の印 | ✅ | `contributes.quick_diff` など |
 | Blame（行の横に誰がいつ） | ✅ | 拡張機能の API `host.set-annotations`（1.7.0）。Git 拡張機能がカーソルの行に出す |
-| マージの衝突を解く画面 | ❌ | |
+| マージの衝突を解く画面 | ✅ | `crates/editor/src/conflicts.rs` |
 | ブランチの切り替え・Stash・履歴のグラフ | ❌ | |
 
 ### 1.7 実行・デバッグ・テスト

@@ -6,6 +6,8 @@ mod annotations;
 mod structure;
 pub use structure::{OutlineSymbol, ProjectRoot};
 mod brackets;
+mod conflicts;
+pub use conflicts::{AcceptBothChanges, AcceptCurrentChange, AcceptIncomingChange, NextConflict, PreviousConflict};
 pub mod editorconfig;
 pub use editorconfig::EditorConfig;
 mod signature;
@@ -203,6 +205,8 @@ pub struct EditorPanel {
     structure: structure::Structure,
     /// `.editorconfig` の値（設定より優先する）。
     editorconfig: EditorConfig,
+    /// マージの衝突。
+    conflicts: conflicts::Conflicts,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -244,6 +248,7 @@ impl EditorPanel {
                     this.version += 1;
                     this.edit_version.set(this.edit_version.get() + 1);
                     this.quick_diff_changed(cx);
+                    this.conflicts_on_change(cx);
                     cx.emit(EditorEvent::Edited);
                     if !was_dirty {
                         cx.notify();
@@ -326,10 +331,12 @@ impl EditorPanel {
             annotations: Default::default(),
             structure: Default::default(),
             editorconfig: Default::default(),
+            conflicts: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
         this.load_editorconfig(cx);
+        this.conflicts_on_change(cx);
         // 変更の印の帯を先に用意する（印が届いたときに行番号の欄が広がって、文が右へずれないように）。
         this.reserve_quick_diff(cx);
         this
@@ -867,6 +874,17 @@ impl Render for EditorPanel {
             .on_action(cx.listener(|this, _: &ExpandSelection, window, cx| this.expand_selection(window, cx)))
             .on_action(cx.listener(|this, _: &ShrinkSelection, _, cx| this.shrink_selection(cx)))
             .on_action(cx.listener(|this, _: &ToggleBookmark, _, cx| this.toggle_bookmark(cx)))
+            .on_action(cx.listener(|this, _: &AcceptCurrentChange, window, cx| {
+                this.resolve_conflict(conflicts::Choice::Current, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &AcceptIncomingChange, window, cx| {
+                this.resolve_conflict(conflicts::Choice::Incoming, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &AcceptBothChanges, window, cx| {
+                this.resolve_conflict(conflicts::Choice::Both, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &NextConflict, window, cx| this.jump_to_conflict(true, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousConflict, window, cx| this.jump_to_conflict(false, window, cx)))
             .on_action(cx.listener(|this, _: &NextBookmark, window, cx| this.jump_to_bookmark(true, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousBookmark, window, cx| this.jump_to_bookmark(false, window, cx)))
             .on_action(cx.listener(|this, _: &ClearBookmarks, _, cx| this.clear_bookmarks(cx)))
@@ -905,6 +923,7 @@ impl Render for EditorPanel {
             .flex_col()
             .bg(cx.token(Token::HighlightEditorBackground))
             .children(self.render_breadcrumbs(cx))
+            .children(self.render_conflict_bar(cx))
             .child(
                 div()
                     .flex_1()
