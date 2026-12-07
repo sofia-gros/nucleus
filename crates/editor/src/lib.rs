@@ -1,5 +1,7 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
+mod bookmarks;
+pub use bookmarks::{ClearBookmarks, NextBookmark, PreviousBookmark, ToggleBookmark};
 mod brackets;
 pub use brackets::{ExpandSelection, JumpToBracket, SelectToBracket, SelectionRanges, ShrinkSelection};
 mod coedit;
@@ -107,6 +109,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-|", JumpToBracket, Some(CONTEXT)),
         KeyBinding::new("shift-alt-right", ExpandSelection, Some(CONTEXT)),
         KeyBinding::new("shift-alt-left", ShrinkSelection, Some(CONTEXT)),
+        // ブックマーク（VS Code の Bookmarks と同じキー）。
+        KeyBinding::new("ctrl-alt-k", ToggleBookmark, Some(CONTEXT)),
+        KeyBinding::new("ctrl-alt-l", NextBookmark, Some(CONTEXT)),
+        KeyBinding::new("ctrl-alt-j", PreviousBookmark, Some(CONTEXT)),
     ]);
     // macOS だけ Cmd でも。ほかの OS で足すと、メニューに「Win+/」と出てしまう。
     #[cfg(target_os = "macos")]
@@ -177,6 +183,7 @@ pub struct EditorPanel {
     bracket_key: Option<(u64, usize)>,
     /// 選択を広げた履歴（狭めるときに戻る）。
     selection_stack: Vec<Range<usize>>,
+    bookmarks: bookmarks::Bookmarks,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -283,6 +290,7 @@ impl EditorPanel {
             bracket_marks: None,
             bracket_key: None,
             selection_stack: Vec::new(),
+            bookmarks: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -786,6 +794,10 @@ impl Render for EditorPanel {
             .on_action(cx.listener(|this, _: &SelectToBracket, _, cx| this.jump_to_bracket(true, cx)))
             .on_action(cx.listener(|this, _: &ExpandSelection, window, cx| this.expand_selection(window, cx)))
             .on_action(cx.listener(|this, _: &ShrinkSelection, _, cx| this.shrink_selection(cx)))
+            .on_action(cx.listener(|this, _: &ToggleBookmark, _, cx| this.toggle_bookmark(cx)))
+            .on_action(cx.listener(|this, _: &NextBookmark, window, cx| this.jump_to_bookmark(true, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousBookmark, window, cx| this.jump_to_bookmark(false, window, cx)))
+            .on_action(cx.listener(|this, _: &ClearBookmarks, _, cx| this.clear_bookmarks(cx)))
             .on_action(cx.listener(|this, _: &JoinLines, window, cx| this.join_lines(window, cx)))
             .on_action(
                 cx.listener(|this, _: &TransformToUppercase, window, cx| this.transform_case(Case::Upper, window, cx)),

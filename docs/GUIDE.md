@@ -39,6 +39,9 @@
 | AI パネル | Ctrl+Alt+I |
 | 対応する括弧へ移動 | Ctrl+Shift+\\ |
 | 選択を広げる / 狭める | Shift+Alt+→ / Shift+Alt+← |
+| 戻る / 進む（カーソルの履歴） | Alt+← / Alt+→ |
+| ブックマークの切り替え / 次 / 前 | Ctrl+Alt+K / Ctrl+Alt+L / Ctrl+Alt+J |
+| 矩形選択 | Shift+Alt+ドラッグ |
 
 キーの割り当ては、コマンドパレットの「キーの割り当てを開く」で開く `keybindings.json` で変えられます。
 

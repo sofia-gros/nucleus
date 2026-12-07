@@ -39,6 +39,8 @@ mod keymap;
 mod language_support;
 mod lsp_actions;
 mod menus;
+mod navigation;
+pub use navigation::{NavigateBack, NavigateForward};
 mod outline;
 mod output;
 mod palette;
@@ -236,6 +238,15 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-@", ToggleTerminal, Some(CONTEXT)),
         // AI パネル（VS Code のチャットと同じキー）。
         KeyBinding::new("ctrl-alt-i", ToggleAgentPanel, Some(CONTEXT)),
+        // カーソルの履歴: 戻る・進む（Windows・Linux は Alt+←/→、macOS は Ctrl+- / Ctrl+Shift+-。VS Code と同じ）。
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-left", NavigateBack, Some(CONTEXT)),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-right", NavigateForward, Some(CONTEXT)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("ctrl--", NavigateBack, Some(CONTEXT)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("ctrl-shift--", NavigateForward, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-`", NewTerminal, Some(CONTEXT)),
         KeyBinding::new("ctrl-~", NewTerminal, Some(CONTEXT)),
         // VS Code と同じく、Ctrl+Shift+T は閉じたタブを開き直す（新しいターミナルは Ctrl+Shift+`）。
@@ -396,6 +407,8 @@ pub struct Workspace {
     test_panel: Entity<testing::panel::TestPanel>,
     search: Entity<search_panel::SearchPanel>,
     last_saved_session: Option<session::Session>,
+    /// カーソルの履歴（戻る・進む）。
+    nav: navigation::NavHistory,
     _settings_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -636,6 +649,7 @@ impl Workspace {
             test_panel,
             search: search_panel,
             last_saved_session: None,
+            nav: Default::default(),
             _settings_task: None,
             _subscriptions: subs,
         }
@@ -781,6 +795,7 @@ impl Workspace {
             cx.subscribe_in(&panel, window, move |this, panel, event, window, cx| match event {
                 EditorEvent::Activated => {
                     this.active = Some(panel.downgrade());
+                    this.record_navigation(cx);
                     this.schedule_outline(cx);
                     // explorer.auto_reveal: ツリーでもそのファイルを選ぶ。
                     if settings::ActiveSettings::get(cx).explorer.auto_reveal {
@@ -816,6 +831,7 @@ impl Workspace {
                 }
                 EditorEvent::Changed => {
                     if this.active.as_ref().is_some_and(|a| a.entity_id() == panel.entity_id()) {
+                        this.record_navigation(cx);
                         cx.notify();
                     }
                 }
@@ -1519,6 +1535,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NewTerminal, window, cx| this.new_terminal(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| this.toggle_terminal(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleAgentPanel, window, cx| this.toggle_agent_panel(window, cx)))
+            .on_action(cx.listener(|this, _: &NavigateBack, window, cx| this.navigate(false, window, cx)))
+            .on_action(cx.listener(|this, _: &NavigateForward, window, cx| this.navigate(true, window, cx)))
             .on_action(cx.listener(|this, _: &ProjectSearch, window, cx| this.open_project_search(window, cx)))
             .on_action(cx.listener(|this, _: &OpenExtensions, window, cx| this.open_extensions(window, cx)))
             .on_action(cx.listener(|this, _: &UpdateApp, window, cx| this.update_app(window, cx)))

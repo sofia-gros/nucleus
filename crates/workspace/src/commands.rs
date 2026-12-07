@@ -135,6 +135,24 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.join-lines", IconName::FileCode, || {
             Box::new(editor::JoinLines)
         }),
+        c("core.command.navigate-back", IconName::ArrowLeft, || {
+            Box::new(crate::NavigateBack)
+        }),
+        c("core.command.navigate-forward", IconName::ArrowRight, || {
+            Box::new(crate::NavigateForward)
+        }),
+        c("core.command.toggle-bookmark", IconName::Bookmark, || {
+            Box::new(editor::ToggleBookmark)
+        }),
+        c("core.command.next-bookmark", IconName::ArrowDown, || {
+            Box::new(editor::NextBookmark)
+        }),
+        c("core.command.previous-bookmark", IconName::ArrowUp, || {
+            Box::new(editor::PreviousBookmark)
+        }),
+        c("core.command.clear-bookmarks", IconName::X, || {
+            Box::new(editor::ClearBookmarks)
+        }),
         c("core.command.transform-uppercase", IconName::FileCode, || {
             Box::new(editor::TransformToUppercase)
         }),

@@ -25,6 +25,8 @@ icon_assets!(pub NucleusIcons, [
     LayoutList, ExternalLink, Github,
     // AI パネル。
     Brain, Wrench, Pencil, ListTodo, SquareTerminal, LogIn, MessageSquarePlus, Globe,
+    // 戻る・進む・ブックマーク。
+    ArrowLeft, ArrowRight, Bookmark,
 ]);
 
 /// gpui-kit 既定の素材 → Nucleus のアイコン の順に探す。
