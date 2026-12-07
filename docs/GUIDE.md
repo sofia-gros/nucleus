@@ -43,6 +43,7 @@
 | ブックマークの切り替え / 次 / 前 | Ctrl+Alt+K / Ctrl+Alt+L / Ctrl+Alt+J |
 | 引数のヒントを表示（`(` や `,` を打っても出る） | Ctrl+Shift+Space |
 | 呼び出し元を表示 | Shift+Alt+H |
+| 集中モード（サイドバー・パネルを隠して全画面） | Ctrl+K Z |
 | 矩形選択 | Shift+Alt+ドラッグ |
 
 キーの割り当ては、コマンドパレットの「キーの割り当てを開く」で開く `keybindings.json` で変えられます。

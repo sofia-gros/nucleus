@@ -3,6 +3,8 @@
 mod bookmarks;
 pub use bookmarks::{ClearBookmarks, NextBookmark, PreviousBookmark, ToggleBookmark};
 mod annotations;
+mod structure;
+pub use structure::{OutlineSymbol, ProjectRoot};
 mod brackets;
 mod signature;
 pub use annotations::Annotation;
@@ -195,6 +197,8 @@ pub struct EditorPanel {
     signature: signature::SignatureState,
     /// 行の横の注釈（インレイヒントなど）。
     annotations: annotations::Annotations,
+    /// パンくずとスティッキースクロールの記号。
+    structure: structure::Structure,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -276,6 +280,7 @@ impl EditorPanel {
                 this.cursor_line.set(state.read(cx).cursor_position().line as usize + 1);
                 this.send_cursor(cx);
                 this.update_bracket_match(cx);
+                this.structure_on_update(cx);
                 cx.emit(EditorEvent::Changed)
             }),
             // 設定が変わったら、開いているエディタにもすぐ反映する。
@@ -314,6 +319,7 @@ impl EditorPanel {
             bookmarks: Default::default(),
             signature: Default::default(),
             annotations: Default::default(),
+            structure: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -855,6 +861,7 @@ impl Render for EditorPanel {
             .flex()
             .flex_col()
             .bg(cx.token(Token::HighlightEditorBackground))
+            .children(self.render_breadcrumbs(cx))
             .child(
                 div()
                     .flex_1()
@@ -862,14 +869,20 @@ impl Render for EditorPanel {
                     .flex()
                     .flex_row()
                     .child(
-                        div().flex_1().min_w_0().h_full().child(
-                            Editor::new(&self.state)
-                                .readonly(self.readonly)
-                                .gutter_style(gutter)
-                                .bordered(false)
-                                .h_full()
-                                .line_height(relative(line_height)),
-                        ),
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(
+                                Editor::new(&self.state)
+                                    .readonly(self.readonly)
+                                    .gutter_style(gutter)
+                                    .bordered(false)
+                                    .h_full()
+                                    .line_height(relative(line_height)),
+                            )
+                            .children(self.render_sticky(cx)),
                     )
                     .children(self.side.iter().cloned()),
             )

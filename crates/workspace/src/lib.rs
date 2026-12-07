@@ -41,8 +41,10 @@ mod lsp_actions;
 mod lsp_extra;
 mod lsp_hierarchy;
 mod lsp_lens;
+mod zen;
 pub use lsp_hierarchy::{ShowIncomingCalls, ShowOutgoingCalls, ShowSubtypes, ShowSupertypes};
 pub use lsp_lens::RunCodeLens;
+pub use zen::ToggleZenMode;
 mod menus;
 mod navigation;
 pub use navigation::{NavigateBack, NavigateForward};
@@ -219,6 +221,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-t", FindWorkspaceSymbol, Some(CONTEXT)),
         KeyBinding::new("alt-z", ToggleWordWrap, Some(CONTEXT)),
         KeyBinding::new("ctrl-k s", SaveAll, Some(CONTEXT)),
+        // 集中モード（VS Code と同じ）。
+        KeyBinding::new("ctrl-k z", ToggleZenMode, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-s", SaveAs, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-v", OpenPreview, Some(CONTEXT)),
         KeyBinding::new("ctrl-tab", NextTab, Some(CONTEXT)),
@@ -418,6 +422,10 @@ pub struct Workspace {
     nav: navigation::NavHistory,
     /// ファイルごとの、動かせる CodeLens。
     code_lenses: HashMap<PathBuf, lsp_lens::Lenses>,
+    /// 集中モードのあいだ、入る前の様子。
+    zen: Option<zen::ZenState>,
+    /// パネルの見た目の設定（集中モードで、閉じた下のパネルの帯を隠す）。
+    dock_skin: Option<std::rc::Rc<DockSkin>>,
     _settings_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -503,7 +511,7 @@ impl Workspace {
             area
         });
         // DockArea の作成後に設定する（作成中に呼ぶと DockArea の二重更新になる）。
-        if let Some(skin) = skin_handle {
+        if let Some(skin) = &skin_handle {
             skin.set_close_button_visible(true, cx);
         }
         let subs = vec![
@@ -664,6 +672,8 @@ impl Workspace {
             last_saved_session: None,
             nav: Default::default(),
             code_lenses: HashMap::new(),
+            zen: None,
+            dock_skin: skin_handle,
             _settings_task: None,
             _subscriptions: subs,
         }
@@ -1622,6 +1632,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &PreviousProblem, window, cx| this.jump_to_problem(false, window, cx)))
             .on_action(cx.listener(|this, _: &FindReferences, window, cx| this.find_references(window, cx)))
             .on_action(cx.listener(|this, _: &RunCodeLens, window, cx| this.run_code_lens(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleZenMode, window, cx| this.toggle_zen_mode(window, cx)))
             .on_action(cx.listener(|this, _: &ShowIncomingCalls, window, cx| {
                 this.show_hierarchy(lsp_hierarchy::Hierarchy::Incoming, window, cx)
             }))
@@ -1680,7 +1691,9 @@ impl Render for Workspace {
             .font_family(cx.global::<theme::ActiveTheme>().resolved.fonts.ui.clone())
             .child(self.render_title_bar(window, cx))
             .child(div().flex_1().min_h_0().child(self.dock_area.clone()))
-            .when(s.workbench.status_bar, |d| d.child(self.render_status_bar(cx)))
+            .when(s.workbench.status_bar && !self.in_zen_mode(), |d| {
+                d.child(self.render_status_bar(cx))
+            })
             .children(self.render_palette(cx))
     }
 }

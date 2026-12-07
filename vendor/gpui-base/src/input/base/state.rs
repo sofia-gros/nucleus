@@ -3950,6 +3950,17 @@ impl<M: InputModeKind> InputBaseState<M> {
         active.reversed = false;
     }
 
+    /// Nucleus: the buffer line at the top edge of the viewport, `None` before first layout.
+    pub fn top_buffer_line(&self) -> Option<usize> {
+        let layout = self.last_layout.as_ref()?;
+        let line_height = f64::from(f32::from(layout.line_height));
+        if line_height <= 0.0 {
+            return None;
+        }
+        let row = (-self.effective_scroll_y_f64() / line_height).max(0.0).floor() as usize;
+        Some(self.display_map.display_row_to_buffer_line(row))
+    }
+
     /// Visible row range in the last laid-out viewport, `None` before first layout.
     pub fn visible_row_range(&self) -> Option<std::ops::Range<usize>> {
         self.last_layout.as_ref().map(|l| l.visible_range.clone())

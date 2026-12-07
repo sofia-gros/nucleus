@@ -168,6 +168,10 @@ pub struct EditorSettings {
     pub inlay_hints: bool,
     /// 言語サーバーの CodeLens（実装の数・使われている数など）を、行の終わりに出す。
     pub code_lens: bool,
+    /// エディタの上に、パス › カーソルを含む関数などを出す。
+    pub breadcrumbs: bool,
+    /// いま見ている関数やクラスの頭の行を、エディタの上に貼り付けておく。
+    pub sticky_scroll: bool,
     /// クリックでカーソルを足すときに押すキー（もう一方は定義へ移動）。
     pub multi_cursor_modifier: MultiCursorModifier,
 }
@@ -208,6 +212,8 @@ impl Default for EditorSettings {
             semantic_highlighting: true,
             inlay_hints: true,
             code_lens: true,
+            breadcrumbs: true,
+            sticky_scroll: true,
             multi_cursor_modifier: MultiCursorModifier::Alt,
         }
     }

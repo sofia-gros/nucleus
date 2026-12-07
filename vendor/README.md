@@ -67,3 +67,6 @@ Linux でも VS Code と同じく、選択を広げる/狭めるに使う（単�
 （追加）行の終わりの注釈: gpui-base の `src/input/base/state.rs` に `LineAnnotation`（行・文字・色・斜体）と
 `set_line_annotations`。`src/input/base/element.rs` の `layout_line_annotations` が prepaint で文字を整え、paint で
 各行の最後の文字の右に描く（同じ行に複数あれば並べる）。gpui-component の `src/input/mod.rs` で `LineAnnotation` も外へ出す。
+
+（追加）スティッキースクロール: gpui-base の `src/input/base/state.rs` に `top_buffer_line`（画面の一番上に見えている
+ファイルの行。折り返しや折りたたみを考えた表示の行から求める）。

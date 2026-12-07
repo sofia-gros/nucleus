@@ -34,6 +34,9 @@ pub(crate) struct Symbol {
     pub kind: SymbolKind,
     pub depth: usize,
     pub position: Position,
+    /// 記号の範囲の始まりと終わりの行（パンくず・スティッキースクロールが使う）。
+    pub start_line: u32,
+    pub end_line: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,6 +209,21 @@ impl Render for OutlinePanel {
     }
 }
 
+/// エディタのパンくず・スティッキースクロールに渡す形にする。
+fn to_editor(symbols: &[Symbol]) -> Vec<editor::OutlineSymbol> {
+    symbols
+        .iter()
+        .map(|s| editor::OutlineSymbol {
+            name: s.name.clone(),
+            depth: s.depth,
+            line: s.position.line,
+            character: s.position.character,
+            start_line: s.start_line,
+            end_line: s.end_line,
+        })
+        .collect()
+}
+
 /// 言語サーバーの答えを、並べて出す順（深さつき）にする。
 pub(crate) fn flatten(response: DocumentSymbolResponse) -> Vec<Symbol> {
     fn walk(out: &mut Vec<Symbol>, items: Vec<lsp_types::DocumentSymbol>, depth: usize) {
@@ -216,6 +234,8 @@ pub(crate) fn flatten(response: DocumentSymbolResponse) -> Vec<Symbol> {
                 kind: s.kind,
                 depth,
                 position: s.selection_range.start,
+                start_line: s.range.start.line,
+                end_line: s.range.end.line,
             });
             walk(out, s.children.unwrap_or_default(), depth + 1);
         }
@@ -233,6 +253,8 @@ pub(crate) fn flatten(response: DocumentSymbolResponse) -> Vec<Symbol> {
                     kind: s.kind,
                     depth: 0,
                     position: s.location.range.start,
+                    start_line: s.location.range.start.line,
+                    end_line: s.location.range.end.line,
                 });
             }
         }
@@ -251,16 +273,27 @@ pub(crate) fn declared_outline(language: &str, text: &str, cx: &App) -> Option<V
             .find(|o| o.languages.iter().any(|l| l == language))
             .cloned()
     })?;
+    let items = outline.items(text);
+    let last_line = text.lines().count().saturating_sub(1) as u32;
     Some(
-        outline
-            .items(text)
-            .into_iter()
-            .map(|i| Symbol {
-                name: i.name,
-                detail: None,
-                kind: SymbolKind::STRING,
-                depth: i.depth,
-                position: Position::new(i.line as u32, 0),
+        items
+            .iter()
+            .enumerate()
+            .map(|(n, i)| {
+                // 見出しの範囲は、次の同じ深さか浅い見出しの前の行まで。
+                let end_line = items[n + 1..]
+                    .iter()
+                    .find(|next| next.depth <= i.depth)
+                    .map_or(last_line, |next| (next.line as u32).saturating_sub(1));
+                Symbol {
+                    name: i.name.clone(),
+                    detail: None,
+                    kind: SymbolKind::STRING,
+                    depth: i.depth,
+                    position: Position::new(i.line as u32, 0),
+                    start_line: i.line as u32,
+                    end_line,
+                }
             })
             .collect(),
     )
@@ -285,7 +318,11 @@ impl Workspace {
             let e = editor.read(cx);
             (e.path().to_path_buf(), e.file_name(), e.language().to_string())
         };
+        if let Some(root) = self.project.read(cx).root() {
+            cx.set_global(editor::ProjectRoot(root));
+        }
         if let Some(symbols) = declared_outline(&language, &editor.read(cx).text(cx), cx) {
+            editor.update(cx, |e, cx| e.set_outline(to_editor(&symbols), cx));
             outline.update(cx, |o, cx| o.set(Some(name), Status::Ready, symbols, cx));
             return;
         }
@@ -311,11 +348,13 @@ impl Workspace {
                 .request::<lsp_types::request::DocumentSymbolRequest>(params)
                 .await
         });
+        let weak = editor.downgrade();
         cx.spawn(async move |_, cx| {
             let symbols = match task.await {
                 Ok(Some(r)) => flatten(r),
                 _ => Vec::new(),
             };
+            weak.update(cx, |e, cx| e.set_outline(to_editor(&symbols), cx)).ok();
             outline.update(cx, |o, cx| o.set(Some(name), Status::Ready, symbols, cx));
         })
         .detach();

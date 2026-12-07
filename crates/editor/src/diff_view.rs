@@ -3,7 +3,7 @@
 
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
-use gpui_kit::component::Disableable as _;
+use gpui_kit::component::{Disableable as _, Selectable as _};
 use gpui_kit::{
     App, Context, EventEmitter, FocusHandle, Focusable, HighlightStyle, InteractiveElement as _, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement as _, Styled, StyledText, UniformListScrollHandle,
@@ -43,6 +43,34 @@ pub enum DiffViewEvent {
 enum Row {
     Header(usize),
     Line(usize, usize),
+    /// 左右に並べるときの 1 行: 塊と、左（元）・右（いま）の行。
+    Pair(usize, Option<usize>, Option<usize>),
+}
+
+/// 塊の行を左右の組にする。文脈は両側に、続けて消えた行と足した行は上から順に組にする。
+fn pair_lines(lines: &[diff::DiffLine]) -> Vec<(Option<usize>, Option<usize>)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].kind == LineKind::Context {
+            out.push((Some(i), Some(i)));
+            i += 1;
+            continue;
+        }
+        let removed: Vec<usize> = (i..lines.len())
+            .take_while(|&j| lines[j].kind == LineKind::Removed)
+            .collect();
+        let after = i + removed.len();
+        let added: Vec<usize> = (after..lines.len())
+            .take_while(|&j| lines[j].kind == LineKind::Added)
+            .collect();
+        let n = removed.len().max(added.len());
+        for k in 0..n {
+            out.push((removed.get(k).copied(), added.get(k).copied()));
+        }
+        i = after + added.len();
+    }
+    out
 }
 
 struct Side {
@@ -110,6 +138,8 @@ pub struct DiffView {
     /// ステージを任せる Extension があるか。
     can_stage: bool,
     scroll: UniformListScrollHandle,
+    /// 左右に並べる（オフなら 1 列）。
+    split: bool,
 }
 
 impl EventEmitter<DiffViewEvent> for DiffView {}
@@ -142,6 +172,7 @@ impl DiffView {
             selected: 0,
             can_stage,
             scroll: UniformListScrollHandle::new(),
+            split: true,
         };
         this.recompute();
         this
@@ -176,7 +207,11 @@ impl DiffView {
         let mut rows = Vec::new();
         for (hi, h) in hunks.iter().enumerate() {
             rows.push(Row::Header(hi));
-            rows.extend((0..h.lines.len()).map(|li| Row::Line(hi, li)));
+            if self.split {
+                rows.extend(pair_lines(&h.lines).into_iter().map(|(l, r)| Row::Pair(hi, l, r)));
+            } else {
+                rows.extend((0..h.lines.len()).map(|li| Row::Line(hi, li)));
+            }
         }
         self.selected = self.selected.min(hunks.len().saturating_sub(1));
         self.hunks = Arc::new(hunks);
@@ -217,6 +252,68 @@ impl DiffView {
         });
     }
 
+    fn toggle_split(&mut self, cx: &mut Context<Self>) {
+        self.split = !self.split;
+        self.recompute();
+        cx.notify();
+    }
+
+    /// 左右に並べるときの片側（行番号・印・文）。
+    fn render_half(&self, hi: usize, li: Option<usize>, left: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let Some(l) = li.map(|li| &self.hunks[hi].lines[li]) else {
+            // 相手のない側は、斜線の代わりに薄い地にする。
+            return div()
+                .flex_1()
+                .h_full()
+                .bg(cx.token(Token::MutedBackground))
+                .into_any_element();
+        };
+        let (bg, sign_color) = match (l.kind, left) {
+            (LineKind::Removed, _) => (Some(Token::HighlightDeletedBackground), Token::HighlightDeleted),
+            (LineKind::Added, _) => (Some(Token::HighlightCreatedBackground), Token::HighlightCreated),
+            (LineKind::Context, _) => (None, Token::MutedForeground),
+        };
+        let (side, no) = if left {
+            (&self.old, l.old_no)
+        } else {
+            (&self.new, l.new_no)
+        };
+        let styles = no.map(|n| side.styles(n, cx)).unwrap_or_default();
+        let text = StyledText::new(SharedString::from(l.text.clone())).with_highlights(styles);
+        let selected = hi == self.selected && l.kind != LineKind::Context;
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .when_some(bg, |d, t| d.bg(cx.token(t)))
+            .map(|d| {
+                if selected {
+                    d.border_l_2().border_color(cx.token(sign_color))
+                } else {
+                    d.pl(px(2.))
+                }
+            })
+            .child(
+                div()
+                    .w(px(44.))
+                    .pr_2()
+                    .flex_shrink_0()
+                    .text_right()
+                    .text_color(cx.token(Token::HighlightEditorLineNumber))
+                    .child(no.map(|n| n.to_string()).unwrap_or_default()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_color(cx.token(Token::HighlightEditorForeground))
+                    .child(text),
+            )
+            .into_any_element()
+    }
+
     fn open_at_selected(&mut self, cx: &mut Context<Self>) {
         let line = self.hunks.get(self.selected).map_or(0, |h| h.new_start as u32);
         cx.emit(DiffViewEvent::Open {
@@ -241,6 +338,15 @@ impl DiffView {
                     .on_click(cx.listener(move |this, _, _, cx| this.select(hi, false, cx)))
                     .into_any_element()
             }
+            Row::Pair(hi, left, right) => h_flex()
+                .id(ix)
+                .h(px(20.))
+                .w_full()
+                .child(self.render_half(hi, left, true, cx))
+                .child(div().w(px(1.)).h_full().bg(cx.token(Token::Border)))
+                .child(self.render_half(hi, right, false, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.select(hi, false, cx)))
+                .into_any_element(),
             Row::Line(hi, li) => {
                 let l = &self.hunks[hi].lines[li];
                 let (bg, sign, sign_color) = match l.kind {
@@ -387,6 +493,15 @@ impl Render for DiffView {
                     .border_b_1()
                     .border_color(cx.token(Token::Border))
                     .child(
+                        Button::new("split")
+                            .ghost()
+                            .xsmall()
+                            .selected(self.split)
+                            .icon(Icon::new(IconName::Columns2).text_color(cx.token(Token::MutedForeground)))
+                            .tooltip(cx.t("core.diff.side-by-side"))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_split(cx))),
+                    )
+                    .child(
                         nav("prev", IconName::ArrowUp, "core.diff.previous-hunk", cx).on_click(
                             cx.listener(move |this, _, _, cx| this.select(selected.saturating_sub(1), true, cx)),
                         ),
@@ -444,5 +559,42 @@ impl Render for DiffView {
                             .on_click(cx.listener(|this, _, _, cx| this.revert(cx))),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(kind: LineKind) -> diff::DiffLine {
+        diff::DiffLine {
+            kind,
+            old_no: None,
+            new_no: None,
+            text: String::new(),
+        }
+    }
+
+    #[test]
+    fn pairs_removed_and_added_lines() {
+        use LineKind::*;
+        let lines = [
+            line(Context),
+            line(Removed),
+            line(Removed),
+            line(Added),
+            line(Context),
+            line(Added),
+        ];
+        assert_eq!(
+            pair_lines(&lines),
+            vec![
+                (Some(0), Some(0)),
+                (Some(1), Some(3)),
+                (Some(2), None),
+                (Some(4), Some(4)),
+                (None, Some(5)),
+            ]
+        );
     }
 }
