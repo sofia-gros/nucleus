@@ -144,6 +144,96 @@ impl crate::Workspace {
     }
 }
 
+impl crate::Workspace {
+    /// インレイヒント（`textDocument/inlayHint`）を取って、行の終わりに出す（`editor.inlay_hints`）。
+    pub(crate) fn lsp_inlay_hints(&mut self, path: &std::path::Path, cx: &mut gpui_kit::Context<Self>) {
+        let Some(editor) = self.editors.get(path).and_then(|e| e.upgrade()) else {
+            return;
+        };
+        let enabled = settings::ActiveSettings::get(cx).editor.inlay_hints;
+        let doc = self.lsp.docs.get(path).cloned();
+        let Some(doc) = doc.filter(|d| enabled && d.server.capabilities.inlay_hint_provider.is_some()) else {
+            editor.update(cx, |e, cx| e.set_annotations(INLAY_SOURCE, Vec::new(), cx));
+            return;
+        };
+        let rope = editor.read(cx).state().read(cx).text().clone();
+        doc.sync(&rope);
+        let params = lsp_types::InlayHintParams {
+            text_document: TextDocumentIdentifier { uri: doc.uri.clone() },
+            range: lsp_types::Range::new(Position::new(0, 0), doc.position(&rope, rope.len())),
+            work_done_progress_params: Default::default(),
+        };
+        let server = doc.server.clone();
+        let utf32 = server.uses_utf32();
+        let weak = editor.downgrade();
+        cx.spawn(async move |_, cx| {
+            let Ok(hints) = server.request::<lsp_types::request::InlayHintRequest>(params).await else {
+                return;
+            };
+            let items = inlay_annotations(&rope, hints.unwrap_or_default(), utf32);
+            weak.update(cx, |e, cx| {
+                // 待つあいだに書き換わっていたら、位置がずれるので出さない（次の同期で取り直す）。
+                if e.state().read(cx).text().len() == rope.len() {
+                    e.set_annotations(INLAY_SOURCE, items, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+const INLAY_SOURCE: &str = "inlay-hints";
+
+/// インレイヒントを行ごとの注釈にする。型のヒント（`: Point`）は前の名前を付けて `p: Point` に、
+/// 引数の名前のヒントは行の終わりでは読みにくいので出さない。
+pub(crate) fn inlay_annotations(text: &Rope, hints: Vec<lsp_types::InlayHint>, utf32: bool) -> Vec<editor::Annotation> {
+    let mut by_line: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
+    for h in hints {
+        if h.kind == Some(lsp_types::InlayHintKind::PARAMETER) {
+            continue;
+        }
+        let label = match h.label {
+            lsp_types::InlayHintLabel::String(s) => s,
+            lsp_types::InlayHintLabel::LabelParts(parts) => parts.into_iter().map(|p| p.value).collect(),
+        };
+        let label = label.trim().to_string();
+        if label.is_empty() {
+            continue;
+        }
+        let offset = lsp_offset(text, h.position, utf32).min(text.len());
+        let pos = text.offset_to_position(offset);
+        let line = pos.line as usize;
+        let text_line = text.slice_line(line).to_string();
+        let col = text_line
+            .char_indices()
+            .nth(pos.character as usize)
+            .map_or(text_line.len(), |(i, _)| i);
+        let before = &text_line[..col.min(text_line.len())];
+        let name: String = before
+            .chars()
+            .rev()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let item = match label.strip_prefix(':') {
+            Some(ty) if !name.is_empty() => format!("{name}: {}", ty.trim()),
+            Some(ty) => ty.trim().to_string(),
+            None => label,
+        };
+        by_line.entry(line).or_default().push(item);
+    }
+    by_line
+        .into_iter()
+        .map(|(line, items)| editor::Annotation {
+            line,
+            text: items.join(", "),
+        })
+        .collect()
+}
+
 /// LSP の答えを、エディタが出す形にする。
 pub(crate) fn signature_info(help: lsp_types::SignatureHelp) -> Option<editor::SignatureInfo> {
     let count = help.signatures.len();
@@ -308,6 +398,43 @@ mod tests {
         assert_eq!(&info.label[info.active.clone().unwrap()], "b: i32");
         assert_eq!(info.doc.as_deref(), Some("足す。"));
         assert_eq!(info.count, 1);
+    }
+
+    #[test]
+    fn inlay_hints_become_line_annotations() {
+        let text = Rope::from("let p = f(1);\nlet q = g();");
+        let hint = |line, character, label: &str, kind| lsp_types::InlayHint {
+            position: Position::new(line, character),
+            label: lsp_types::InlayHintLabel::String(label.into()),
+            kind,
+            text_edits: None,
+            tooltip: None,
+            padding_left: None,
+            padding_right: None,
+            data: None,
+        };
+        let out = inlay_annotations(
+            &text,
+            vec![
+                hint(0, 5, ": Point", Some(lsp_types::InlayHintKind::TYPE)),
+                hint(0, 10, "a:", Some(lsp_types::InlayHintKind::PARAMETER)),
+                hint(1, 5, ": u8", Some(lsp_types::InlayHintKind::TYPE)),
+            ],
+            true,
+        );
+        assert_eq!(
+            out,
+            vec![
+                editor::Annotation {
+                    line: 0,
+                    text: "p: Point".into()
+                },
+                editor::Annotation {
+                    line: 1,
+                    text: "q: u8".into()
+                },
+            ]
+        );
     }
 
     #[test]

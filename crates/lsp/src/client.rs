@@ -264,6 +264,7 @@ fn client_capabilities() -> ClientCapabilities {
             "rename": { "prepareSupport": false },
             "formatting": {},
             "selectionRange": {},
+            "inlayHint": {},
             "signatureHelp": {
                 "signatureInformation": {
                     "documentationFormat": ["plaintext", "markdown"],

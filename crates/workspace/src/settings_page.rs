@@ -187,6 +187,7 @@ const ITEMS: &[Item] = &[
     item(C::Editor, "editor.format_on_save", SW),
     item(C::Editor, "editor.hover", SW),
     item(C::Editor, "editor.semantic_highlighting", SW),
+    item(C::Editor, "editor.inlay_hints", SW),
     item(
         C::Editor,
         "editor.multi_cursor_modifier",

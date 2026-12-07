@@ -2,8 +2,10 @@
 
 mod bookmarks;
 pub use bookmarks::{ClearBookmarks, NextBookmark, PreviousBookmark, ToggleBookmark};
+mod annotations;
 mod brackets;
 mod signature;
+pub use annotations::Annotation;
 pub use brackets::{ExpandSelection, JumpToBracket, SelectToBracket, SelectionRanges, ShrinkSelection};
 pub use signature::{HideSignatureHelp, ShowSignatureHelp, SignatureHelp, SignatureInfo};
 mod coedit;
@@ -191,6 +193,8 @@ pub struct EditorPanel {
     bookmarks: bookmarks::Bookmarks,
     /// 引数のヒント。
     signature: signature::SignatureState,
+    /// 行の横の注釈（インレイヒントなど）。
+    annotations: annotations::Annotations,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -309,6 +313,7 @@ impl EditorPanel {
             selection_stack: Vec::new(),
             bookmarks: Default::default(),
             signature: Default::default(),
+            annotations: Default::default(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);

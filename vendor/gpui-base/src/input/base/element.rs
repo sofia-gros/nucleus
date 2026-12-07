@@ -1856,6 +1856,43 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
     /// Returns (first_line, ghost_lines) where:
     /// - first_line: Shaped text for the first line (goes after cursor on same line)
     /// - ghost_lines: Shaped lines for subsequent lines (shift content down)
+    /// Nucleus: shape the line-end annotations (`set_line_annotations`).
+    fn layout_line_annotations(
+        state: &InputBaseState<M>,
+        font_size: Pixels,
+        window: &mut Window,
+    ) -> Vec<(usize, ShapedLine)> {
+        if state.line_annotations.is_empty() {
+            return Vec::new();
+        }
+        let font = window.text_style().font();
+        state
+            .line_annotations
+            .iter()
+            .filter(|a| !a.text.is_empty())
+            .map(|a| {
+                let mut font = font.clone();
+                if a.italic {
+                    font.style = gpui::FontStyle::Italic;
+                }
+                let run = TextRun {
+                    len: a.text.len(),
+                    font,
+                    color: a.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                (
+                    a.line,
+                    window
+                        .text_system()
+                        .shape_line(a.text.clone(), font_size, &[run], None),
+                )
+            })
+            .collect()
+    }
+
     fn layout_inline_completion(
         state: &InputBaseState<M>,
         visible_range: &Range<usize>,
@@ -3335,6 +3372,8 @@ pub(super) struct PrepaintState {
     /// First line of inline completion (painted after cursor on same line)
     ghost_first_line: Option<ShapedLine>,
     ghost_lines_height: Pixels,
+    /// Nucleus: shaped line-end annotations (buffer line, text).
+    line_annotations: Vec<(usize, ShapedLine)>,
 }
 
 impl PrepaintState {
@@ -3876,6 +3915,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             window,
             cx,
         );
+        let line_annotations = Self::layout_line_annotations(state, text_size, window);
         let ghost_line_count = ghost_lines.len();
         let ghost_lines_height = ghost_line_count as f32 * line_height;
 
@@ -4219,6 +4259,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             ghost_first_line,
             ghost_lines,
             ghost_lines_height,
+            line_annotations,
         }
     }
 
@@ -4609,6 +4650,39 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             && !window.modifiers().alt
         {
             window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
+        }
+
+        // Nucleus: paint the line-end annotations, after the last character of each line.
+        if !prepaint.line_annotations.is_empty() {
+            let line_height = prepaint.last_layout.line_height;
+            let gap = line_height;
+            let origins: Vec<Option<Point<Pixels>>> = {
+                let state = self.state.read(cx);
+                let lines = state.text.lines_len();
+                prepaint
+                    .line_annotations
+                    .iter()
+                    .map(|(line, _)| {
+                        if *line >= lines || state.display_map.is_buffer_line_hidden(*line) {
+                            return None;
+                        }
+                        let end = state.text.line_end_offset(*line);
+                        state.range_to_bounds(&(end..end)).map(|b| b.origin)
+                    })
+                    .collect()
+            };
+            window.with_content_mask(text_mask, |window| {
+                let mut next_x: Option<(usize, Pixels)> = None;
+                for ((line, shaped), origin) in prepaint.line_annotations.iter().zip(origins) {
+                    let Some(origin) = origin else { continue };
+                    let x = match next_x {
+                        Some((l, x)) if l == *line => x,
+                        _ => origin.x + gap,
+                    };
+                    _ = shaped.paint(point(x, origin.y), line_height, text_align, None, window, cx);
+                    next_x = Some((*line, x + shaped.width + gap.half()));
+                }
+            });
         }
 
         // Paint inline completion first line suffix (after cursor on same line)

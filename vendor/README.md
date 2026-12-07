@@ -63,3 +63,7 @@ Linux でも VS Code と同じく、選択を広げる/狭めるに使う（単�
 （追加）gpui-base: `src/input/base/state.rs` に `selected_ranges`（複数のカーソルの選択をすべて返す）。
 `src/input/editor/mod.rs` に `EditorState::refresh_lsp`（編集を待たずに色の見本と意味の色分けを取り直す。言語サーバーに
 つながった直後に使う）。
+
+（追加）行の終わりの注釈: gpui-base の `src/input/base/state.rs` に `LineAnnotation`（行・文字・色・斜体）と
+`set_line_annotations`。`src/input/base/element.rs` の `layout_line_annotations` が prepaint で文字を整え、paint で
+各行の最後の文字の右に描く（同じ行に複数あれば並べる）。gpui-component の `src/input/mod.rs` で `LineAnnotation` も外へ出す。

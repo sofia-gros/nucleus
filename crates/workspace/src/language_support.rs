@@ -436,6 +436,14 @@ impl Workspace {
         // すでに届いている診断を表示する。
         // すでに届いている診断を表示し、拡張機能の補完・ホバーを言語サーバーのものに重ねる。
         self.ext_lang_attach(editor, cx);
+        // インレイヒント。サーバーが読み込み中だと空のことがあるので、少しあとにもう一度。
+        self.lsp_inlay_hints(&path, cx);
+        let later = path.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(5)).await;
+            this.update(cx, |this, cx| this.lsp_inlay_hints(&later, cx)).ok();
+        })
+        .detach();
     }
 
     /// 編集されたら、少し待ってから（まとめて）全文を送る。
@@ -450,7 +458,11 @@ impl Workspace {
                 for (path, doc) in this.lsp.docs.clone() {
                     if let Some(editor) = this.editors.get(&path).and_then(WeakEntity::upgrade) {
                         let text = editor.read(cx).state().read(cx).text().clone();
+                        let before = doc.synced.get();
                         doc.sync(&text);
+                        if doc.synced.get() != before {
+                            this.lsp_inlay_hints(&path, cx);
+                        }
                     }
                 }
             })

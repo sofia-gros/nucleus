@@ -467,6 +467,8 @@ pub struct InputBaseState<M: InputModeKind> {
     /// and the marks in it (buffer line, color, hollow).
     pub(super) breakpoint_gutter: bool,
     pub(super) breakpoint_marks: Vec<(usize, Hsla, bool)>,
+    /// Nucleus: dim text painted after the end of a line (`set_line_annotations`).
+    pub(super) line_annotations: Vec<LineAnnotation>,
     /// Nucleus: which whitespace to mark (`set_whitespace_mode`).
     pub(super) whitespace_mode: WhitespaceMode,
     /// Nucleus: indent guide colors and the rainbow indent (`set_indent_style`).
@@ -815,6 +817,17 @@ pub struct IndentStyle {
     pub fill: bool,
 }
 
+/// Nucleus: text painted after the end of a buffer line (inlay hints, blame, ...).
+/// Several on one line are painted in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineAnnotation {
+    /// The buffer line (0-based).
+    pub line: usize,
+    pub text: SharedString,
+    pub color: Hsla,
+    pub italic: bool,
+}
+
 /// Nucleus: a click in the breakpoint column (`set_breakpoint_gutter`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GutterClickEvent {
@@ -1076,6 +1089,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             remote_carets: Vec::new(),
             breakpoint_gutter: false,
             breakpoint_marks: Vec::new(),
+            line_annotations: Vec::new(),
             whitespace_mode: WhitespaceMode::None,
             indent_style: IndentStyle::default(),
             bracket_colors: Vec::new(),
@@ -1677,6 +1691,14 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Nucleus: the breakpoint marks (buffer line, color, hollow: a ring for a disabled
     /// or unverified breakpoint).
+    /// Nucleus: replace the text painted after line ends.
+    pub fn set_line_annotations(&mut self, annotations: Vec<LineAnnotation>, cx: &mut Context<Self>) {
+        if self.line_annotations != annotations {
+            self.line_annotations = annotations;
+            cx.notify();
+        }
+    }
+
     pub fn set_breakpoint_marks(&mut self, marks: Vec<(usize, Hsla, bool)>, cx: &mut Context<Self>) {
         if self.breakpoint_marks != marks {
             self.breakpoint_marks = marks;
