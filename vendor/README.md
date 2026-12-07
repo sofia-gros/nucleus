@@ -59,3 +59,7 @@ gpui-component の `src/highlighter/input_adapter.rs` が tree-sitter の木か�
 
 （追加）gpui-base の `src/input/base/state.rs`: Linux の Alt+Shift+←/→（単語単位の選択）を外して macOS だけにした。
 Linux でも VS Code と同じく、選択を広げる/狭めるに使う（単語単位の選択は Ctrl+Shift+←/→ でできる）。
+
+（追加）gpui-base: `src/input/base/state.rs` に `selected_ranges`（複数のカーソルの選択をすべて返す）。
+`src/input/editor/mod.rs` に `EditorState::refresh_lsp`（編集を待たずに色の見本と意味の色分けを取り直す。言語サーバーに
+つながった直後に使う）。
