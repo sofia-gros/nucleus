@@ -311,6 +311,13 @@ impl EditorState {
         &mut self.extras.lsp
     }
 
+    /// Nucleus: ask the providers again (document colors, semantic tokens) without an edit,
+    /// e.g. right after they were attached.
+    pub fn refresh_lsp(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        let text = self.text().clone();
+        self.extras.lsp.update(&text, window, cx);
+    }
+
     /// Syntax context at `offset`, or `Code` when the language has no provider.
     pub(crate) fn syntax_context_at(&self, offset: usize) -> super::SyntaxContext {
         self.mode.syntax_context_at(&self.text, offset)

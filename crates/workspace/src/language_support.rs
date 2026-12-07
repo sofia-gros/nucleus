@@ -53,7 +53,7 @@ pub enum ServerStatus {
 /// 1つの文書と言語サーバーの同期状態。UI スレッドだけで使う。
 pub(crate) struct DocSync {
     pub(crate) server: Arc<LanguageServer>,
-    uri: Uri,
+    pub(crate) uri: Uri,
     editor_version: Rc<Cell<u64>>,
     synced: Cell<u64>,
     lsp_version: Cell<i32>,
@@ -366,6 +366,19 @@ impl Workspace {
         let has_hover = caps.hover_provider.is_some();
         let has_definition = caps.definition_provider.is_some();
         let has_code_actions = caps.code_action_provider.is_some();
+        let has_colors = caps.color_provider.is_some();
+        // 意味による色分けは、文書全体を取れるサーバーだけ（部品はいつも全体を頼む）。
+        let semantic_legend = match &caps.semantic_tokens_provider {
+            Some(lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(o)) => {
+                o.full.is_some().then(|| o.legend.clone())
+            }
+            Some(lsp_types::SemanticTokensServerCapabilities::SemanticTokensRegistrationOptions(o)) => o
+                .semantic_tokens_options
+                .full
+                .is_some()
+                .then(|| o.semantic_tokens_options.legend.clone()),
+            None => None,
+        };
         let ws_actions = cx.entity().downgrade();
         let ws = cx.entity().downgrade();
         let this_path = path.clone();
@@ -380,6 +393,16 @@ impl Workspace {
                 }
                 if has_hover {
                     lsp.hover_provider = Some(Rc::new(LspHover { doc: doc.clone() }));
+                }
+                if has_colors {
+                    lsp.document_color_provider = Some(Rc::new(crate::lsp_extra::LspColors { doc: doc.clone() }));
+                }
+                let has_semantic = semantic_legend.is_some();
+                if let Some(legend) = semantic_legend {
+                    lsp.semantic_tokens_provider = Some(Rc::new(crate::lsp_extra::LspSemanticTokens {
+                        doc: doc.clone(),
+                        legend,
+                    }));
                 }
                 // コードアクション（Ctrl+.）: 直し方の案を出して、選んだものを当てる。
                 if has_code_actions {
@@ -403,13 +426,16 @@ impl Workspace {
                             .is_ok()
                     }));
                 }
+                // 色の見本と意味による色分けは、編集を待たずにすぐ取りに行く。
+                if has_colors || has_semantic {
+                    s.refresh_lsp(window, cx);
+                }
                 cx.notify();
             });
         });
         // すでに届いている診断を表示する。
         // すでに届いている診断を表示し、拡張機能の補完・ホバーを言語サーバーのものに重ねる。
         self.ext_lang_attach(editor, cx);
-        let _ = window;
     }
 
     /// 編集されたら、少し待ってから（まとめて）全文を送る。

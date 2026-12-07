@@ -162,6 +162,8 @@ pub struct EditorSettings {
     pub format_on_save: bool,
     /// マウスを乗せたとき、言語サーバーの説明を出す。
     pub hover: bool,
+    /// 言語サーバーの意味による色分け（変数・引数・型などを、意味で色分けする）。
+    pub semantic_highlighting: bool,
     /// クリックでカーソルを足すときに押すキー（もう一方は定義へ移動）。
     pub multi_cursor_modifier: MultiCursorModifier,
 }
@@ -199,6 +201,7 @@ impl Default for EditorSettings {
             highlight_line_only_when_focused: false,
             format_on_save: false,
             hover: true,
+            semantic_highlighting: true,
             multi_cursor_modifier: MultiCursorModifier::Alt,
         }
     }

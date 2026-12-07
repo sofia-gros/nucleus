@@ -264,6 +264,15 @@ fn client_capabilities() -> ClientCapabilities {
             "rename": { "prepareSupport": false },
             "formatting": {},
             "selectionRange": {},
+            "colorProvider": {},
+            "semanticTokens": {
+                "requests": { "full": true },
+                "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter",
+                    "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro",
+                    "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator"],
+                "tokenModifiers": [],
+                "formats": ["relative"]
+            },
             "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
             "codeAction": {
                 "codeActionLiteralSupport": {

@@ -49,8 +49,9 @@
 | インレイヒント | ❌ |
 | CodeLens | ❌ |
 | 呼び出しの階層・型の階層 | ❌ |
-| 意味による色分け（semantic tokens） | ❌ |
-| 色の見本とカラーピッカー（document colors） | ❌ |
+| 意味による色分け（semantic tokens） | ✅ |
+| 色の見本（document colors） | ✅ |
+| カラーピッカー（色を選んで書き換える） | ❌ |
 
 ### 1.4 画面
 

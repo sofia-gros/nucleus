@@ -38,6 +38,7 @@ mod grammars;
 mod keymap;
 mod language_support;
 mod lsp_actions;
+mod lsp_extra;
 mod menus;
 mod navigation;
 pub use navigation::{NavigateBack, NavigateForward};
