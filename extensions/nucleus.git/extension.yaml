@@ -1,12 +1,12 @@
 # 公式の Git Extension（ソースは extensions-src/git）。ui@1 で右ドックにビューを置く。
 id: nucleus.git
 name: Git
-version: 1.2.0
+version: 1.3.0
 publisher: nucleus
-description: Source control with git — changes, staging, commits and line blame.
+description: Source control with git — changes, staging, commits, branches and line blame.
 api: { core: 1, ui: 1 }
 permissions:
-  ui: [panel.right, tab, tree.decorate]
+  ui: [panel.right, tab, tree.decorate, statusbar, dialog]
   editor: [decorate]
   process: [git]
 contributes:
@@ -18,5 +18,7 @@ contributes:
     - { id: git.refresh, title: "Git: Refresh" }
     - { id: git.stage-all, title: "Git: Stage All Changes" }
     - { id: git.commit, title: "Git: Commit Staged Changes" }
+    - { id: git.checkout, title: "Git: Checkout to…" }
+    - { id: git.create-branch, title: "Git: Create Branch…" }
     - { id: git.toggle-blame, title: "Git: Toggle Line Blame" }
 main: git.wasm

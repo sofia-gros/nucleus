@@ -231,6 +231,7 @@ impl Workspace {
                 let pick = crate::palette::Pick {
                     items,
                     placeholder: cx.t("core.debug.choose-config").to_string(),
+                    input: None,
                     reply: Some(tx),
                 };
                 self.open_pick(pick, window, cx);

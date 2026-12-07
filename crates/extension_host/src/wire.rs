@@ -208,6 +208,9 @@ pub enum Ask {
         extension: String,
         placeholder: String,
         items: Vec<Choice>,
+        /// 1.8.0: 文字を打ってもらう欄（input-box）の説明。
+        #[serde(default)]
+        input: Option<String>,
     },
     /// 1.6.0
     OpenFolder {

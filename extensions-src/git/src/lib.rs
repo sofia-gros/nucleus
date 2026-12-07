@@ -12,6 +12,7 @@ use nucleus_extension_api::{
 };
 
 mod blame;
+mod branches;
 mod status;
 
 use status::{Entry, Status};
@@ -27,6 +28,8 @@ struct State {
     active: Option<String>,
     /// 行ごとの Blame を出すか（コマンド「Git: Toggle Line Blame」で切り替える）。
     blame_off: bool,
+    /// 「Create new branch from…」で選んだ元（名前を聞いているあいだ）。
+    branch_from: Option<String>,
 }
 
 thread_local! {
@@ -63,7 +66,133 @@ fn refresh() {
         })
     };
     decorate(&status);
+    show_branch(&status);
     with(|s| s.status = Some(status));
+}
+
+/// ステータスバーに、いまのブランチ（と Push / Pull を待つコミットの数）を出す。押すと切り替えの一覧。
+fn show_branch(status: &Result<Status, String>) {
+    let Ok(st) = status else {
+        host::set_status(&[]);
+        return;
+    };
+    let mut text = st.branch.clone();
+    if st.behind > 0 {
+        text.push_str(&format!(" ↓{}", st.behind));
+    }
+    if st.ahead > 0 {
+        text.push_str(&format!(" ↑{}", st.ahead));
+    }
+    host::set_status(&[host::StatusItem {
+        key: "branch".into(),
+        text,
+        tooltip: Some("Checkout Branch…".into()),
+        icon: Some("git-branch".into()),
+    }]);
+}
+
+/// ブランチを選ぶ一覧を出す。
+fn pick_branch() -> Result<(), String> {
+    let out = git(&[
+        "for-each-ref",
+        branches::FORMAT,
+        "--sort=-committerdate",
+        "refs/heads",
+        "refs/remotes",
+    ])?;
+    let list = branches::parse(&out);
+    let mut items = vec![
+        item("new", "Create new branch…", None, "plus"),
+        item("new-from", "Create new branch from…", None, "plus"),
+    ];
+    for b in &list {
+        let label = if b.current {
+            format!("{} (current)", b.name)
+        } else {
+            b.name.clone()
+        };
+        let key = if b.remote {
+            format!("remote:{}", b.name)
+        } else {
+            format!("local:{}", b.name)
+        };
+        let icon = if b.remote { "cloud" } else { "git-branch" };
+        items.push(item(&key, &label, Some(&b.detail), icon));
+    }
+    with(|s| s.branch_from = None);
+    host::quick_pick("branch", "Select a branch to checkout", &items);
+    Ok(())
+}
+
+fn item(key: &str, label: &str, detail: Option<&str>, icon: &str) -> host::Choice {
+    host::Choice {
+        key: key.into(),
+        label: label.into(),
+        detail: detail.filter(|d| !d.is_empty()).map(Into::into),
+        icon: Some(icon.into()),
+    }
+}
+
+/// 選ばれたブランチに切り替える・作る。
+fn on_branch_picked(key: &str) -> Result<(), String> {
+    let r = if key == "new" {
+        host::input_box(
+            "new-branch",
+            "Branch name",
+            "Press Enter to create and checkout the new branch.",
+        );
+        return Ok(());
+    } else if key == "new-from" {
+        // どこから作るかを選んでから、名前を聞く。
+        with(|s| s.branch_from = Some(String::new()));
+        let out = git(&[
+            "for-each-ref",
+            branches::FORMAT,
+            "--sort=-committerdate",
+            "refs/heads",
+            "refs/remotes",
+        ])?;
+        let items: Vec<_> = branches::parse(&out)
+            .into_iter()
+            .map(|b| {
+                item(
+                    &b.name,
+                    &b.name,
+                    Some(&b.detail),
+                    if b.remote { "cloud" } else { "git-branch" },
+                )
+            })
+            .collect();
+        host::quick_pick("branch-from", "Select a ref to create the branch from", &items);
+        return Ok(());
+    } else if let Some(name) = key.strip_prefix("local:") {
+        git(&["switch", "-q", name])
+    } else if let Some(name) = key.strip_prefix("remote:") {
+        let local = branches::local_name(name);
+        // 同じ名前のローカルのブランチがあれば、それに切り替える。
+        if git(&["rev-parse", "--verify", "-q", &format!("refs/heads/{local}")]).is_ok() {
+            git(&["switch", "-q", local])
+        } else {
+            git(&["switch", "-q", "-c", local, "--track", name])
+        }
+    } else {
+        return Ok(());
+    };
+    notify_err(r);
+    refresh();
+    Ok(())
+}
+
+/// 新しいブランチを作って切り替える。
+fn create_branch(name: &str) {
+    let name = name.trim();
+    let from = with(|s| s.branch_from.take()).filter(|f| !f.is_empty());
+    let mut args = vec!["switch", "-q", "-c", name];
+    if let Some(from) = from.as_deref() {
+        args.push(from);
+    }
+    notify_err(git(&args));
+    refresh();
 }
 
 /// プロジェクトツリーに変更の印を付ける（API 1.3.0）。
@@ -196,6 +325,8 @@ impl Extension for Git {
                 refresh();
             }
             "git.commit" => commit()?,
+            "git.checkout" => pick_branch()?,
+            "git.create-branch" => on_branch_picked("new")?,
             "git.toggle-blame" => {
                 with(|s| s.blame_off = !s.blame_off);
                 show_blame();
@@ -225,6 +356,17 @@ impl Extension for Git {
                 with(|s| s.active = Some(path));
                 show_blame();
             }
+            ("branch", UiEvent::Click) if _view == "$status" => pick_branch()?,
+            ("branch", UiEvent::Submit(k)) if _view == "$quickpick" => on_branch_picked(&k)?,
+            ("branch-from", UiEvent::Submit(from)) if _view == "$quickpick" => {
+                with(|s| s.branch_from = Some(from.clone()));
+                host::input_box(
+                    "new-branch",
+                    "Branch name",
+                    &format!("Create and checkout a new branch from {from}."),
+                );
+            }
+            ("new-branch", UiEvent::Submit(name)) if _view == "$inputbox" => create_branch(&name),
             ("message", UiEvent::Change(text)) => with(|s| s.message = text),
             ("stage-hunk", UiEvent::Submit(patch)) => {
                 let out = host::run_process_input("git", &["apply".into(), "--cached".into(), "-".into()], &patch)?;

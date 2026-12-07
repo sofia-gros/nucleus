@@ -187,6 +187,7 @@ impl Extensions {
                 extension,
                 placeholder,
                 items,
+                input,
                 reply,
             } => {
                 wait(on(reply, |a| match a {
@@ -197,6 +198,7 @@ impl Extensions {
                     extension,
                     placeholder,
                     items,
+                    input,
                 }
             }
             UiRequest::OpenFolder { path } => Ask::OpenFolder {

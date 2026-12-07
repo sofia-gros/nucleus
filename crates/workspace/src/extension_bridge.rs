@@ -305,12 +305,14 @@ impl Workspace {
             UiRequest::QuickPick {
                 placeholder,
                 items,
+                input,
                 reply,
                 ..
             } => self.open_pick(
                 crate::palette::Pick {
                     items,
                     placeholder,
+                    input,
                     reply: Some(reply),
                 },
                 window,

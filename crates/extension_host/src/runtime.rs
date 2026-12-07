@@ -1273,30 +1273,12 @@ impl host::Host for State {
     }
 
     fn quick_pick(&mut self, key: String, placeholder: String, items: Vec<host::Choice>) {
-        if self.require("ui", "dialog").is_err() {
-            return;
-        }
-        let (tx, rx) = oneshot::channel();
         let items = items.into_iter().take(5000).map(convert::choice).collect();
-        if self
-            .host
-            .ui
-            .unbounded_send(UiRequest::QuickPick {
-                extension: self.manifest.id.clone(),
-                placeholder,
-                items,
-                reply: tx,
-            })
-            .is_err()
-        {
-            return;
-        }
-        let calls = self.calls.clone();
-        let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
-            if let Ok(Some(choice)) = futures::executor::block_on(rx) {
-                send_self(&calls, "$quickpick".into(), key, ui::UiEvent::Submit(choice));
-            }
-        });
+        self.ask_pick("$quickpick", key, placeholder, items, None);
+    }
+
+    fn input_box(&mut self, key: String, placeholder: String, prompt: String) {
+        self.ask_pick("$inputbox", key, placeholder, Vec::new(), Some(prompt));
     }
 
     fn open_folder(&mut self, path: String) -> Result<(), String> {
@@ -1566,6 +1548,42 @@ fn send_self(calls: &TimerSender, view: String, key: String, event: ui::UiEvent)
 }
 
 impl State {
+    /// 候補から選ぶ・文字を打ってもらう画面を出し、答えを `view` の `key` で返す（`ui: [dialog]`）。
+    fn ask_pick(
+        &mut self,
+        view: &str,
+        key: String,
+        placeholder: String,
+        items: Vec<ui::Choice>,
+        input: Option<String>,
+    ) {
+        if self.require("ui", "dialog").is_err() {
+            return;
+        }
+        let (tx, rx) = oneshot::channel();
+        if self
+            .host
+            .ui
+            .unbounded_send(UiRequest::QuickPick {
+                extension: self.manifest.id.clone(),
+                placeholder,
+                items,
+                input,
+                reply: tx,
+            })
+            .is_err()
+        {
+            return;
+        }
+        let calls = self.calls.clone();
+        let view = view.to_string();
+        let _ = std::thread::Builder::new().name("ext-pick".into()).spawn(move || {
+            if let Ok(Some(choice)) = futures::executor::block_on(rx) {
+                send_self(&calls, view, key, ui::UiEvent::Submit(choice));
+            }
+        });
+    }
+
     fn check_command(&self, command: &str) -> Result<(), String> {
         if command.contains('/') || command.contains('\\') {
             return Err("コマンドは名前で指定する（パス不可）".into());

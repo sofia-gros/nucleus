@@ -102,6 +102,8 @@ pub enum UiRequest {
         extension: String,
         placeholder: String,
         items: Vec<crate::ui::Choice>,
+        /// Some なら、候補ではなく打った文字を返す欄（1.8.0 の input-box）。中身は欄の下の説明。
+        input: Option<String>,
         reply: oneshot::Sender<Option<String>>,
     },
     /// フォルダを開く（1.6.0、確かめ済みの絶対パス）。

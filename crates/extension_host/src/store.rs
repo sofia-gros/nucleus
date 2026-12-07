@@ -592,10 +592,12 @@ fn forward(
             extension,
             placeholder,
             items,
+            input,
         } => UiRequest::QuickPick {
             extension,
             placeholder,
             items,
+            input,
             reply: answer(ask, client, Answer::Picked, None, waiting),
         },
         Ask::OpenFolder { path } => UiRequest::OpenFolder { path: path.into() },

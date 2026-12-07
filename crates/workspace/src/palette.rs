@@ -155,6 +155,8 @@ pub enum PaletteKind {
 pub struct Pick {
     pub items: Vec<extension_host::ui::Choice>,
     pub placeholder: String,
+    /// Some なら、候補ではなく打った文字を返す欄（1.8.0 の input-box）。中身は説明。
+    pub input: Option<String>,
     pub reply: Option<futures::channel::oneshot::Sender<Option<String>>>,
 }
 
@@ -274,6 +276,24 @@ impl Workspace {
                 } else {
                     finder::fuzzy_top(&labels, &query, MAX_RESULTS)
                 };
+                cx.notify();
+            }
+            PaletteKind::Pick if palette.pick.as_ref().is_some_and(|p| p.input.is_some()) => {
+                // 文字を打ってもらう欄: 打った文字を 1 つの候補にする（Enter で確定）。
+                if let Some(pick) = palette.pick.as_mut() {
+                    let text = query.trim().to_string();
+                    pick.items = if text.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![extension_host::ui::Choice {
+                            key: text.clone(),
+                            label: text,
+                            detail: pick.input.clone(),
+                            icon: Some("corner-down-left".into()),
+                        }]
+                    };
+                    palette.matches = (0..pick.items.len()).collect();
+                }
                 cx.notify();
             }
             PaletteKind::Pick => {
@@ -511,7 +531,11 @@ impl Workspace {
             (PaletteKind::Files, true, true) => "core.palette.indexing",
             _ => "core.palette.no-results",
         };
-        let empty: SharedString = cx.t(empty_key);
+        let empty: SharedString = match p.pick.as_ref().and_then(|p| p.input.clone()) {
+            // 文字を打ってもらう欄で、まだ何も打っていない: 説明を出す。
+            Some(prompt) if p.kind == PaletteKind::Pick => prompt.into(),
+            _ => cx.t(empty_key),
+        };
         let (ws1, ws2, ws3) = (ws.clone(), ws.clone(), ws);
         let palette_id = p.id;
         let command = Command::new(&p.state)
