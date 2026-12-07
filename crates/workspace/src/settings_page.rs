@@ -185,6 +185,7 @@ const ITEMS: &[Item] = &[
     item(C::Editor, "editor.cursor_blinking", Control::Enum(&["blink", "solid"])),
     item(C::Editor, "editor.highlight_line_only_when_focused", SW),
     item(C::Editor, "editor.format_on_save", SW),
+    item(C::Editor, "editor.default_formatter", Control::Text { optional: true }),
     item(C::Editor, "editor.hover", SW),
     item(C::Editor, "editor.semantic_highlighting", SW),
     item(C::Editor, "editor.inlay_hints", SW),

@@ -89,6 +89,9 @@ pub struct Contributes {
     /// 言語サーバーの起動方法（`language` 権限の `servers`）。
     #[serde(default)]
     pub language_servers: Vec<LanguageServerContribution>,
+    /// 言語サーバー以外の整形（Prettier・Black など。`language: [formatters]` と `process: [<コマンド>]`）。
+    #[serde(default)]
+    pub formatters: Vec<FormatterContribution>,
     /// デバッグアダプターの起動方法と、最初の起動構成（`debug: [adapters]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub debuggers: Vec<DebuggerContribution>,
@@ -388,6 +391,9 @@ impl Manifest {
         if !c.language_servers.is_empty() {
             out.push("language-server");
         }
+        if !c.formatters.is_empty() {
+            out.push("formatter");
+        }
         if !c.snippets.is_empty() {
             out.push("snippets");
         }
@@ -672,6 +678,29 @@ pub struct LanguageServerContribution {
     /// サーバーが見つからないときに利用者に見せる入れ方（コマンドか URL。1.2.1 から）。
     #[serde(default)]
     pub install: Option<String>,
+}
+
+/// 整形のコマンド。ファイルの中身を標準入力に渡し、標準出力を整形した中身として受け取る。
+/// `args` の `${path}` はファイルの絶対パス、`${relative_path}` はプロジェクトのフォルダからのパスになる。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormatterContribution {
+    /// 設定 `editor.default_formatter` で選ぶ名前（例: `prettier`）。
+    pub name: String,
+    /// 対象の言語名（`languages` の `name`）。
+    pub languages: Vec<String>,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// どれかがプロジェクトのフォルダの頭にあるときだけ使う（例: `.prettierrc`）。空なら条件なし。
+    #[serde(default)]
+    pub when_root_has: Vec<String>,
+}
+
+impl FormatterContribution {
+    pub fn applies(&self, has: impl Fn(&str) -> bool) -> bool {
+        self.when_root_has.is_empty() || self.when_root_has.iter().any(|f| has(f))
+    }
 }
 
 impl LanguageServerContribution {
@@ -1032,6 +1061,13 @@ impl Manifest {
             &mut errors,
         );
         need(
+            !self.contributes.formatters.is_empty(),
+            "language",
+            "formatters",
+            "contributes.formatters",
+            &mut errors,
+        );
+        need(
             !self.contributes.snippets.is_empty(),
             "language",
             "snippets",
@@ -1130,6 +1166,14 @@ impl Manifest {
                         d.command, d.command
                     ));
                 }
+            }
+        }
+        for f in &self.contributes.formatters {
+            if !self.has("process", &f.command) {
+                errors.push(format!(
+                    "整形のコマンド `{}` を動かすには `process: [{}]` の権限が必要",
+                    f.command, f.command
+                ));
             }
         }
         if self.has("language", "servers") {

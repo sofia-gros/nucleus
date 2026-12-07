@@ -46,6 +46,7 @@ enum View {
 const GROUPS: &[(&str, &str)] = &[
     ("language", "core.extensions.group-language"),
     ("language-server", "core.extensions.group-language-server"),
+    ("formatter", "core.extensions.group-formatter"),
     ("snippets", "core.extensions.group-snippets"),
     ("debugger", "core.extensions.group-debugger"),
     ("ai", "core.extensions.group-ai"),

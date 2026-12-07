@@ -219,6 +219,7 @@ core-extensions-view-grid = グリッド表示
 core-extensions-group-all = すべて
 core-extensions-group-language = 言語
 core-extensions-group-language-server = 言語サーバー
+core-extensions-group-formatter = 整形
 core-extensions-group-snippets = スニペット
 core-extensions-group-debugger = デバッガー
 core-extensions-group-ai = AI
@@ -720,3 +721,8 @@ core-trust-trust-parent = 親フォルダ { $folder } ごと信頼する
 core-trust-restricted = 制限モードで見る
 core-trust-status = 制限モード
 core-trust-blocked = 制限モードのため使えません。ステータスバーの「制限モード」から、このフォルダを信頼できます。
+
+# 整形
+core-settings-item-editor-default-formatter = 使う整形
+core-settings-item-editor-default-formatter-description = 「lsp」なら言語サーバー、ほかは拡張機能の整形の名前（例: prettier）。空なら、言語サーバー、なければ拡張機能の整形を使います。言語ごとに変えるときは "[javascript]" のように書きます。
+core-format-not-available = このファイルを整形できるものがありません。言語サーバーか、整形の拡張機能を入れてください。

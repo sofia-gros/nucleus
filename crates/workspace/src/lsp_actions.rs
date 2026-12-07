@@ -164,8 +164,12 @@ impl Workspace {
     pub(crate) fn format_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else { return };
         let path = editor.read(cx).path().to_path_buf();
-        let Some(task) = self.lsp_format(&path, cx) else {
-            let msg = cx.t("core.lsp.not-available");
+        let Some(task) = self.format_task(&path, cx) else {
+            let msg = if self.trusted() {
+                cx.t("core.format.not-available")
+            } else {
+                cx.t("core.trust.blocked")
+            };
             window.push_notification(Notification::info(msg), cx);
             return;
         };

@@ -160,6 +160,9 @@ pub struct EditorSettings {
     pub highlight_line_only_when_focused: bool,
     /// 保存するとき、言語サーバーで整形する。
     pub format_on_save: bool,
+    /// 使う整形: `"lsp"` なら言語サーバー、ほかは拡張機能の整形の名前（例: `"prettier"`）。
+    /// null なら、言語サーバー → 拡張機能の整形の順に、使えるものを使う。
+    pub default_formatter: Option<String>,
     /// マウスを乗せたとき、言語サーバーの説明を出す。
     pub hover: bool,
     /// 言語サーバーの意味による色分け（変数・引数・型などを、意味で色分けする）。
@@ -208,6 +211,7 @@ impl Default for EditorSettings {
             cursor_blinking: CursorBlinking::Blink,
             highlight_line_only_when_focused: false,
             format_on_save: false,
+            default_formatter: None,
             hover: true,
             semantic_highlighting: true,
             inlay_hints: true,

@@ -254,6 +254,7 @@ core-extensions-view-grid = Grid view
 core-extensions-group-all = All
 core-extensions-group-language = Languages
 core-extensions-group-language-server = Language servers
+core-extensions-group-formatter = Formatters
 core-extensions-group-snippets = Snippets
 core-extensions-group-debugger = Debuggers
 core-extensions-group-ai = AI agents
@@ -755,3 +756,8 @@ core-trust-trust-parent = Trust the Parent Folder { $folder }
 core-trust-restricted = Browse in Restricted Mode
 core-trust-status = Restricted Mode
 core-trust-blocked = Not available in Restricted Mode. Click "Restricted Mode" in the status bar to trust this folder.
+
+# 整形
+core-settings-item-editor-default-formatter = Default Formatter
+core-settings-item-editor-default-formatter-description = "lsp" for the language server, or the name of a formatter from an extension (such as prettier). Empty: the language server, or else an extension's formatter. Use "[javascript]" and so on to choose per language.
+core-format-not-available = Nothing can format this file. Install a language server or a formatter extension.

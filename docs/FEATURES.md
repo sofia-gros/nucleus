@@ -22,7 +22,7 @@
 | 選択を広げる・狭める（文法の単位） | JetBrains・Helix・Zed | ✅ | LSP の `selectionRange`（無ければ括弧と引用符） |
 | 行の並べ替え・重複の削除・大文字/小文字・行を結合 | VS Code・Sublime | ✅ | |
 | 保存時の整形・自動保存・改行コード・文字コード | どれも | ✅ | 言語サーバー |
-| 言語サーバー以外の整形（Prettier など） | VS Code | ❌ | `contributes.formatters` |
+| 言語サーバー以外の整形（Prettier など） | VS Code | ✅ | `contributes.formatters` |
 | 折りたたみ | どれも | ✅ | |
 | キーの記録と繰り返し（マクロ） | Vim・Emacs・JetBrains | ❌ | |
 | 大きなファイルを軽く開く | Sublime・Zed | △ | |

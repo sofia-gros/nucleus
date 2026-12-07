@@ -33,6 +33,7 @@ mod extension_bridge;
 mod extension_view;
 mod extensions_page;
 mod finder;
+mod formatters;
 #[cfg(not(target_family = "wasm"))]
 mod grammars;
 mod keymap;
@@ -611,7 +612,7 @@ impl Workspace {
         // 保存の前の整形（editor.format_on_save）は、このワークスペースの言語サーバーに頼む。
         let weak = cx.entity().downgrade();
         cx.set_global(editor::FormatOnSave(std::rc::Rc::new(move |path, cx| {
-            weak.upgrade()?.read(cx).lsp_format(path, cx)
+            weak.upgrade()?.read(cx).format_task(path, cx)
         })));
         let weak = cx.entity().downgrade();
         let weak_sig = cx.entity().downgrade();
