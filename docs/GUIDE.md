@@ -37,6 +37,8 @@
 | 閉じたタブを開き直す / すべてのタブを閉じる | Ctrl+Shift+T / Ctrl+K Ctrl+W |
 | 次のタブ / 前のタブ | Ctrl+Tab / Ctrl+Shift+Tab |
 | AI パネル | Ctrl+Alt+I |
+| 対応する括弧へ移動 | Ctrl+Shift+\\ |
+| 選択を広げる / 狭める | Shift+Alt+→ / Shift+Alt+← |
 
 キーの割り当ては、コマンドパレットの「キーの割り当てを開く」で開く `keybindings.json` で変えられます。
 

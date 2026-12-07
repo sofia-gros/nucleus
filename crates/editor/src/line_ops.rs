@@ -1,17 +1,181 @@
-//! 行の操作: 上下に動かす・複製・削除・コメントの切り替え（VS Code と同じキー）。
+//! 行の操作: 上下に動かす・複製・削除・コメントの切り替え（VS Code と同じキー）、
+//! 並べ替え・重複の削除・行の結合、大文字/小文字の変換。
 //!
 //! どれも選んでいる行（選んでいなければカーソルの行）に対して行い、元に戻すで 1 回で戻せる。
 
 use std::ops::Range;
 
-use gpui_kit::{Context, Window, actions};
+use gpui_kit::{Context, Window, actions, component::input::RopeExt as _};
 
 use crate::EditorPanel;
 
 actions!(
     editor,
-    [MoveLineUp, MoveLineDown, DuplicateLine, DeleteLine, ToggleComment]
+    [
+        MoveLineUp,
+        MoveLineDown,
+        DuplicateLine,
+        DeleteLine,
+        ToggleComment,
+        SortLinesAscending,
+        SortLinesDescending,
+        DeleteDuplicateLines,
+        JoinLines,
+        TransformToUppercase,
+        TransformToLowercase,
+        TransformToTitleCase
+    ]
 );
+
+/// 並べ替え・重複の削除をする行の範囲: 2 行以上を選んでいればその行、そうでなければ全部の行（VS Code と同じ）。
+fn lines_for_sort(text: &str, sel: Range<usize>) -> Range<usize> {
+    let block = line_block(text, sel);
+    if text[block.clone()].trim_end_matches('\n').contains('\n') {
+        block
+    } else {
+        0..text.len()
+    }
+}
+
+/// 行の並び（最後の改行は外して返し、付いていたかも返す）。
+fn split_lines(chunk: &str) -> (Vec<&str>, bool) {
+    let trailing = chunk.ends_with('\n');
+    let body = chunk.strip_suffix('\n').unwrap_or(chunk);
+    (body.split('\n').collect(), trailing)
+}
+
+fn join_back(lines: Vec<&str>, trailing: bool) -> String {
+    let mut out = lines.join("\n");
+    if trailing {
+        out.push('\n');
+    }
+    out
+}
+
+/// 行を並べ替える（`descending` で逆順）。数字は数として比べる（"file2" < "file10"）。変わらなければ None。
+pub(crate) fn sort_lines(text: &str, sel: Range<usize>, descending: bool) -> Option<(Range<usize>, String)> {
+    let range = lines_for_sort(text, sel);
+    let (mut lines, trailing) = split_lines(&text[range.clone()]);
+    lines.sort_by(|a, b| natural_cmp(a.trim_end_matches('\r'), b.trim_end_matches('\r')));
+    if descending {
+        lines.reverse();
+    }
+    let new = join_back(lines, trailing);
+    (new != text[range.clone()]).then_some((range, new))
+}
+
+/// 同じ行の 2 つ目からを消す（最初に出た順は保つ）。変わらなければ None。
+pub(crate) fn delete_duplicate_lines(text: &str, sel: Range<usize>) -> Option<(Range<usize>, String)> {
+    let range = lines_for_sort(text, sel);
+    let (lines, trailing) = split_lines(&text[range.clone()]);
+    let mut seen = std::collections::HashSet::new();
+    let kept: Vec<&str> = lines
+        .into_iter()
+        .filter(|l| seen.insert(l.trim_end_matches('\r')))
+        .collect();
+    let new = join_back(kept, trailing);
+    (new != text[range.clone()]).then_some((range, new))
+}
+
+/// 選んだ行（1 行だけなら次の行と）を 1 行につなげる。つなぎ目は空白 1 つ（次の行の頭の空白は消す）。
+pub(crate) fn join_lines(text: &str, sel: Range<usize>) -> Option<(Range<usize>, String)> {
+    let block = line_block(text, sel);
+    let body_end = if text[..block.end].ends_with('\n') {
+        block.end - 1
+    } else {
+        block.end
+    };
+    let mut end = body_end;
+    if !text[block.start..body_end].contains('\n') {
+        // 1 行だけ: 次の行までつなぐ。
+        if body_end >= text.len() {
+            return None;
+        }
+        end = text[body_end + 1..].find('\n').map_or(text.len(), |i| body_end + 1 + i);
+    }
+    let chunk = &text[block.start..end];
+    let mut out = String::new();
+    for (i, line) in chunk.split('\n').enumerate() {
+        let line = line.trim_end_matches('\r');
+        if i == 0 {
+            out.push_str(line.trim_end());
+            continue;
+        }
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(line);
+    }
+    Some((block.start..end, out))
+}
+
+/// 数字の並びを数として比べる。
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (mut a, mut b) = (a, b);
+    loop {
+        match (a.chars().next(), b.chars().next()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let na = a.len() - a.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+                let nb = b.len() - b.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+                let (da, db) = (a[..na].trim_start_matches('0'), b[..nb].trim_start_matches('0'));
+                let o = da.len().cmp(&db.len()).then_with(|| da.cmp(db));
+                if o != Ordering::Equal {
+                    return o;
+                }
+                a = &a[na..];
+                b = &b[nb..];
+            }
+            (Some(x), Some(y)) => {
+                let o = x.to_lowercase().cmp(y.to_lowercase()).then(x.cmp(&y));
+                if o != Ordering::Equal {
+                    return o;
+                }
+                a = &a[x.len_utf8()..];
+                b = &b[y.len_utf8()..];
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Case {
+    Upper,
+    Lower,
+    Title,
+}
+
+pub(crate) fn transform_case(s: &str, case: Case) -> String {
+    match case {
+        Case::Upper => s.to_uppercase(),
+        Case::Lower => s.to_lowercase(),
+        Case::Title => {
+            let mut out = String::with_capacity(s.len());
+            let mut start = true;
+            for c in s.chars() {
+                if c.is_alphanumeric() {
+                    if start {
+                        out.extend(c.to_uppercase());
+                    } else {
+                        out.extend(c.to_lowercase());
+                    }
+                    start = false;
+                } else {
+                    out.push(c);
+                    start = c.is_whitespace() || c == '-' || c == '_';
+                }
+            }
+            out
+        }
+    }
+}
 
 /// `text` の中で、`range` が触れている行の全体（最後の改行まで含む）。
 pub(crate) fn line_block(text: &str, range: Range<usize>) -> Range<usize> {
@@ -148,6 +312,90 @@ impl EditorPanel {
         });
     }
 
+    /// 並べ替えなどの、範囲を 1 つ置き換える行の操作。カーソルは元の位置に戻す。
+    fn replace_one(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&str, Range<usize>) -> Option<(Range<usize>, String)>,
+    ) {
+        if self.readonly {
+            return;
+        }
+        let (text, sel) = {
+            let s = self.state.read(cx);
+            (s.value().to_string(), s.selected_range())
+        };
+        if let Some(edit) = f(&text, sel) {
+            self.apply_edits(vec![edit], window, cx);
+        }
+    }
+
+    pub(crate) fn sort_lines(&mut self, descending: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_one(window, cx, |t, s| sort_lines(t, s, descending));
+    }
+
+    pub(crate) fn delete_duplicate_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_one(window, cx, delete_duplicate_lines);
+    }
+
+    pub(crate) fn join_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_one(window, cx, join_lines);
+    }
+
+    /// 選んだ文字（選んでいないカーソルはその単語）の大文字/小文字を変える。カーソルが複数でも全部。
+    pub(crate) fn transform_case(&mut self, case: Case, window: &mut Window, cx: &mut Context<Self>) {
+        if self.readonly {
+            return;
+        }
+        let (rope, ranges) = {
+            let s = self.state.read(cx);
+            (s.text().clone(), s.selected_ranges())
+        };
+        let text = rope.to_string();
+        let ranges: Vec<Range<usize>> = ranges
+            .into_iter()
+            .filter_map(|r| {
+                if r.is_empty() {
+                    rope.word_range(r.start)
+                } else {
+                    Some(r)
+                }
+            })
+            .collect();
+        let mut edits: Vec<(Range<usize>, String)> = ranges
+            .iter()
+            .filter_map(|r| {
+                let new = transform_case(&text[r.clone()], case);
+                (new != text[r.clone()]).then(|| (r.clone(), new))
+            })
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        // 後ろから置き換えると、前の範囲はずれない。
+        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+        let mut after: Vec<Range<usize>> = Vec::new();
+        let mut shift: isize = 0;
+        for r in &ranges {
+            let new_len = edits.iter().find(|(e, _)| e == r).map_or(r.len(), |(_, t)| t.len());
+            let start = (r.start as isize + shift) as usize;
+            after.push(start..start + new_len);
+            shift += new_len as isize - r.len() as isize;
+        }
+        self.apply_edits(edits, window, cx);
+        // 変えた文字を選んだままにする。
+        self.state.update(cx, |s, cx| {
+            for (i, r) in after.into_iter().enumerate() {
+                if i == 0 {
+                    s.set_selected_range(r, cx);
+                } else {
+                    s.add_selection(r, cx);
+                }
+            }
+        });
+    }
+
     pub(crate) fn toggle_line_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // 印は言語の拡張機能の `line_comment`（無い言語は切り替えない）。
         let Some(mark) = crate::line_comment(&self.language, cx) else {
@@ -180,6 +428,39 @@ mod tests {
         // 2 行を選んで動かす。
         let b = line_block(t, 0..3);
         assert_eq!(apply(t, &[move_lines(t, b, true).unwrap()]), "c\na\nb");
+    }
+
+    #[test]
+    fn sorts_lines_naturally_and_whole_file_without_selection() {
+        let t = "b\nfile10\nfile2\na\n";
+        let (r, new) = sort_lines(t, 0..0, false).unwrap();
+        assert_eq!(r, 0..t.len());
+        assert_eq!(new, "a\nb\nfile2\nfile10\n");
+        let (_, new) = sort_lines(t, 0..0, true).unwrap();
+        assert_eq!(new, "file10\nfile2\nb\na\n");
+        // 2 行を選んだときはその行だけ。
+        let (r, new) = sort_lines(t, 0..4, true).unwrap();
+        assert_eq!((r, new.as_str()), (0..9, "file10\nb\n"));
+        assert!(sort_lines("a\nb", 0..0, false).is_none());
+    }
+
+    #[test]
+    fn deletes_duplicates_and_joins_lines() {
+        let (_, new) = delete_duplicate_lines("a\nb\na\nc\nb", 0..0).unwrap();
+        assert_eq!(new, "a\nb\nc");
+        let t = "let x = foo(\n    1,\n    2\n);\n";
+        let (r, new) = join_lines(t, 0..0).unwrap();
+        assert_eq!(apply(t, &[(r, new)]), "let x = foo( 1,\n    2\n);\n");
+        let (r, new) = join_lines(t, 0..t.len()).unwrap();
+        assert_eq!(apply(t, &[(r, new)]), "let x = foo( 1, 2 );\n");
+        assert!(join_lines("one", 0..0).is_none());
+    }
+
+    #[test]
+    fn transforms_case() {
+        assert_eq!(transform_case("hello World", Case::Upper), "HELLO WORLD");
+        assert_eq!(transform_case("Hello", Case::Lower), "hello");
+        assert_eq!(transform_case("hello wORLD-foo", Case::Title), "Hello World-Foo");
     }
 
     #[test]

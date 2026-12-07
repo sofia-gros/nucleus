@@ -263,6 +263,7 @@ fn client_capabilities() -> ClientCapabilities {
             "references": {},
             "rename": { "prepareSupport": false },
             "formatting": {},
+            "selectionRange": {},
             "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
             "codeAction": {
                 "codeActionLiteralSupport": {

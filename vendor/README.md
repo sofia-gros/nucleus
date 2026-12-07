@@ -56,3 +56,6 @@ gpui-kit を上げるときは、新しい版を取り込み直して、下の�
 `active_guide` がカーソルのあるブロックを探す。`src/input/editor/highlighting.rs` の `brackets`（既定は空）を
 gpui-component の `src/highlighter/input_adapter.rs` が tree-sitter の木から実装し（括弧と深さ）、`src/input/base/element.rs` の
 `highlight_lines` がその色を重ねる。
+
+（追加）gpui-base の `src/input/base/state.rs`: Linux の Alt+Shift+←/→（単語単位の選択）を外して macOS だけにした。
+Linux でも VS Code と同じく、選択を広げる/狭めるに使う（単語単位の選択は Ctrl+Shift+←/→ でできる）。

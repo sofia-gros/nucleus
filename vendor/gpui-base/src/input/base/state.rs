@@ -277,11 +277,13 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("shift-cmd-left", SelectToStartOfLine, Some(CONTEXT)),
         #[cfg(target_os = "macos")]
         KeyBinding::new("shift-cmd-right", SelectToEndOfLine, Some(CONTEXT)),
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        // Nucleus: macOS only. On Linux, Shift+Alt+Left/Right expand/shrink the selection (VS Code).
+        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-shift-left", SelectToPreviousWordStart, Some(CONTEXT)),
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("ctrl-shift-left", SelectToPreviousWordStart, Some(CONTEXT)),
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        // Nucleus: macOS only. On Linux, Shift+Alt+Left/Right expand/shrink the selection (VS Code).
+        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-shift-right", SelectToNextWordEnd, Some(CONTEXT)),
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("ctrl-shift-right", SelectToNextWordEnd, Some(CONTEXT)),
@@ -3992,6 +3994,13 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// in the underlying rope's byte units.
     pub fn selected_range(&self) -> std::ops::Range<usize> {
         (*self.selections.active()).into()
+    }
+
+    /// Nucleus: every selection (all cursors) as byte ranges, in document order.
+    pub fn selected_ranges(&self) -> Vec<std::ops::Range<usize>> {
+        let mut out: Vec<std::ops::Range<usize>> = self.selections.iter().map(|s| (*s).into()).collect();
+        out.sort_by_key(|r| r.start);
+        out
     }
 
     /// Whether the active selection's caret is at the start of its range.

@@ -481,6 +481,43 @@ impl Workspace {
         }))
     }
 
+    /// 選択を広げる範囲（`textDocument/selectionRange`）。内側から外へ。答えられないサーバーなら None。
+    pub(crate) fn lsp_selection_ranges(
+        &self,
+        path: &Path,
+        offset: usize,
+        cx: &App,
+    ) -> Option<Task<Vec<std::ops::Range<usize>>>> {
+        let doc = self.lsp.docs.get(path)?.clone();
+        doc.server.capabilities.selection_range_provider.as_ref()?;
+        let editor = self.editors.get(path)?.upgrade()?;
+        let rope = editor.read(cx).state().read(cx).text().clone();
+        doc.sync(&rope);
+        let params = lsp_types::SelectionRangeParams {
+            text_document: TextDocumentIdentifier { uri: doc.uri.clone() },
+            positions: vec![doc.position(&rope, offset)],
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        };
+        let server = doc.server.clone();
+        let utf32 = server.uses_utf32();
+        Some(cx.background_spawn(async move {
+            let Ok(Some(list)) = server
+                .request::<lsp_types::request::SelectionRangeRequest>(params)
+                .await
+            else {
+                return Vec::new();
+            };
+            let mut out = Vec::new();
+            let mut next = list.into_iter().next().map(Box::new);
+            while let Some(r) = next {
+                out.push(lsp_offset(&rope, r.range.start, utf32)..lsp_offset(&rope, r.range.end, utf32));
+                next = r.parent;
+            }
+            out
+        }))
+    }
+
     /// 次（`forward`）か前の問題へ動く。いまのファイルの中を順に、端まで来たらほかのファイルへ。
     pub(crate) fn jump_to_problem(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         // すべての問題を、ファイル・位置の順に並べる。

@@ -1,12 +1,18 @@
 //! エディタ（docs/ARCHITECTURE.md §7）。テキストの正本は gpui-kit の EditorState が持つ Rope だけ。
 
+mod brackets;
+pub use brackets::{ExpandSelection, JumpToBracket, SelectToBracket, SelectionRanges, ShrinkSelection};
 mod coedit;
 mod debug_marks;
 mod decor;
 pub use decor::EditorDecor;
 mod line_ops;
 pub use coedit::peer_color;
-pub use line_ops::{DeleteLine, DuplicateLine, MoveLineDown, MoveLineUp, ToggleComment};
+use line_ops::Case;
+pub use line_ops::{
+    DeleteDuplicateLines, DeleteLine, DuplicateLine, JoinLines, MoveLineDown, MoveLineUp, SortLinesAscending,
+    SortLinesDescending, ToggleComment, TransformToLowercase, TransformToTitleCase, TransformToUppercase,
+};
 pub mod diff;
 pub mod diff_view;
 pub mod fields;
@@ -96,6 +102,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-shift-k", DeleteLine, Some(CONTEXT)),
         KeyBinding::new("ctrl-/", ToggleComment, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-l", SelectAllOccurrences, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-\\", JumpToBracket, Some(CONTEXT)),
+        // Shift を押すと `\` は `|` として届くことがある（`ctrl-~` と同じ）。
+        KeyBinding::new("ctrl-|", JumpToBracket, Some(CONTEXT)),
+        KeyBinding::new("shift-alt-right", ExpandSelection, Some(CONTEXT)),
+        KeyBinding::new("shift-alt-left", ShrinkSelection, Some(CONTEXT)),
     ]);
     // macOS だけ Cmd でも。ほかの OS で足すと、メニューに「Win+/」と出てしまう。
     #[cfg(target_os = "macos")]
@@ -161,6 +172,11 @@ pub struct EditorPanel {
     readonly: bool,
     /// ディスク上の中身として知っているもの（最後に読んだか保存したもの）の印。ほかで変わったかを見分ける。
     disk_hash: u64,
+    /// 対応する括弧の枠と、最後に調べた (版, カーソル)。
+    bracket_marks: Option<gpui_kit::component::input::RangeDecorationCollection>,
+    bracket_key: Option<(u64, usize)>,
+    /// 選択を広げた履歴（狭めるときに戻る）。
+    selection_stack: Vec<Range<usize>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -231,6 +247,7 @@ impl EditorPanel {
             cx.observe(&state, |this: &mut Self, state, cx| {
                 this.cursor_line.set(state.read(cx).cursor_position().line as usize + 1);
                 this.send_cursor(cx);
+                this.update_bracket_match(cx);
                 cx.emit(EditorEvent::Changed)
             }),
             // 設定が変わったら、開いているエディタにもすぐ反映する。
@@ -263,6 +280,9 @@ impl EditorPanel {
             coedit_starting: false,
             readonly: false,
             disk_hash,
+            bracket_marks: None,
+            bracket_key: None,
+            selection_stack: Vec::new(),
             _subscriptions: subs,
         };
         this.apply_settings(window, cx);
@@ -757,6 +777,25 @@ impl Render for EditorPanel {
             .on_action(cx.listener(|this, _: &DeleteLine, window, cx| this.delete_line(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleComment, window, cx| this.toggle_line_comment(window, cx)))
             .on_action(cx.listener(|this, _: &SelectAllOccurrences, _, cx| this.select_all_occurrences(cx)))
+            .on_action(cx.listener(|this, _: &SortLinesAscending, window, cx| this.sort_lines(false, window, cx)))
+            .on_action(cx.listener(|this, _: &SortLinesDescending, window, cx| this.sort_lines(true, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &DeleteDuplicateLines, window, cx| this.delete_duplicate_lines(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &JumpToBracket, _, cx| this.jump_to_bracket(false, cx)))
+            .on_action(cx.listener(|this, _: &SelectToBracket, _, cx| this.jump_to_bracket(true, cx)))
+            .on_action(cx.listener(|this, _: &ExpandSelection, window, cx| this.expand_selection(window, cx)))
+            .on_action(cx.listener(|this, _: &ShrinkSelection, _, cx| this.shrink_selection(cx)))
+            .on_action(cx.listener(|this, _: &JoinLines, window, cx| this.join_lines(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &TransformToUppercase, window, cx| this.transform_case(Case::Upper, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &TransformToLowercase, window, cx| this.transform_case(Case::Lower, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &TransformToTitleCase, window, cx| this.transform_case(Case::Title, window, cx)),
+            )
             .on_action(cx.listener(|this, _: &Search, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, window, cx| match &this.find_panel {

@@ -123,6 +123,27 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
             Box::new(editor::DuplicateLine)
         }),
         c("core.command.delete-line", IconName::X, || Box::new(editor::DeleteLine)),
+        c("core.command.sort-lines-ascending", IconName::ArrowDown, || {
+            Box::new(editor::SortLinesAscending)
+        }),
+        c("core.command.sort-lines-descending", IconName::ArrowUp, || {
+            Box::new(editor::SortLinesDescending)
+        }),
+        c("core.command.delete-duplicate-lines", IconName::X, || {
+            Box::new(editor::DeleteDuplicateLines)
+        }),
+        c("core.command.join-lines", IconName::FileCode, || {
+            Box::new(editor::JoinLines)
+        }),
+        c("core.command.transform-uppercase", IconName::FileCode, || {
+            Box::new(editor::TransformToUppercase)
+        }),
+        c("core.command.transform-lowercase", IconName::FileCode, || {
+            Box::new(editor::TransformToLowercase)
+        }),
+        c("core.command.transform-titlecase", IconName::FileCode, || {
+            Box::new(editor::TransformToTitleCase)
+        }),
         c("core.command.open-collab", IconName::UserGroup, || {
             Box::new(crate::OpenCollab)
         }),

@@ -574,6 +574,10 @@ impl Workspace {
         cx.set_global(editor::FormatOnSave(std::rc::Rc::new(move |path, cx| {
             weak.upgrade()?.read(cx).lsp_format(path, cx)
         })));
+        let weak = cx.entity().downgrade();
+        cx.set_global(editor::SelectionRanges(std::rc::Rc::new(move |path, offset, cx| {
+            weak.upgrade()?.read(cx).lsp_selection_ranges(path, offset, cx)
+        })));
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |ws, cx| ws.should_close_window(window, cx))
