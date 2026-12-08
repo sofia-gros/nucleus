@@ -78,6 +78,7 @@ impl Host {
             send,
             terminals: Mutex::new(HashMap::new()),
             servers: Mutex::new(HashMap::new()),
+            tasks: Mutex::new(HashMap::new()),
             cancels: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
             closed: AtomicBool::new(false),
@@ -199,6 +200,8 @@ struct ConnInner {
     send: remote::Sender,
     terminals: Mutex<HashMap<u64, terminal::HostTerminal>>,
     servers: Mutex<HashMap<u64, lsp::HostServer>>,
+    /// 動いているタスク（つながりが切れたら止める）。
+    tasks: Mutex<HashMap<u64, process::HostTask>>,
     /// 打ち切れる頼みごと（検索など）。
     cancels: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     watcher: Mutex<Option<DirWatcher>>,
@@ -422,6 +425,39 @@ impl Connection {
                 self.0.servers.lock().unwrap().remove(&server);
                 return self.reply(id, Ok(Response::Done));
             }
+            Request::TaskStop { id: t } => {
+                if let Some(task) = self.0.tasks.lock().unwrap().remove(&t) {
+                    task.kill();
+                }
+                return self.reply(id, Ok(Response::Done));
+            }
+            Request::TaskStart(spec) => {
+                let t = self.0.host.state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+                let this = self.clone();
+                let program = spec.program.clone();
+                return match process::HostTask::start(t, spec, move |e| {
+                    if let Event::TaskExited { id, .. } = &e {
+                        this.0.tasks.lock().unwrap().remove(id);
+                    }
+                    this.event(e)
+                }) {
+                    Ok(task) => {
+                        self.0.tasks.lock().unwrap().insert(t, task);
+                        self.reply(id, Ok(Response::Server(t)))
+                    }
+                    Err(e) => {
+                        let kind = if e.kind() == std::io::ErrorKind::NotFound {
+                            remote::ErrorKind::NotFound
+                        } else {
+                            remote::ErrorKind::Other
+                        };
+                        self.reply(
+                            id,
+                            Err(RemoteError::new(kind, format!("`{program}` を起動できない: {e}"))),
+                        )
+                    }
+                };
+            }
             Request::LspStart { command, args, cwd } => {
                 return self.start_server(id, command, args, Vec::new(), cwd, lsp::Framing::ContentLength);
             }
@@ -530,7 +566,7 @@ fn paths_of(request: &Request) -> Vec<&str> {
         Request::Watch { dir } | Request::Unwatch { dir } => vec![dir],
         Request::ListFiles { root } | Request::Search { root, .. } => vec![root],
         Request::LspStart { cwd, .. } | Request::AgentStart { cwd, .. } => vec![cwd],
-        Request::RunProcess(spec) => spec.cwd.as_deref().into_iter().collect(),
+        Request::RunProcess(spec) | Request::TaskStart(spec) => spec.cwd.as_deref().into_iter().collect(),
         Request::TerminalOpen(spec) => spec.cwd.as_deref().into_iter().collect(),
         _ => Vec::new(),
     }
@@ -602,6 +638,8 @@ fn allowed(role: remote::Role, request: &Request) -> bool {
         },
         // AI はコマンドを動かせるので、ターミナルと同じ。
         Request::RunProcess(_)
+        | Request::TaskStart(_)
+        | Request::TaskStop { .. }
         | Request::AgentStart { .. }
         | Request::TerminalOpen(_)
         | Request::TerminalInput { .. }
@@ -685,6 +723,8 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Response, RemoteError> {
         | Request::LspSend { .. }
         | Request::LspStop { .. }
         | Request::AgentStart { .. }
+        | Request::TaskStart(_)
+        | Request::TaskStop { .. }
         | Request::Extension(_)
         | Request::Join { .. } => Response::Done,
     })

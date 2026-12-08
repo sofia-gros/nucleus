@@ -88,7 +88,7 @@
 | 機能 | Nucleus | フック |
 |---|---|---|
 | ターミナル・デバッグ（DAP）・テストの画面 | ✅ | `contributes.debuggers`・`test_runners` |
-| タスク（`tasks.json`・問題の一覧への読み込み） | ❌ | `contributes.task_providers`・`problem_matchers` |
+| タスク（`tasks.json`・問題の一覧への読み込み） | ✅ | `crates/workspace/src/tasks`。拡張機能の `contributes.tasks`・`problem_matchers` |
 
 ### 1.8 AI
 

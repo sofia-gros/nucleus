@@ -92,6 +92,13 @@ pub struct Contributes {
     /// 言語サーバー以外の整形（Prettier・Black など。`language: [formatters]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub formatters: Vec<FormatterContribution>,
+    /// タスク（ビルド・テストなど。`task: [providers]` と `process: [<コマンド>]`）。コマンドパレットの
+    /// 「タスクの実行」に `tasks.json` のものと並べて出す。
+    #[serde(default)]
+    pub tasks: Vec<TaskContribution>,
+    /// タスクの出力から問題を読む決まり（`task: [matchers]`）。`tasks.json` や `tasks` から `$<名前>` で使う。
+    #[serde(default)]
+    pub problem_matchers: Vec<ProblemMatcher>,
     /// デバッグアダプターの起動方法と、最初の起動構成（`debug: [adapters]` と `process: [<コマンド>]`）。
     #[serde(default)]
     pub debuggers: Vec<DebuggerContribution>,
@@ -393,6 +400,9 @@ impl Manifest {
         }
         if !c.formatters.is_empty() {
             out.push("formatter");
+        }
+        if !c.tasks.is_empty() || !c.problem_matchers.is_empty() {
+            out.push("task");
         }
         if !c.snippets.is_empty() {
             out.push("snippets");
@@ -697,6 +707,107 @@ pub struct FormatterContribution {
     pub when_root_has: Vec<String>,
 }
 
+/// 拡張機能のタスク。`args`・`cwd` では `${workspaceFolder}`・`${file}` などが使える（`tasks.json` と同じ）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskContribution {
+    /// コマンドパレットに出す名前。
+    pub label: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// 名前の横に出す説明。
+    #[serde(default)]
+    pub detail: Option<String>,
+    /// `build` か `test`（「ビルドタスクの実行」などで選ぶ）。
+    #[serde(default)]
+    pub group: Option<String>,
+    /// 出力から問題を読む決まりの名前（`$rustc` など）。
+    #[serde(default)]
+    pub problem_matcher: Vec<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// どれかがプロジェクトのフォルダの頭にあるときだけ出す（例: `Cargo.toml`）。空なら条件なし。
+    #[serde(default)]
+    pub when_root_has: Vec<String>,
+}
+
+impl TaskContribution {
+    pub fn applies(&self, has: impl Fn(&str) -> bool) -> bool {
+        self.when_root_has.is_empty() || self.when_root_has.iter().any(|f| has(f))
+    }
+}
+
+/// タスクの出力から問題を読む決まり（VS Code の problemMatcher と同じ形）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProblemMatcher {
+    /// `$<名前>` で使う名前（拡張機能の宣言だけ）。
+    #[serde(default)]
+    pub name: String,
+    /// 問題の一覧に出す出どころ（VS Code の `source`。無ければ `owner`）。
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// ファイルのパスの読み方: `"relative"`（既定、プロジェクトのフォルダから）・`"absolute"`・
+    /// `"autodetect"`・`["relative", "<フォルダ>"]`。
+    #[serde(default, alias = "fileLocation")]
+    pub file_location: Option<serde_json::Value>,
+    /// 重さが読めないときの重さ（`error`・`warning`・`info`）。
+    #[serde(default)]
+    pub severity: Option<String>,
+    /// 1 行か、続く何行かの決まり。
+    pub pattern: Patterns,
+}
+
+/// 1 つか、続く行ごとの決まりの並び。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Patterns {
+    One(ProblemPattern),
+    Many(Vec<ProblemPattern>),
+}
+
+impl Default for Patterns {
+    fn default() -> Self {
+        Patterns::Many(Vec::new())
+    }
+}
+
+impl Patterns {
+    pub fn list(&self) -> Vec<ProblemPattern> {
+        match self {
+            Patterns::One(p) => vec![p.clone()],
+            Patterns::Many(v) => v.clone(),
+        }
+    }
+}
+
+/// 1 行の決まり。数は正規表現の何番目の組か（VS Code と同じ）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProblemPattern {
+    pub regexp: String,
+    #[serde(default)]
+    pub file: Option<usize>,
+    /// `file:line:col` のような場所をまとめて読む組。
+    #[serde(default)]
+    pub location: Option<usize>,
+    #[serde(default)]
+    pub line: Option<usize>,
+    #[serde(default)]
+    pub column: Option<usize>,
+    #[serde(default, alias = "endLine")]
+    pub end_line: Option<usize>,
+    #[serde(default, alias = "endColumn")]
+    pub end_column: Option<usize>,
+    #[serde(default)]
+    pub severity: Option<usize>,
+    #[serde(default)]
+    pub code: Option<usize>,
+    #[serde(default)]
+    pub message: Option<usize>,
+}
+
 impl FormatterContribution {
     pub fn applies(&self, has: impl Fn(&str) -> bool) -> bool {
         self.when_root_has.is_empty() || self.when_root_has.iter().any(|f| has(f))
@@ -745,6 +856,8 @@ const KNOWN: &[(&str, &str, bool)] = &[
     ("language", "servers", true),
     ("language", "formatters", false),
     ("language", "snippets", false),
+    ("task", "providers", false),
+    ("task", "matchers", false),
     ("debug", "adapters", true),
     ("ai", "agents", true),
     ("test", "runners", false),
@@ -1068,6 +1181,20 @@ impl Manifest {
             &mut errors,
         );
         need(
+            !self.contributes.tasks.is_empty(),
+            "task",
+            "providers",
+            "contributes.tasks",
+            &mut errors,
+        );
+        need(
+            !self.contributes.problem_matchers.is_empty(),
+            "task",
+            "matchers",
+            "contributes.problem_matchers",
+            &mut errors,
+        );
+        need(
             !self.contributes.snippets.is_empty(),
             "language",
             "snippets",
@@ -1165,6 +1292,24 @@ impl Manifest {
                         "デバッグアダプター `{}` を起動するには `process: [{}]` の権限が必要",
                         d.command, d.command
                     ));
+                }
+            }
+        }
+        for t in &self.contributes.tasks {
+            if !self.has("process", &t.command) {
+                errors.push(format!(
+                    "タスクのコマンド `{}` を動かすには `process: [{}]` の権限が必要",
+                    t.command, t.command
+                ));
+            }
+        }
+        for m in &self.contributes.problem_matchers {
+            if m.name.is_empty() || m.name.starts_with('$') {
+                errors.push("problem_matchers の `name` は `$` を付けない名前にする".into());
+            }
+            for p in m.pattern.list() {
+                if let Err(e) = regex::Regex::new(&p.regexp) {
+                    errors.push(format!("problem_matchers `{}` の regexp が読めない: {e}", m.name));
                 }
             }
         }

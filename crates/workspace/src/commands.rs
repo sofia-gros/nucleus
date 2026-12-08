@@ -93,6 +93,24 @@ pub fn all(cx: &App) -> Vec<CommandDef> {
         c("core.command.show-local-history", IconName::Inbox, || {
             Box::new(crate::ShowLocalHistory)
         }),
+        c("core.command.run-task", IconName::SquareTerminal, || {
+            Box::new(crate::RunTask)
+        }),
+        c("core.command.run-build-task", IconName::SquareTerminal, || {
+            Box::new(crate::RunBuildTask)
+        }),
+        c("core.command.run-test-task", IconName::SquareTerminal, || {
+            Box::new(crate::RunTestTask)
+        }),
+        c("core.command.rerun-last-task", IconName::SquareTerminal, || {
+            Box::new(crate::RerunLastTask)
+        }),
+        c("core.command.terminate-task", IconName::SquareTerminal, || {
+            Box::new(crate::TerminateTask)
+        }),
+        c("core.command.configure-tasks", IconName::Settings, || {
+            Box::new(crate::ConfigureTasks)
+        }),
         c("core.command.accept-current-change", IconName::GitBranch, || {
             Box::new(editor::AcceptCurrentChange)
         }),

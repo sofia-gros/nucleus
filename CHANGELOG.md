@@ -48,6 +48,14 @@
   diff3 の形（`|||||||`）にも対応。コマンドパレットからも使える。
 - ブランチの切り替えと作成。ステータスバーのブランチ名（Push / Pull を待つ数つき）を押すと、ブランチの一覧から
   切り替えたり、新しいブランチを作ったりできる。コマンドパレットの「Git: Checkout to…」「Git: Create Branch…」からも。
+- タスク。コマンドパレットの「タスクの実行」で、プロジェクトの `.nucleus/tasks.json`（無ければ `.vscode/tasks.json`。
+  VS Code と同じ書き方）のタスクと、拡張機能のタスクを動かす。Ctrl+Shift+B で既定のビルドタスク。出力は出力パネルに流れ、
+  `problemMatcher` で読んだエラーや警告は問題の一覧とエディタに出る。`dependsOn` で順に動かせる。
+  「最後のタスクをもう一度実行」「タスクの終了」「タスクの構成」（tasks.json のひな形を作る）もある。
+- Rust の拡張機能 1.3.0: cargo build・check・clippy・test・run のタスクと、出力から問題を読む `$rustc`。
+- 拡張機能の宣言 `contributes.tasks`（`task: [providers]`）と `contributes.problem_matchers`（`task: [matchers]`）。
+- ステータスバーのエラーと警告の数に、拡張機能とタスクの問題も数えるようにした（言語サーバーの分だけだった）。
+- 拡張機能の `stop-task` で止めるとき、外の `kill` コマンドを使わず、プロセスグループへ直接送るようにした。
 - 拡張機能 API 1.8.0: 文字を 1 行打ってもらう欄 `host.input-box`。
 - 拡張機能 API 1.7.0: 行の終わりに注釈を出す `host.set-annotations`（カーソルの行だけにもできる）と、
   エディタが前に出た知らせ（`$editor` の `active`）。

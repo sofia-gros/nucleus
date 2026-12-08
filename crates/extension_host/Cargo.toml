@@ -30,6 +30,10 @@ sha2 = { workspace = true, optional = true }
 tar = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
 
+# プロセスグループを止める（`spawn-task` の stop-task）。
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 # ホスト側の機能（host クレートと nucleus-ext が使う）。画面側（ブラウザ版を含む）はなしでビルドできる。
 native = ["dep:dirs", "dep:rust-embed", "dep:wasmtime", "dep:wasmtime-wasi", "dep:background", "dep:ureq", "dep:sha2", "dep:tar", "dep:flate2"]

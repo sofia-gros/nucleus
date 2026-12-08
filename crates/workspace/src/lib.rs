@@ -43,11 +43,13 @@ mod lsp_actions;
 mod lsp_extra;
 mod lsp_hierarchy;
 mod lsp_lens;
+mod tasks;
 mod trust;
 mod zen;
 pub use local_history::ShowLocalHistory;
 pub use lsp_hierarchy::{ShowIncomingCalls, ShowOutgoingCalls, ShowSubtypes, ShowSupertypes};
 pub use lsp_lens::RunCodeLens;
+pub use tasks::{ConfigureTasks, RerunLastTask, RunBuildTask, RunTask, RunTestTask, TerminateTask};
 pub use trust::ManageWorkspaceTrust;
 pub use zen::ToggleZenMode;
 mod menus;
@@ -246,6 +248,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-n", menus::NewFile, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-f", ProjectSearch, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-x", OpenExtensions, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-b", RunBuildTask, Some(CONTEXT)),
         KeyBinding::new("ctrl-w", CloseActiveEditor, Some(CONTEXT)),
         KeyBinding::new("ctrl-s", SaveActiveEditor, Some(CONTEXT)),
         KeyBinding::new("ctrl-,", OpenSettings, Some(CONTEXT)),
@@ -412,6 +415,7 @@ pub struct Workspace {
     output: Entity<output::OutputPanel>,
     /// 拡張機能の補完・ホバー・問題（1.6.0）。
     ext_lang: ext_lang::ExtLang,
+    tasks: tasks::Tasks,
     /// タイトルバーの実行の選択（拡張機能ごと: 項目と選んでいるもの、1.6.0）。
     run_configs: Vec<(String, Vec<extension_host::ui::Choice>, String)>,
     /// アウトライン（右のパネル）と、記号を読み直す予定。
@@ -672,6 +676,7 @@ impl Workspace {
             problems: problems_panel,
             output: output_panel,
             ext_lang: ext_lang::ExtLang::default(),
+            tasks: tasks::Tasks::default(),
             run_configs: Vec::new(),
             outline: outline_panel,
             outline_task: None,
@@ -1501,7 +1506,17 @@ impl Workspace {
             );
         }
         bar = self.ext_status_items(bar, cx);
-        let (errors, warnings) = self.lsp.counts();
+        let (mut errors, mut warnings) = self.lsp.counts();
+        // 拡張機能とタスクの問題も数える。
+        for (_, list) in self.ext_lang.diagnostics.values().flatten() {
+            for d in list {
+                match d.severity {
+                    Some(lsp_types::DiagnosticSeverity::ERROR) | None => errors += 1,
+                    Some(lsp_types::DiagnosticSeverity::WARNING) => warnings += 1,
+                    _ => {}
+                }
+            }
+        }
         bar.left(item(
             Some(IconName::CircleX),
             cx.t_args("core.status.errors", &[("count", errors.into())]),
@@ -1670,6 +1685,14 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ToggleZenMode, window, cx| this.toggle_zen_mode(window, cx)))
             .on_action(cx.listener(|this, _: &ManageWorkspaceTrust, window, cx| this.ask_trust(window, cx)))
             .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| this.show_local_history(window, cx)))
+            .on_action(cx.listener(|this, _: &RunTask, window, cx| this.run_task_picker(None, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &RunBuildTask, window, cx| this.run_task_picker(Some("build"), window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &RunTestTask, window, cx| this.run_task_picker(Some("test"), window, cx)))
+            .on_action(cx.listener(|this, _: &RerunLastTask, window, cx| this.rerun_last_task(window, cx)))
+            .on_action(cx.listener(|this, _: &TerminateTask, window, cx| this.terminate_task(window, cx)))
+            .on_action(cx.listener(|this, _: &ConfigureTasks, window, cx| this.configure_tasks(window, cx)))
             .on_action(cx.listener(|this, _: &ShowIncomingCalls, window, cx| {
                 this.show_hierarchy(lsp_hierarchy::Hierarchy::Incoming, window, cx)
             }))

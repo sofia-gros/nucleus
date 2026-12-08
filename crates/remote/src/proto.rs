@@ -167,6 +167,13 @@ pub enum Request {
         env: Vec<(String, String)>,
         cwd: String,
     },
+    /// タスク（ビルドなど）を動かす。返事は [`Response::Server`]（番号）。出力は [`Event::TaskOutput`] で
+    /// 流れてきて（標準出力と標準エラーをまぜて行ごと）、終わると [`Event::TaskExited`]。`stdin` は使わない。
+    TaskStart(ProcessSpec),
+    /// タスクを止める（子のプロセスもまとめて）。
+    TaskStop {
+        id: u64,
+    },
 }
 
 /// 共同開発で、入った人に許すこと。
@@ -372,6 +379,16 @@ pub enum Event {
     /// 言語サーバーが終わった。
     LspExited {
         id: u64,
+    },
+    /// タスクの出力（1 行以上、改行を含む）。
+    TaskOutput {
+        id: u64,
+        text: String,
+    },
+    /// タスクが終わった（シグナルで終わったときは None）。
+    TaskExited {
+        id: u64,
+        code: Option<i32>,
     },
     /// 拡張機能からの知らせ（中身は extension_host::wire::Notice）。
     Extension(Vec<u8>),

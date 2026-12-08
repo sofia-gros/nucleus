@@ -308,6 +308,21 @@ impl Client {
         }
     }
 
+    /// タスクを動かす。返事はタスクの番号（[`Event::TaskOutput`]・[`Event::TaskExited`] の `id`）。
+    pub fn task_start(&self, spec: ProcessSpec) -> impl Future<Output = Result<u64, RemoteError>> + use<> {
+        let p = self.request(Request::TaskStart(spec));
+        async move {
+            match p.await? {
+                Response::Server(id) => Ok(id),
+                r => Err(unexpected(r)),
+            }
+        }
+    }
+
+    pub fn task_stop(&self, id: u64) {
+        self.send(Request::TaskStop { id });
+    }
+
     /// 拡張機能への頼みごと（中身は extension_host::wire）。返事もバイト列。
     pub fn extension(&self, call: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, RemoteError>> + use<> {
         let p = self.request(Request::Extension(call));

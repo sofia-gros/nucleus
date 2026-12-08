@@ -2,18 +2,20 @@
 # 色付けはエディタの文法（tree-sitter）、スニペットは snippets/ の VS Code と同じ形の JSON。
 # 1.1.0: スニペットと、テスト（cargo test）を足した（Nucleus 1.2.0 から）。
 # 1.2.0: 言語サーバーが見つからないときの入れ方（install）を足した（Nucleus 1.2.1 から）。
+# 1.3.0: cargo のタスク（build・check・clippy・test・run）と、出力から問題を読む `$rustc` を足した（Nucleus 1.4.0 から）。
 id: nucleus.lang-rust
 name: Rust
-version: 1.2.0
+version: 1.3.0
 publisher: nucleus
-description: Rust language support via rust-analyzer (diagnostics, completion, hover, go to definition), plus snippets.
+description: Rust language support via rust-analyzer (diagnostics, completion, hover, go to definition), plus snippets and cargo tasks.
 repository: https://github.com/sofia-gros/nucleus/tree/master/extensions-src/lang-rust
 api: { core: 1 }
-nucleus: ">=1.2.1"
+nucleus: ">=1.4.0"
 permissions:
   language: [grammars, servers, snippets]
   process: [cargo, rust-analyzer]
   test: [runners]
+  task: [providers, matchers]
 contributes:
   languages:
     - name: rust
@@ -39,3 +41,17 @@ contributes:
         skipped: '^test (?P<name>\S+) \.\.\. ignored'
   snippets:
     - { language: rust, path: snippets/rust.json }
+  # 「タスクの実行」に出す cargo のタスク（Cargo.toml のあるフォルダだけ）。Ctrl+Shift+B では build と check から選ぶ。
+  tasks:
+    - { label: "cargo build", command: cargo, args: [build], group: build, problem_matcher: [$rustc], when_root_has: [Cargo.toml] }
+    - { label: "cargo check", command: cargo, args: [check, --all-targets], group: build, problem_matcher: [$rustc], when_root_has: [Cargo.toml] }
+    - { label: "cargo clippy", command: cargo, args: [clippy, --all-targets], problem_matcher: [$rustc], when_root_has: [Cargo.toml] }
+    - { label: "cargo test", command: cargo, args: [test], group: test, problem_matcher: [$rustc], when_root_has: [Cargo.toml] }
+    - { label: "cargo run", command: cargo, args: [run], problem_matcher: [$rustc], when_root_has: [Cargo.toml] }
+  # rustc・cargo の出力: 「error[E0425]: …」の行と、次の「  --> src/main.rs:4:5」の行で 1 つの問題。
+  problem_matchers:
+    - name: rustc
+      source: rustc
+      pattern:
+        - { regexp: '^(warning|error)(?:\[(\w+)\])?: (.*)$', severity: 1, code: 2, message: 3 }
+        - { regexp: '^\s*--> (.*?):(\d+):(\d+)$', file: 1, line: 2, column: 3 }

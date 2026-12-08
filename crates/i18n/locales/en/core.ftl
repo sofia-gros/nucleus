@@ -777,3 +777,16 @@ core-command-accept-incoming-change = Merge Conflict: Accept Incoming
 core-command-accept-both-changes = Merge Conflict: Accept Both
 core-command-next-conflict = Next Merge Conflict
 core-command-previous-conflict = Previous Merge Conflict
+
+# Tasks
+core-command-run-task = Run Task
+core-command-run-build-task = Run Build Task
+core-command-rerun-last-task = Rerun Last Task
+core-command-run-test-task = Run Test Task
+core-command-terminate-task = Terminate Task
+core-command-configure-tasks = Configure Tasks
+core-task-none = There are no tasks. Use "Configure Tasks" to create tasks.json.
+core-task-choose = Select the task to run
+core-task-choose-terminate = Select the task to terminate
+core-task-not-running = No task is running.
+core-task-missing-dependency = The task "{ $name }" to run first was not found.

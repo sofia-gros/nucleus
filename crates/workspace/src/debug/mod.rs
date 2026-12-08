@@ -2,7 +2,7 @@
 //! 起動・ブレークポイント・止まった場所の表示・ステップ実行は Core が受け持つ。
 //! アダプターはホストで動かす（言語サーバーと同じ通り道）。
 
-mod launch;
+pub(crate) mod launch;
 pub(crate) mod panel;
 
 use std::{

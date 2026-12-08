@@ -739,3 +739,16 @@ core-command-accept-incoming-change = 衝突: 入ってくる変更を使う
 core-command-accept-both-changes = 衝突: 両方を使う
 core-command-next-conflict = 次の衝突へ
 core-command-previous-conflict = 前の衝突へ
+
+# タスク
+core-command-run-task = タスクの実行
+core-command-run-build-task = ビルドタスクの実行
+core-command-run-test-task = テストタスクの実行
+core-command-rerun-last-task = 最後のタスクをもう一度実行
+core-command-terminate-task = タスクの終了
+core-command-configure-tasks = タスクの構成
+core-task-none = タスクがありません。「タスクの構成」で tasks.json を作れます。
+core-task-choose = 実行するタスクを選んでください
+core-task-choose-terminate = 終了するタスクを選んでください
+core-task-not-running = 実行中のタスクはありません。
+core-task-missing-dependency = 先に実行するタスク「{ $name }」が見つかりません。

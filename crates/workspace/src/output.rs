@@ -162,7 +162,7 @@ impl OutputPanel {
 }
 
 /// 端末の色などの制御文字（`ESC [ ... 文字`）を取り除く。
-fn strip_ansi(s: &str) -> String {
+pub(crate) fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {

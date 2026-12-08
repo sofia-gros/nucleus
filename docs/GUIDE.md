@@ -24,6 +24,7 @@
 | 左・下・右のパネル | Ctrl+B / Ctrl+J / Ctrl+Alt+B |
 | 設定 | Ctrl+, |
 | 拡張機能 | Ctrl+Shift+X |
+| ビルドタスクの実行（ほかのタスクはパレットの「タスクの実行」） | Ctrl+Shift+B |
 | 次の同じ言葉も選ぶ / すべて選ぶ | Ctrl+D / Ctrl+Shift+L |
 | 定義へ移動 | F12 |
 | 行へ移動 | Ctrl+G |

@@ -163,9 +163,16 @@ impl TaskHandle {
     fn kill(&self) {
         #[cfg(unix)]
         {
-            let _ = background::command("kill")
-                .args(["-TERM", &format!("-{}", self.pid)])
-                .status();
+            // 起動のときに作ったプロセスグループ（番号は子の pid）へ送る。0 や 1 には決して送らない。
+            // 外の `kill` コマンドは使わない（負の番号の読み方が環境で違い、ほかのプロセスまで止めたことがある）。
+            if let Ok(pgid) = libc::pid_t::try_from(self.pid)
+                && pgid > 1
+            {
+                // SAFETY: 引数は数だけで、メモリには触れない。
+                unsafe {
+                    libc::kill(-pgid, libc::SIGTERM);
+                }
+            }
         }
         #[cfg(windows)]
         {
