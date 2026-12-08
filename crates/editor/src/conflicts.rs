@@ -64,7 +64,9 @@ fn is_marker(line: &str, marker: &str) -> bool {
 fn has_marker<'a>(chunks: impl Iterator<Item = &'a str>) -> bool {
     let mut tail = String::new();
     for chunk in chunks {
-        tail.push_str(&chunk[..chunk.len().min(8)]);
+        // 先頭の 7 文字（バイトで切ると日本語などの文字の途中になる）。
+        let head = chunk.char_indices().nth(7).map_or(chunk.len(), |(i, _)| i);
+        tail.push_str(&chunk[..head]);
         if tail.contains("<<<<<<<") || chunk.contains("<<<<<<<") {
             return true;
         }
@@ -328,5 +330,8 @@ mod tests {
         assert!(!is_marker("<<<<<<<<", "<<<<<<<"));
         assert!(has_marker(["ab<<<<", "<<<x"].into_iter()));
         assert!(!has_marker(["ab<<<", "<<x"].into_iter()));
+        // 文字の途中で切らない（日本語の塊）。
+        assert!(!has_marker(["文字列の布団と布", "日本語"].into_iter()));
+        assert!(has_marker(["説明<<<", "<<<<"].into_iter()));
     }
 }

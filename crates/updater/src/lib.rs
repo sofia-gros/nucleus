@@ -109,8 +109,29 @@ fn get(url: &str, limit: u64) -> anyhow::Result<Vec<u8>> {
     Ok(resp.body_mut().with_config().limit(limit).read_to_vec()?)
 }
 
+/// Microsoft Store から入れた版か（MSIX のパッケージは `…\WindowsApps\…` に置かれる）。
+/// そのときは Store が更新するので、自分では更新しない（パッケージの中は書き換えられない）。
+pub fn managed_by_store() -> bool {
+    cfg!(target_os = "windows")
+        && std::env::current_exe()
+            .map(|p| in_windows_apps(&p.to_string_lossy()))
+            .unwrap_or(false)
+}
+
+fn in_windows_apps(path: &str) -> bool {
+    path.to_ascii_lowercase().replace('/', "\\").contains("\\windowsapps\\")
+}
+
 /// いまより新しい版を探す。`prerelease` が false なら、プレリリースは見ない。
+/// Store から入れた版では探さない（[`managed_by_store`]）。
 pub fn check(prerelease: bool) -> anyhow::Result<Option<Release>> {
+    if managed_by_store() {
+        return Ok(None);
+    }
+    check_github(prerelease)
+}
+
+fn check_github(prerelease: bool) -> anyhow::Result<Option<Release>> {
     let body = get(RELEASES_URL, 8 << 20)?;
     let list: Vec<ApiRelease> = serde_json::from_slice(&body)?;
     Ok(newest(list, &current_version(), prerelease))
@@ -163,6 +184,9 @@ pub struct Installed {
 
 /// 新しい版を取ってきて、いまのものと入れ替える。時間がかかるので、バックグラウンドで呼ぶこと。
 pub fn install(release: &Release) -> anyhow::Result<Installed> {
+    if managed_by_store() {
+        bail!("Microsoft Store から入れた版は、Store が更新する");
+    }
     let url = release
         .asset
         .as_ref()
@@ -356,6 +380,15 @@ pub fn restart(installed: &Installed) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_packages_live_in_windows_apps() {
+        assert!(in_windows_apps(
+            r"C:\Program Files\WindowsApps\Nucleus_1.4.0.0_x64__abc\nucleus.exe"
+        ));
+        assert!(in_windows_apps("C:/Program Files/windowsapps/x/nucleus.exe"));
+        assert!(!in_windows_apps(r"C:\Users\me\Nucleus\nucleus.exe"));
+    }
 
     fn rel(tag: &str, pre: bool) -> ApiRelease {
         ApiRelease {

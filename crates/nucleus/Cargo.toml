@@ -27,5 +27,9 @@ nucleus-server = { path = "../nucleus-server" }
 rand = "0.8"
 background.workspace = true
 
+# Windows の実行ファイルにアイコンと版の情報を入れる（build.rs。Windows 向けのときだけ）。
+[build-dependencies]
+winresource = "0.1"
+
 [lints]
 workspace = true

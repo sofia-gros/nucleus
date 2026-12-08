@@ -204,15 +204,48 @@ jobs:
           name: packages
           path: out/*
 
+  # Microsoft Store に出す MSIX（docs/store/README.md）。パッケージの ID は Actions の変数
+  # MSSTORE_IDENTITY_NAME・MSSTORE_PUBLISHER・MSSTORE_PUBLISHER_DISPLAY_NAME（Partner Center の値）。
+  # 変数が無いときは試し用の ID で作り、リリースには載せない（成果物 msix-test で中身を確かめられる）。
+  msix:
+    needs: [windows, web]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: '{bin-windows,web}'
+      - name: Package
+        shell: pwsh
+        env:
+          IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          New-Item -ItemType Directory -Path out | Out-Null
+          ./packaging/windows/make-msix.ps1 -Exe parts/bin-windows/nucleus.exe -Web parts/web `
+            -Tag $env:RELEASE_TAG -Out out/nucleus-windows-x86_64.msix `
+            -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME
+          $kind = if ($env:IDENTITY_NAME) { 'msix-store' } else { 'msix-test' }
+          "MSIX_KIND=$kind" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.MSIX_KIND }}
+          path: out/nucleus-windows-x86_64.msix
+
   release:
-    needs: [macos, package]
-    if: (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') && inputs.publish != false
+    needs: [macos, package, msix]
+    # MSIX が作れなくても、ほかの配布物は出す。
+    if: >-
+      always() && needs.macos.result == 'success' && needs.package.result == 'success'
+      && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') && inputs.publish != false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: assets
-          pattern: '{macos,packages}'
+          pattern: '{macos,packages,msix-store}'
           merge-multiple: true
       - name: Checksums
         run: cd assets && sha256sum * > SHA256SUMS.txt

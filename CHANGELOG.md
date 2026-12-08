@@ -60,9 +60,16 @@
 - 拡張機能 API 1.7.0: 行の終わりに注釈を出す `host.set-annotations`（カーソルの行だけにもできる）と、
   エディタが前に出た知らせ（`$editor` の `active`）。
 
+- Microsoft Store 向けの MSIX パッケージ（`nucleus-windows-x86_64.msix`）を作れるようにした
+  （`packaging/windows/`、手順は `docs/store/README.md`）。Store から入れた版は、Store が更新する。
+- アプリのアイコン（Windows の実行ファイル・Store のタイル）。
+
 ### 変えたこと
 - Linux の Shift+Alt+←/→ は、単語単位の選択ではなく、選択を広げる/狭めるにした（VS Code と同じ）。
   単語単位の選択は Ctrl+Shift+←/→。
+
+### 直したこと
+- 日本語などを含むファイルを開くと落ちることがあった（マージの衝突を探すところ）。
 
 ## 1.3.0（2026-12-06）
 
