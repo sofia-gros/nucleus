@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Microsoft Store に出す MSIX パッケージの説明。packaging/windows/make-msix.ps1 が {…} を埋める。
-  {IDENTITY_NAME}・{PUBLISHER}・{PUBLISHER_DISPLAY_NAME} は Partner Center の
+  {IDENTITY_NAME}・{PUBLISHER}・{PUBLISHER_DISPLAY_NAME}・{DISPLAY_NAME}（予約した製品名）は Partner Center の
   「製品の ID」（Product identity）にある値（docs/store/README.md）。
 -->
 <Package
@@ -20,7 +20,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Nucleus</DisplayName>
+    <DisplayName>{DISPLAY_NAME}</DisplayName>
     <PublisherDisplayName>{PUBLISHER_DISPLAY_NAME}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>A hackable, fast code editor built with Rust.</Description>
@@ -38,7 +38,7 @@
   <Applications>
     <Application Id="Nucleus" Executable="nucleus.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Nucleus"
+        DisplayName="{DISPLAY_NAME}"
         Description="A hackable, fast code editor built with Rust."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
