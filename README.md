@@ -35,12 +35,6 @@ Core は小さく速く保ち、機能はすべて Extension で足します。
 | macOS (Apple Silicon / Intel) | `nucleus-macos-universal.zip` | 展開した `Nucleus.app` を「アプリケーション」へ。署名していないので、初回は右クリック →「開く」 |
 | Linux (x86_64) | `nucleus-linux-x86_64.tar.gz` | 展開して `nucleus/nucleus` を起動（`nucleus.desktop` をメニュー登録に使える） |
 
-Microsoft Store 向けの MSIX の作り方と申請の手順は [docs/store/README.md](docs/store/README.md)、プライバシーポリシーは [docs/PRIVACY.md](docs/PRIVACY.md) にあります。
-
-`SHA256SUMS.txt` で配布物を確かめられます。リリースは `v*` のタグを push すると CI（`.github/workflows/release.yml`）が作ります。
-
-使い方の説明は [docs/GUIDE.md](docs/GUIDE.md) にまとめています。
-
 ## リモート版（ブラウザから使う）
 
 サーバーのマシンで `nucleus-server` を動かすと、そのマシンのファイル・ターミナル・Git・言語サーバー・拡張機能を、
